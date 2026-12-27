@@ -9,7 +9,7 @@ import numpy as np
 
 from brain import llm
 
-from . import keys, look, windows
+from . import apps, keys, look, windows
 from .common import No, SETTINGS, does, launch, until
 
 PAGE = "https://www.chess.com/play/online"
@@ -52,9 +52,17 @@ def _start_button(window):
     return None
 
 
+def _behind():
+    """The page may be open in a tab that is not in front: that one, not one more."""
+    if not any(windows.is_app(w, "chrome") for w in windows.every()):
+        return False
+    with keys.keyboard():
+        return apps.walk(lambda title: bool(TITLE.search(title)))
+
+
 @does("chess.play")
 def start(_=""):
-    if not windows.bring(_here):
+    if not windows.bring(_here) and not _behind():
         launch(*SETTINGS["apps"]["chrome"]["open"].split(), PAGE)
         if not until(lambda: _here(windows.front()), 12, 0.3):
             raise No("The page of Chess.com didn't open, sir.")

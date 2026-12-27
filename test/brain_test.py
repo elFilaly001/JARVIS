@@ -238,6 +238,18 @@ class Brain(unittest.TestCase):
             build.next_order()
         self.assertEqual(common.waiting[0][0], "You asked for one more thing, sir. A back end for bakery. Shall I, sir?")
 
+    def test_the_chess_tab_behind_another_is_found(self):
+        from body import apps
+        tabs, at = ["YouTube", "Home - Chess.com", "Play Chess Online - Chess.com", "Dor"], [0]
+
+        def step(key, before, seconds):
+            at[0] = (at[0] + 1) % len(tabs)
+            return tabs[at[0]]
+        with unittest.mock.patch.multiple(apps, _step=step, _chrome_front=lambda: {"title": tabs[at[0]]}):
+            self.assertTrue(apps.walk(lambda t: "Play Chess" in t))
+            self.assertEqual(at[0], 2)
+            self.assertFalse(apps.walk(lambda t: "Spotify" in t))
+
     def test_no_is_no(self):
         self.yes = False
         for action in ("pc.shutdown", "docker.stop"):

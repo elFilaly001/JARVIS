@@ -99,19 +99,26 @@ def _step(key, before, seconds=0.6):
     return now["title"]
 
 
+def walk(right):
+    """Through the tabs of the Chrome in front until right(title); False after a whole round, and then the first one is in front again."""
+    seen = [_chrome_front()["title"]]
+    for _ in range(40):
+        seen.append(_step("next_tab", seen[-1], 0.35))
+        if right(seen[-1]):
+            return True
+        if len(seen) > 3 and seen[-2:] == seen[:2] and seen[0] != seen[1] or len(seen) > 7 and len(set(seen)) == 1:
+            break
+    return False
+
+
 def _go(what):
     """To the tab with this number or these words in its title, and be sure of it. Chrome does nothing when there is no tab N: only a title that changes proves it."""
     n = number(what) if re.fullmatch(r"(?:the |tab |number )*\S+(?: tab| one)?", what.lower()) else None
     if n is None and what:
         if windows.bring(lambda w: shows(w, what)):
             return
-        seen = [_chrome_front()["title"]]
-        for _ in range(40):
-            seen.append(_step("next_tab", seen[-1], 0.35))
-            if flat(what) in flat(_END.sub("", seen[-1])):
-                return
-            if len(seen) > 3 and seen[-2:] == seen[:2] and seen[0] != seen[1] or len(seen) > 7 and len(set(seen)) == 1:
-                break
+        if walk(lambda title: flat(what) in flat(_END.sub("", title))):
+            return
         raise No(f"I found no tab with {what} in its title, sir.")
     title = _chrome_front()["title"]
     n = 9 if n in (-1, 9) else n
