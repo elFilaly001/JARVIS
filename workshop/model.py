@@ -90,9 +90,10 @@ def line():
     if missing := [p for k, p in path.items() if k != "eyes" and not os.path.isfile(p)]:
         raise NoModel(f"missing: {', '.join(missing)}")
     host, port = SETTINGS["address"].split(":")
-    return [path["program"], "-m", path["file"], "--ple", path["table"], *(["--mmproj", path["eyes"], "--no-mmproj-offload"] if os.path.isfile(path["eyes"]) else []), "--alias", SETTINGS["model"],
+    return ["nice", "-n", "5", path["program"], "-m", path["file"], "--ple", path["table"], *(["--mmproj", path["eyes"], "--no-mmproj-offload"] if os.path.isfile(path["eyes"]) else []), "--alias", SETTINGS["model"],
             "--host", host, "--port", port, "-ngl", "99", "-c", str(SETTINGS["context"]), "-ncmoe", str(SETTINGS["layers_in_ram"]), "-np", "1", "--lazy-mode", "on",
-            "--cache-ram", "2048", "--jinja", "--temp", "0.3", "--top-p", "0.9", "--offline"]
+            "-b", "512", "--cache-ram", "4096",  # small bites: he can take the model from a job within half a second
+             "--jinja", "--temp", "0.3", "--top-p", "0.9", "--offline"]
 
 
 def serve():

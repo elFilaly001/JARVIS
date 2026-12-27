@@ -27,7 +27,6 @@ sites:
   twitter: https://x.com
   netflix: https://www.netflix.com
   chess.com: https://www.chess.com
-  a chess game: https://www.chess.com/play/online   # "start a game of chess": he picks the time and presses Play himself
 
 # Saved music, played through the Spotify app (Share > Copy link in Spotify gives the address).
 music:

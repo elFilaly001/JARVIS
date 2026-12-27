@@ -132,6 +132,44 @@ class Brain(unittest.TestCase):
         server.shutdown()
         self.assertEqual((got, len(served)), ([{"a": 1}], 3))
 
+    def test_uh_is_no_reason_to_stop_listening(self):
+        """27 December: after "Uh" he stopped listening, and the next three sentences were lost."""
+        import jarvis
+        him, heard, lines = object.__new__(jarvis.Jarvis), [], []
+        him.settings, him.must_stop, him.status = {"stay_awake": 30}, lambda: False, unittest.mock.Mock()
+        him._keep = lambda who, text: lines.append(text)
+        him.mind = unittest.mock.Mock(form={"kind": "order"})
+
+        def handle(text, named):
+            heard.append(text)
+            him.mind.form = {"kind": "noise" if "blah" in text else "order"}
+            return True
+        him.handle = handle
+
+        def talk(*said):
+            heard.clear()
+            left = [*said[1:], ""]
+            him.ears = unittest.mock.Mock(phrase=lambda stop, wait: left.pop(0))
+            with unittest.mock.patch("builtins.print"):
+                him.converse(said[0])
+            return list(heard)
+        self.assertEqual(talk("Uh", "can you start the game?", "Okay.", "skip"), ["can you start the game?", "skip"])
+        self.assertEqual(talk("blah one", "skip"), ["blah one", "skip"])
+        self.assertEqual(talk("blah one", "blah two", "skip"), ["blah one", "blah two"])  # people talk in the room
+        self.assertEqual(talk("skip", "thank you", "pause"), ["skip"])
+
+    def test_the_start_button_and_not_the_board(self):
+        import numpy as np
+        from body import chessplay
+        page = np.full((1080, 1920, 3), 40, np.uint8)
+        for y in range(8):
+            for x in range(8):
+                page[150 + y * 107:257 + y * 107, 280 + x * 107:387 + x * 107] = (118, 150, 86) if (x + y) % 2 else (238, 238, 210)
+        self.assertEqual(chessplay.buttons(page), [])
+        page[250:300, 1200:1630] = (129, 182, 76)
+        page[265:285, 1300:1530] = 255  # its words
+        self.assertEqual(chessplay.buttons(page), [(1200, 250, 1630, 299)])
+
     def test_no_is_no(self):
         self.yes = False
         for action in ("pc.shutdown", "docker.stop"):

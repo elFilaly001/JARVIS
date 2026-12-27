@@ -178,8 +178,8 @@ class Ears:
         self.wake.reset()
 
     # ---- his name ----
-    def wait(self, stop, news=lambda: False, seen=lambda: None):
-        """Until his name is heard. Returns what came after it ("" = only the name), None when stop() or news() is true. seen() is called at once."""
+    def wait(self, stop, news=lambda: False, seen=lambda: None, unsure=lambda heard: None):
+        """Until his name is heard. Returns what came after it ("" = only the name), None when stop() or news() is true. seen() is called at once, unsure(words) when something sounded a little like his name and wasn't."""
         mic = self.open()
         self._fresh()
         self.vad.reset_states()
@@ -211,6 +211,8 @@ class Ears:
                             self.score = hit[1]
                             seen()
                             return self._rest(stop, before, rest)
+                    if heard and hit[1] >= SETTINGS["wake_look"] * 3:
+                        unsure(heard)
                     hit, beat, calm = None, 1.5 * hit[1], 12
                 if quiet >= 5:
                     length = quiet = 0

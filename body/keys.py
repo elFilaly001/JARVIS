@@ -21,7 +21,7 @@ _SPOTIFY = {"like": "alt shift b"}
 _VSCODE = {name: f"ctrl alt shift {key}" for name, key in {"phone": "f1", "pick": "f2", "close_files": "f3", "close_file": "f4", "stop": "f5", "line": "f6", "go": "f8", "reload": "f10",
                                                          "terminals": "f11", "close_terminals": "f12"}.items()}
 SHORTCUTS = {**{n: ("chrome", k.split()) for n, k in _CHROME.items()}, **{n: ("spotify", k.split()) for n, k in _SPOTIFY.items()}, **{n: ("vscode", k.split()) for n, k in _VSCODE.items()}}
-CLICKS = (("spotify", ""), ("steam", ""), ("chrome", "youtube"))  # (app, what its title must hold)
+CLICKS = (("spotify", ""), ("steam", ""), ("chrome", "youtube"), ("chrome", "play chess online"), ("chrome", "checs en ligne"))  # (app, what its title must hold)
 _SET_EV, _SET_KEY, _SET_ABS, _CREATE, _DESTROY = 0x40045564, 0x40045565, 0x40045567, 0x5501, 0x5502
 _LEFT = 0x110
 
@@ -97,7 +97,7 @@ def click(window, x, y, screen):
     if not now or (now["app"], now["title"]) != (window["app"], window["title"]):
         raise No("Another window came to the front, sir, so I pressed nothing.")
     if not any(windows.is_app(now, app) and part in now["title"].lower() for app, part in CLICKS):
-        raise No("I only click in Spotify, Steam and YouTube, sir.")
+        raise No("I only click in Spotify, Steam, YouTube and on the start page of Chess.com, sir.")
     left, top, width, height = now["geom"] or (0, 0, *screen)
     if not (left <= x < left + width and top <= y < top + height and 0 <= x < screen[0] and 0 <= y < screen[1]):
         raise No("That spot is outside the window, sir.")

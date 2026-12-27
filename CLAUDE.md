@@ -18,14 +18,16 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - An action = `@does("name")` in the module of its subject + one line in `brain/actions.yaml`. `@asks("name")` gives its question, or raises `No` with why it can't be. `No` is what he says when something doesn't work.
 - "" as an answer means: it is done and you can see it. So look before you return it: another window may take the keyboard at that moment (terminals, videos and closing look since 27 December).
 - `behind(name, saying, work)` = in the background; `later(text, yes)` = say it when he is free, and what a yes to it does.
-- `keys.py`: only the shortcuts in its list, only in the window they belong to. `vscode.type_line`: only the constants in `projects.LINES`. No other typing, no clicks but in Spotify, Steam and YouTube.
+- `keys.py`: only the shortcuts in its list, only in the window they belong to. `vscode.type_line`: only the constants in `projects.LINES`. No other typing, no clicks but in Spotify, Steam, YouTube and on the start page of Chess.com.
 
+- `chessplay.py` (user, 27 December: "couldn't press start the game"): one click on the green start button of Chess.com, found by its colour; the model reads only that button. Never look at the board and never suggest a move: that is cheating.
 - `look.py`: looking runs on the processor, so every picture is made small first (640 wide to find a button, 960 to read): 5 s instead of 54 s. For a small sign give `ask_window` only the corner it is in.
 
 - `papers.py`: PDF, Word and text in Documents, Downloads and Desktop (user, 27 December: "read files"); code stays with `files.py`. Both refuse by name and mask what is inside. `disk.py` only measures. `watch.py` warns, at most every six hours a thing.
 
 ## The voice (`voice/`)
 - An answer is spoken while it is written (`mind.sentences` -> `Jarvis.speak` -> `Voice.say` with a generator). Every sentence is checked before it is spoken.
+- "Uh" and "okay" (`name.NOTHING`) never go to the model and never end the talk; two noises in a row do. What sounded a little like his name and wasn't stands in `state/talk.txt` as "(not for me?)".
 - "One moment, sir." after `word_after` seconds (user: "add something to say while thinking soo i know that he heard me"); never before a reflex.
 - Parakeet and Kokoro on the processor, with the models of the old Jarvis (read only). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
 - No beeps (user, 27 December: "remove the beeping"): the icon in the top bar shows when he listens.

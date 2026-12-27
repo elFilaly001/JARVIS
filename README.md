@@ -25,7 +25,7 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | The PC | "how hot is it?", "volume 40", "lock the screen" |
 | Storage | "what takes the space?", "and in the games?", "what can I delete?" |
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
-| News and chess | "what's the news?", "tell me about the second one", "let's look at my last game" |
+| News and chess | "what's the news?", "tell me about the second one", "start a chess game", "let's look at my last game" |
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
 | Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
 | Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?" |

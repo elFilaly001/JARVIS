@@ -245,8 +245,7 @@ class Jarvis:
         self.last = time.time()
         if not self.spoke:
             self.say(answer)
-        noise = bool(self.mind.form) and self.mind.form["kind"] == "noise"
-        return self.stay and not noise and not self.hushed
+        return self.stay and not self.hushed
 
     def tell_news(self):
         """Timers, reminders and jobs that are finished. A question among them is asked now; without a yes it stays open."""
@@ -299,7 +298,7 @@ class Jarvis:
             self.status.set("waiting")
             try:
                 self.tell_news()
-                text = self.ears.wait(self.must_stop, lambda: bool(waiting), seen=lambda: self.status.set("hearing"))
+                text = self.ears.wait(self.must_stop, lambda: bool(waiting), seen=lambda: self.status.set("hearing"), unsure=lambda heard: self._keep("(not for me?)", heard))
                 if text is None:
                     continue
                 threading.Thread(target=self._warm, daemon=True).start()
@@ -314,14 +313,20 @@ class Jarvis:
                 time.sleep(1)
 
     def converse(self, text):
-        named = True
+        named, noises = True, 0
         while text:
             print(f"(heard: {text!r})", flush=True)
             if name.BYE.match(text):
                 self._keep("You", text)
                 break
-            if not self.handle(text, named) or self.must_stop():
-                break
+            if name.NOTHING.match(text) and not offers:  # "uh", "okay": he goes on listening, without a thought
+                self._keep("You", text)
+            else:
+                well = self.handle(text, named)
+                noise = bool(self.mind.form) and self.mind.form["kind"] == "noise"
+                noises = noises + 1 if noise else 0
+                if not well or noises > 1 or self.must_stop():  # one thing he can't make out is no reason to stop listening, two are: people talk in the room
+                    break
             named = False
             self.status.set("listening")
             text = name.without(self.ears.phrase(lambda: self.must_stop() or bool(waiting), self.settings["stay_awake"]))

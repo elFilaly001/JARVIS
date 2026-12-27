@@ -54,6 +54,6 @@ export async function settled(most = 6000) {
 export const size = (width, height) => tell('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 })
 export async function picture() {
   const { cssContentSize: c } = await tell('Page.getLayoutMetrics')
-  const { data } = await tell('Page.captureScreenshot', { format: 'jpeg', quality: 72, captureBeyondViewport: true, clip: { x: 0, y: 0, width: c.width, height: Math.min(c.height, 5000), scale: c.width > 600 ? 0.6 : 1 } })
+  const { data } = await tell('Page.captureScreenshot', { format: 'jpeg', quality: 72, captureBeyondViewport: true, clip: { x: 0, y: 0, width: c.width, height: Math.min(c.height, 5000), scale: c.width > 600 ? 0.45 : 0.85 } })
   return Buffer.from(data ?? '', 'base64')
 }

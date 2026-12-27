@@ -19,6 +19,8 @@ BYE = re.compile(r"^\W*(?:(?:ok|okay|alright|great|cool|good|perfect|nice)\W+)?(
 WHOLE = re.compile(r"^\W*(?:(?:please|jarvis|can you|could you)\W+)*(?:skip(?: this)?(?: (?:song|music|track))?|next (?:song|track|tab)|previous (?:song|tab)|pause(?: the)? music|(?:resume|play)(?: the)? music|volume (?:up|down)|louder|quieter|mute|unmute|"
                    r"lock the (?:screen|computer)|what time is it|stop talking|go to sleep|close (?:this|the) tab)(?:\W+(?:please|sir|now))*\W*$", re.I)  # complete orders: no need to wait for more
 
+NOTHING = re.compile(r"^\W*(?:(?:uh+|um+|uhm|hm+|er+|ah+|oh+|so|well|okay|ok|alright|all right|right|good|great|nice|cool|perfect|i see)\b\W*){1,3}$", re.I)  # said to himself, or only "I heard you": nothing to do and nothing to answer
+
 
 def after(text, near=False):
     """What follows his name, None when it isn't there. near = only when it stands near the beginning."""
