@@ -271,7 +271,7 @@ class Site(Work):
         return found
 
     def _trial(self, step):
-        best, was = None, {}
+        best, was = tuple(step["best"]) if step.get("best") and os.path.isdir(f"{self.home}/best") else None, {}  # after a restart the good one still counts
         for number in range(1, SETTINGS["looks"] + 1):
             found = self._tried()
             left = {repairs.key(p) for p in found["problems"]}
@@ -283,7 +283,7 @@ class Site(Work):
             log(f"TRIAL {self.name} {number}: {len(found['problems'])} problems, {len(looks)} of the look, {len(found['tested'])} things tested. " + " | ".join(" ".join(p.split())[:160] for p in found["problems"][:6]))
             score = len(found["problems"])
             if best is None or score <= best[0]:
-                best = (score, found, looks)
+                best = step["best"] = (score, found, looks)
                 shutil.rmtree(f"{self.home}/best", ignore_errors=True)
                 for rel in jobs.files(self.folder):
                     if not rel.startswith((".trial", "data/")):
@@ -292,6 +292,9 @@ class Site(Work):
                 shutil.rmtree(f"{self.home}/pictures", ignore_errors=True)
                 if os.path.isdir(f"{self.folder}/.trial/pictures"):
                     shutil.copytree(f"{self.folder}/.trial/pictures", f"{self.home}/pictures")
+                self.save()
+            if best[0] == 0 and score:  # everything worked, and a repair of the looks broke it: the one before is the better site
+                break
             if not found["problems"] and not looks or number == SETTINGS["looks"] or not self.in_time():
                 break
             problems = found["problems"] + looks

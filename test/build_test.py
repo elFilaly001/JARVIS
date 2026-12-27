@@ -118,6 +118,8 @@ def he_learns():
     trials, orders = [found("/book: crashes", "/: has 2 <h1>"), found("/: has 2 <h1>"), found()], []
     one.job, one.name, one.home, one.folder = None, "learner", f"{T}/learner", f"{T}/learner/work"
     os.makedirs(one.folder)
+    put(f"{one.folder}/a.ts", "")
+    one.save = lambda: None
     one._tried, one.in_time, one._take_best, one._looked = lambda: trials.pop(0), lambda: True, lambda: None, lambda pictures: []
     one.do = lambda role, order, *a: orders.append(order) or type("Done", (), {"well": True, "rounds": 1, "said": f"repair {len(orders)}", "why": ""})
     build.repairs.FILE, translate, build.site.translate = f"{T}/repairs.json", build.site.translate, lambda folder: None
@@ -126,6 +128,14 @@ def he_learns():
         rows = {r["error"]: r["fix"] for r in json.load(open(build.repairs.FILE, encoding="utf-8"))}
         expect(f"he remembers which repair held {rows}", rows == {"/book: crashes": "repair 1", "/: has 2 <h1>": "repair 2"})
         expect("he hears his mistakes before the next job", "/book: crashes" in build.repairs.before("coder"))
+        step, one._looked = {}, lambda pictures: ["the title is big"]  # 27 December: a round for the looks broke the booking
+        shot = {"pictures": [{"path": "/"}]}
+        trials[:] = [{**found(), **shot}, {**found("/book: nothing was saved"), **shot}, {**found("/book: nothing was saved"), **shot}]
+        one._trial(step)
+        expect("a round for the looks that breaks something doesn't count", step["found"]["problems"] == [] and len(trials) == 1)
+        trials[:] = [found("/book: nothing was saved")]
+        one._trial(step)
+        expect("the good version is still known after a restart", step["found"]["problems"] == [] and not trials)
     finally:
         build.repairs.FILE, build.site.translate = kept, translate
 
