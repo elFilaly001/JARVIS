@@ -79,6 +79,8 @@ class Hands:
         """What code can tell for certain: the chess mode, or his move when the whole sentence is one and Chess.com is in front."""
         if mode := chessmove.mode(text):
             return [("chess.mode", mode)]
+        if chessmove.fresh(text) and (now := windows.front()) and click._page(now) == "chess.com":
+            return [("chess.play", "")]
         return [("chess.move", move)] if (move := chessmove.heard(text)) else []
 
     @staticmethod

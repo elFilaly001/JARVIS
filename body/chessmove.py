@@ -3,6 +3,7 @@
 He names the move, always. Code reads where the pieces stand, only to find the one he means. No engine and no model is ever asked what would be good:
 help in a game that is going on is cheating. In doubt ("which knight?") nothing is pressed.
 """
+import os
 import re
 import time
 
@@ -13,6 +14,8 @@ from brain import llm
 from . import click, keys, look, windows
 from .common import No, SETTINGS, STATE, does, launch, log, until
 
+_EIGHT = np.arange(8)
+_LIGHT = np.add.outer(_EIGHT, _EIGHT) % 2 == 0
 KINDS = ("rook", "knight", "bishop", "queen", "king", "bishop", "knight", "rook")
 SHAPES = f"{STATE}/pieces"  # how his pieces look, learned from the board at the first move of a game
 _NUMBER = {w: str(n) for n, w in enumerate("one two three four five six seven eight".split(), 1)}
@@ -37,7 +40,7 @@ def parse(text):
     low = re.sub(r"\b([a-h]|see|be) (sex|sicks|tree|free|won|wan)\b", lambda m: f"{m[1]} {dict(sex=6, sicks=6, tree=3, free=3).get(m[2], 1)}", low)
     low = re.sub(rf"\b({'|'.join(_NUMBER)})\b", lambda m: _NUMBER[m[1]], low)
     if not re.search(r"\b(?:knight|bishop|rook|queen|king)\b", low):
-        low = re.sub(r"\b([a-h]) (?:to|too)(?= to\b| [a-h]\b| [a-h][1-8]\b)", r"\g<1>2", low)  # "E to E four" is how "e2 e4" is written down
+        low = re.sub(r"\b([a-h]) (?:to|too)(?= to\b| \1\b| \1[1-8]\b)", r"\g<1>2", low)  # "E to E four" is how "e2 e4" is written down; "d to c4" is a pawn that takes
     low = re.sub(r"\b(be|bee|see|sea|dee|ee|eff|gee|age|aitch|ay|hey) ?([1-8])\b", lambda m: _FILE[m[1]] + m[2], low)
     low = re.sub(r"\b([a-h]) (?:for|fore)\b", r"\g<1>4", low)
     low = re.sub(r"\b([a-h]) ate\b", r"\g<1>8", low)
@@ -61,17 +64,22 @@ def said(move):
 
 def mode(text):
     """"on", "off", "how" or "": does he ask for the chess mode? It has a name of its own, so code can tell."""
-    if not re.search(r"\bch(?:ess|est)[ -]?mode\b", text, re.I) or len(text.split()) > 10 or re.search(r"\b(?:what|how|why|does|is|was)\b", text, re.I):
+    if not re.search(r"\b(?:ch?ess|chest|jess|just)[ -]?(?:mode|mod|mood|mold|moat|made)\b", text, re.I) or len(text.split()) > 10 or re.search(r"\b(?:what|how|why|does|is|was)\b", text, re.I):
         return ""
     if re.search(r"\bswitch (?:back )?to\b", text, re.I):
         return "how"  # taken out by the user: it sounds like "switch to the ... tab". He says the right words, so that nobody goes looking for a tab
     return "off" if re.search(r"\b(?:leave|exit|end|stop|quit|close|deactivate|disable|off|finish|done|over|no more)\b", text, re.I) else "on"
 
 
+def fresh(text):
+    """Does he ask for a new game, and for nothing else?"""
+    return bool(re.fullmatch(r"\W*(?:please |can you |now )*(?:(?:start|play|begin|open) )?(?:a |the |an )?(?:new|another|next)(?: chess)? game(?: please| now| of chess)*\W*", re.sub(r"[,.]", "", text), re.I))
+
+
 def whole(text):
     """Is this surely all of a move? "e2" can still become "e2 to e4", so there he waits for the usual second of quiet."""
     move = parse(text)
-    return bool(move) and (move["piece"] not in ("pawn", "castle") or bool(move["at"]))
+    return fresh(text) or bool(move) and (move["piece"] not in ("pawn", "castle") or bool(move["at"]))
 
 
 def heard(text):
@@ -81,38 +89,49 @@ def heard(text):
 
 
 # ---- the board ----
-def exact(rgb, box):
-    """(left, top, size of a square): `click.board` is right to a few pixels, the empty corners of the squares tell the rest."""
+def _fits(grey, left, top, one, near):
+    """0 to 1: how many corners of squares have the colour of their kind. No piece reaches into a corner."""
+    if left < 0 or top < 0 or left + 8 * one >= grey.shape[1] or top + 8 * one >= grey.shape[0]:
+        return 0
+    total = 0
+    for dx in (near, 1 - near):
+        for dy in (near, 1 - near):
+            spots = grey[np.ix_((top + (_EIGHT + dy) * one).astype(int), (left + (_EIGHT + dx) * one).astype(int))]
+            light, dark = np.median(spots[_LIGHT]), np.median(spots[~_LIGHT])
+            total += (abs(light - dark) > 60) * ((abs(spots - light) < 40) & _LIGHT | (abs(spots - dark) < 40) & ~_LIGHT).sum()
+    return total / 256
+
+
+def exact(rgb):
+    """(left, top, size of a square) or None. The board stays where it is during a game, so the place it had is looked at first."""
     grey = rgb.astype(np.int16).sum(axis=2)
+    if _kept.get("shape") == rgb.shape and _fits(grey, *_kept["place"], 0.03) > 0.85:
+        return _kept["place"]
+    if not (box := click.board(rgb)):
+        return None
     middle_x, middle_y, size = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, (box[2] - box[0] + box[3] - box[1]) / 16
-    sign = np.add.outer(np.arange(8), np.arange(8)) % 2 == 0
-    for near, reach, step, sizes in ((0.07, 32, 4, np.arange(-4, 4.1, 1)), (0.03, 9, 1, np.arange(-2, 2.1, 0.5))):  # roughly, then to the pixel
-        rows = []
-        for one in size + sizes:
-            for x in np.arange(-reach, reach + 1, step):
-                for y in np.arange(-reach, reach + 1, step):
-                    left, top = middle_x - 4 * one + x, middle_y - 4 * one + y
-                    if left < 0 or top < 0 or left + 8 * one >= grey.shape[1] or top + 8 * one >= grey.shape[0]:
-                        continue
-                    total = 0
-                    for dx, dy in ((near, 1 - near), (1 - near, near)):  # the two corners without a letter or a number
-                        xs, ys = (left + (np.arange(8) + dx) * one).astype(int), (top + (np.arange(8) + dy) * one).astype(int)
-                        spots = grey[np.ix_(ys, xs)]
-                        light, dark = np.median(spots[sign]), np.median(spots[~sign])
-                        total += (abs(light - dark) > 60) * ((abs(spots - light) < 25) & sign | (abs(spots - dark) < 25) & ~sign).sum()  # how many have the colour of their kind
-                    rows.append((total, middle_x + x, middle_y + y, one))
-        if not rows:
-            return None
-        rows = np.array(rows)
-        middle_x, middle_y, size = rows[rows[:, 0] >= rows[:, 0].max() - 0.5][:, 1:].mean(axis=0)  # the middle of all that fit equally well
-    return middle_x - 4 * size, middle_y - 4 * size, size
+    for near, reach, step, sizes in ((0.06, 32, 4, np.arange(-4, 4.1, 1)), (0.03, 12, 1, np.arange(-1.5, 1.6, 0.5))):  # roughly, then to the pixel
+        steps = np.arange(-reach, reach + 1, step)
+        rows = np.array([(_fits(grey, middle_x + x - 4 * one, middle_y + y - 4 * one, one, near), middle_x + x, middle_y + y, one) for one in size + sizes for x in steps for y in steps])
+        middle_x, middle_y, size = rows[rows[:, 0] >= rows[:, 0].max() - 0.002][:, 1:].mean(axis=0)  # the middle of all that fit equally well
+    place = middle_x - 4 * size, middle_y - 4 * size, size
+    if (fit := _fits(grey, *place, 0.03)) < 0.6:
+        return None
+    if fit > 0.85:
+        _kept.update(shape=rgb.shape, place=place)
+    return place
+
+
+def _differ(one, other):
+    """0 to 200: how much two pictures of a piece differ. The ground doesn't count, so a queen on light is like one on dark."""
+    a, b = one[:, :, 3] > 0, other[:, :, 3] > 0
+    far = np.minimum(abs(one[:, :, :3].astype(np.int16) - other[:, :, :3]).sum(axis=2), 200)
+    return np.where(a & b, far, 200)[a | b].mean() if (a | b).any() else 200
 
 
 class Board:
     def __init__(self, rgb):
-        box = click.board(rgb)
-        place = exact(rgb, box) if box else None
-        if not place:
+        if not (place := exact(rgb)):
             raise No("I don't see the board, sir.")
         self.rgb, (self.left, self.top, self.size) = rgb, place
         self.cells = {(c, r): self._cell(c, r) for r in range(8) for c in range(8)}
@@ -127,9 +146,9 @@ class Board:
     def _shape(cell):
         """What differs from the colour of the square."""
         n = len(cell)
-        k, m = max(n // 25, 2), max(n // 12, 3)
+        k, m = max(n // 8, 3), max(n // 12, 3)  # inside the frame that some boards draw round every square (his does)
         ground = np.median(np.concatenate([cell[k:m + k, -m - k:-k].reshape(-1, 3), cell[-m - k:-k, k:m + k].reshape(-1, 3)]), axis=0)
-        return abs(cell.astype(np.int16) - ground).sum(axis=2) > 40
+        return abs(cell.astype(np.int16) - ground).sum(axis=2) > 60  # more than the grain of a stone board
 
     def _piece(self, cell):
         n = len(cell)
@@ -139,9 +158,12 @@ class Board:
 
     def _white_below(self):
         """Is white at the bottom? Full rows of one colour tell it at once, else the number in the corner."""
-        low, high = ([v for (c, r), v in self.piece.items() if r in rows and v is not None] for rows in ((6, 7), (0, 1)))
-        if len(low) > 9 and len(high) > 9 and abs(np.median(low) - np.median(high)) > 60 and (np.std(low) < 40 and np.std(high) < 40):
-            return bool(np.median(low) > np.median(high))
+        low, high = ([v > 135 for (c, r), v in self.piece.items() if r in rows and v is not None] for rows in ((6, 7), (0, 1)))
+        if len(low) > 7 and len(high) > 7 and abs(np.mean(low) - np.mean(high)) > 0.7:
+            _kept.update(white=bool(np.mean(low) > np.mean(high)), when=time.time())
+            return _kept["white"]
+        if time.time() - _kept.get("when", 0) < 3600:  # the same game goes on: a new one begins with full rows
+            return _kept["white"]
         corner = self._cell(0, 0)[:int(self.size * 0.35), :int(self.size * 0.3)]
         if "corner" in _kept and _kept["corner"].shape == corner.shape and abs(_kept["corner"].astype(np.int16) - corner).mean() < 6:
             return _kept["white"]
@@ -167,9 +189,9 @@ class Board:
 
     def small(self, spot):
         cell = self.cells[spot]
-        n = np.linspace(0, len(cell) - 1, 32).astype(int)
-        m = np.linspace(0, cell.shape[1] - 1, 32).astype(int)
-        return self._shape(cell)[np.ix_(n, m)]
+        n, m = (np.linspace(0.13 * size, 0.87 * size, 32).astype(int) for size in cell.shape[:2])  # without the frame and most of the letters
+        spots = np.ix_(n, m)
+        return np.dstack([cell[spots], self._shape(cell)[spots] * 255]).astype(np.uint8)  # its colours, and where it stands
 
     def _file(self):
         return f"{SHAPES}-{'white' if self.white else 'black'}.npz"
@@ -182,7 +204,9 @@ class Board:
         for c in range(8):
             home.setdefault("pawn", []).append(self.small((c, 6)))
             home.setdefault(KINDS[c] if self.white else KINDS[7 - c], []).append(self.small((c, 7)))
-        np.savez(self._file(), **{k: np.array(v) for k, v in home.items()})
+        with open(self._file() + ".new", "wb") as f:
+            np.savez(f, **{k: np.array(v) for k, v in home.items()})
+        os.replace(self._file() + ".new", self._file())
 
     def kinds(self, spots, wanted):
         """Those of the spots on which that piece stands."""
@@ -194,8 +218,8 @@ class Board:
         out = []
         for spot in spots:
             shape = self.small(spot)
-            rank = sorted((min((shape != one).mean() for one in rows), kind) for kind, rows in known.items())
-            if rank and rank[0][0] < 0.08 and rank[1][0] > rank[0][0] * 1.3:
+            rank = sorted((min(_differ(one, shape) for one in rows), kind) for kind, rows in known.items())
+            if rank and (rank[0][0] < 90 or rank[0][0] < 0.9 * rank[1][0]):  # no question to the model: with the clock running that once took 48 seconds, and the game was called off
                 kind = rank[0][1]
             else:
                 kind = llm.form(look.message("One square of a chess board. Which piece stands on it?", look.png(self.cells[spot])),

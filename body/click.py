@@ -20,10 +20,10 @@ TOP = 84  # the rows of Chrome itself, its tabs and address bar: not part of the
 _MAY = {"opens or plays something": "yes", "a menu, tab, filter, setting or player button": "yes", "starts a new game": "yes", "like, save, follow or subscribe": "yes", "something else": "ask",
         "writes, posts or sends something": "ask", "resigns, offers a draw or leaves a game": "ask",
         "costs money: buy, join, upgrade, premium, free trial, shop": "no", "deletes or removes something": "no", "account, sign in or sign out": "no", "an advert": "no", "a chess piece or square": "no"}
-_MONEY = re.compile(r"\b(?:buy|pay|purchase|premium|upgrade|(?:free )?trial|join|donate|super (?:chat|thanks)|shop\w*|checkout|products?|acheter|essai|abonnement payant)\b", re.I)
-_MINE = re.compile(r"\b(?:password|delete|remove|sign (?:in|out|up)|log ?(?:in|out)|account)\b", re.I)
-_ASK = re.compile(r"\b(?:resign|abort|draw|leave|quit|post|send|comment|reply|publish|abandonner|nulle)\b", re.I)
-_GAME = re.compile(r"^\W*(?:start(?: game)?|new game|play|rematch|\d+ min)\W*$", re.I)  # plain words that code knows better than the model
+_MONEY = re.compile(r"\b(?:buy|pay|purchase|premium|upgrade|(?:free )?trial|join|donate|super (?:chat|thanks)|shop\w*|checkout|products?|remove ads|acheter|achetez|payer|paiement|essai|essayer|abonnement payant|boutique|panier|don|enlever les pubs|passer (?:à|au) \w+)\b", re.I)
+_MINE = re.compile(r"\b(?:password|delete|remove|sign (?:in|out|up)|log ?(?:in|out)|account|mot de passe|supprimer|effacer|retirer|connexion|déconnexion|(?:se )?(?:dé)?connecter|inscription|s.inscrire|compte)\b", re.I)
+_ASK = re.compile(r"\b(?:resign|abort|draw|leave|quit|post|send|comment|reply|publish|abandonner|nulle|quitter|interrompre|envoyer|commenter|commentaire|répondre|publier)\b", re.I)
+_GAME = re.compile(r"^\W*(?:start(?: game)?|new game|play|rematch|jouer|commencer(?: la partie)?|nouvelle partie|revanche|nouvelle en \d+ min|\d+ min)\W*$", re.I)  # plain words that code knows better than the model
 _BOARD = re.compile(r"\b(?:knight|bishop|rook|queen|king|pawn|castle|square|piece|board|[a-h] ?[1-8])\b", re.I)
 
 _KEYS = ((r"\bfull ?screen", "video_full"), (r"\b(?:un)?mute\b", "video_mute"), (r"\btheat(?:er|re)\b", "video_wide"), (r"\b(?:subtitles?|captions?)\b", "video_text"))  # YouTube's own keys: quicker and surer than its tiny buttons

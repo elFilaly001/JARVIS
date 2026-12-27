@@ -10,9 +10,10 @@ import numpy as np
 from brain import llm
 
 from . import apps, keys, look, windows
-from .common import No, SETTINGS, does, launch, until
+from .common import No, SETTINGS, STATE, does, launch, until
 
 PAGE = "https://www.chess.com/play/online"
+KNOWN = f"{STATE}/start-buttons.npz"  # the start buttons the model has read once
 TITLE = re.compile(r"(?:play chess online|checs en ligne).*chess\.com", re.I)  # the page in English and in French
 
 
@@ -40,14 +41,40 @@ def buttons(rgb):
     return found
 
 
+def _small(cut):
+    """A button in one small size, to know it again."""
+    n, m = (np.linspace(0, size - 1, to).astype(int) for size, to in zip(cut.shape[:2], (40, 160), strict=True))
+    return cut[np.ix_(n, m)].mean(axis=2)
+
+
+def _known(cut):
+    try:
+        with np.load(KNOWN) as f:
+            return any(abs(one - _small(cut)).mean() < 5 for one in f["starts"])
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def _keep(cut):
+    try:
+        with np.load(KNOWN) as f:
+            old = list(f["starts"])
+    except (OSError, ValueError, KeyError):
+        old = []
+    np.savez(KNOWN, starts=np.array([*old, _small(cut)][-12:]))
+
+
 def _start_button(window):
     """The one button that starts a game, or None."""
     rgb = look._pixels(window)
     schema = {"type": "object", "required": ["it"], "properties": {"it": {"type": "string", "enum": ["starts a new game", "something else"]}}}
     for box in buttons(rgb):
         x0, y0, x1, y1 = box
-        words = "One button of Chess.com. What does it do? \"Start Game\", \"Play\", \"Commencer la partie\" and \"Jouer\" start a new game. A free trial, a purchase, a message or anything else is something else."
+        if _known(rgb[y0:y1, x0:x1]):  # the model reads each button only once
+            return box, rgb.shape
+        words = "One button of Chess.com. What does it do? \"Start Game\", \"Play\", \"Commencer la partie\", \"Nouvelle en 5 min\" and \"Jouer\" start a new game. A free trial, a purchase, a message or anything else is something else."
         if llm.form(look.message(words, look.png(rgb[y0:y1, x0:x1])), schema, 20)["it"] == "starts a new game":
+            _keep(rgb[y0:y1, x0:x1])
             return box, rgb.shape
     return None
 
