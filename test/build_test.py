@@ -119,7 +119,7 @@ def he_learns():
     one.job, one.name, one.home, one.folder = None, "learner", f"{T}/learner", f"{T}/learner/work"
     os.makedirs(one.folder)
     one._tried, one.in_time, one._take_best, one._looked = lambda: trials.pop(0), lambda: True, lambda: None, lambda pictures: []
-    one.do = lambda role, order, *a: orders.append(order) or type("Done", (), {"well": True, "said": f"repair {len(orders)}", "why": ""})
+    one.do = lambda role, order, *a: orders.append(order) or type("Done", (), {"well": True, "rounds": 1, "said": f"repair {len(orders)}", "why": ""})
     build.repairs.FILE, translate, build.site.translate = f"{T}/repairs.json", build.site.translate, lambda folder: None
     try:
         one._trial({})

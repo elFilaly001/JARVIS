@@ -324,7 +324,7 @@ rows()
 const empty = [...filled].filter(([, ever]) => !ever).map(([t]) => t)
 if (empty.length)
   problem('the database', `after every page was opened and every form was sent, ${empty.map((t) => `"${t}"`).join(' and ')} still hold${empty.length > 1 ? '' : 's'} no row, so the site can't be used for what it is made for. ` +
-    "Look which of them a visitor only chooses from (services, rooms, kinds): when the owner has no form to add to it, lib/data/<table>.ts must put its first rows in when the table is empty, the same entries the home page shows. The others fill by themselves once the form that needs those choices shows")
+    "Look which of them a visitor only chooses from (services, rooms, kinds): when the owner has no form to add to it, lib/data/<table>.ts must put its first rows in when the table is empty, the same entries the home page shows (a test in lib/data that expects an empty table is then wrong: repair it). The others fill by themselves once the form that needs those choices shows")
 
 // ---- 5 pages that are not for everybody ----
 await walk()

@@ -201,6 +201,8 @@ class Site(Work):
     def _coder(self, order, checks=None, rounds=None):
         done = self.do("coder", order, checks or self._tests(), CODER, rounds)
         self.said = done.said
+        with open(f"{self.home}/said.txt", "a", encoding="utf-8") as f:  # what he thinks he did: only to look back at
+            f.write(f"--- {time.strftime('%H:%M')} {'well' if done.well else 'NOT well'}, round {done.rounds}\n{done.said[:3000]}\n{done.why[:1500]}\n")
         return "" if done.well else done.why
 
     def _tests(self):
@@ -354,6 +356,8 @@ class Site(Work):
         if found["problems"]:
             n = len(found["problems"])
             return f"The {name} website is there, sir, but {'one thing is' if n == 1 else f'{n} things are'} not right yet. The first: {_plain(found['problems'][0])}. The rest is in its jarvis.md. Shall I start it?"
+        if found["untested"]:  # opened well, but what it is made for was never seen to work: that is not "ready"
+            return f"The {name} website is there, sir, and its pages open. But I couldn't try this rule: {found['untested'][0].rstrip('.')}. So look at that yourself first. Shall I start it?"
         rule = next((r["say"] for r in self.asked["rules"] if any(t.startswith(r["say"]) for t in found["tested"])), "")
         return f"The {name} website is ready, sir. Every page opens and every form saves{f'; {rule[0].lower() + rule[1:]}' if rule else ''}. Shall I start it?"
 
