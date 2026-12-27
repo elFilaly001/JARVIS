@@ -5,7 +5,7 @@ Every action is written to state/actions.log, by name and outcome; what he dicta
 import re
 import time
 
-from . import apps, chessgames, clock, files, look, memory, music, news, pc, phone, projects, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
+from . import apps, chessgames, clock, disk, files, look, memory, music, news, papers, pc, phone, projects, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
 from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, offers
 from .common import projects as project_folders
 
@@ -72,6 +72,12 @@ class Hands:
         """What his docs and lessons say about a question."""
         from workshop import learn  # noqa: PLC0415  (the workshop needs the body first)
         return learn.notes(text)
+
+    @staticmethod
+    def answered(question, answer):
+        """What he had no answer to is kept, for a quiet moment."""
+        from workshop import alone  # noqa: PLC0415
+        alone.answered(question, answer)
 
     @staticmethod
     def heard_text():

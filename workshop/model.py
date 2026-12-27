@@ -5,9 +5,11 @@
 
 By hand:  python3 -m workshop.model start | stop | status
 
-It runs as a program of its own (`jarvis-qwen4` in systemd), so one is enough for all jobs. That program looks every two seconds:
+It runs as a program of its own (`jarvis-qwen4` in systemd), so one is enough for all jobs. That program looks every half second:
+the card is hot, and the model stands still until it has cooled (a long job becomes many short ones, nothing gets lost);
 a game started, or nobody asked for `free_after_minutes`, and it ends. llama.cpp runs it: Ollama can't load these files.
 """
+import glob
 import json
 import os
 import signal
@@ -70,6 +72,18 @@ def stop():
     subprocess.run(["systemctl", "--user", "stop", UNIT], capture_output=True)
 
 
+def heat():
+    """The hottest of the card's own sensors in degrees (the hot spot, as a rule); 0 when it has none."""
+    found = [0]
+    for path in glob.glob("/sys/class/drm/card*/device/hwmon/hwmon*/temp*_input"):
+        try:
+            with open(path, encoding="ascii") as f:
+                found.append(int(f.read()) // 1000)
+        except (OSError, ValueError):
+            pass
+    return max(found)
+
+
 def line():
     """The program and its settings. Every file is a path from settings.yaml. Without its eyes it works, but sees no pictures."""
     path = {k: os.path.expanduser(SETTINGS[k]) for k in ("program", "file", "table", "eyes")}
@@ -87,11 +101,18 @@ def serve():
         return
     server = subprocess.Popen(line())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    used = time.time()
+    used, resting, tick = time.time(), False, 0
     try:
         while server.poll() is None:
-            time.sleep(2)
-            slots = _ask("/slots")
+            time.sleep(0.5)
+            if resting != (hot := heat() >= SETTINGS["go_on_at" if resting else "rest_at"]):
+                resting = hot
+                server.send_signal(signal.SIGSTOP if resting else signal.SIGCONT)
+            if resting:
+                used = time.time()
+            if tick := (tick + 1) % 4:
+                continue  # the rest every two seconds
+            slots = None if resting else _ask("/slots")
             if slots is None or any(s.get("is_processing") for s in slots):
                 used = time.time()  # loading counts as busy
             if game := game_running():
@@ -101,6 +122,7 @@ def serve():
                 print("nobody needs me", flush=True)
                 break
     finally:
+        server.send_signal(signal.SIGCONT)  # one that stands still can't end
         server.terminate()
         try:
             server.wait(8)

@@ -22,7 +22,11 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 
 - `look.py`: looking runs on the processor, so every picture is made small first (640 wide to find a button, 960 to read): 5 s instead of 54 s. For a small sign give `ask_window` only the corner it is in.
 
+- `papers.py`: PDF, Word and text in Documents, Downloads and Desktop (user, 27 December: "read files"); code stays with `files.py`. Both refuse by name and mask what is inside. `disk.py` only measures. `watch.py` warns, at most every six hours a thing.
+
 ## The voice (`voice/`)
+- An answer is spoken while it is written (`mind.sentences` -> `Jarvis.speak` -> `Voice.say` with a generator). Every sentence is checked before it is spoken.
+- "One moment, sir." after `word_after` seconds (user: "add something to say while thinking soo i know that he heard me"); never before a reflex.
 - Parakeet and Kokoro on the processor, with the models of the old Jarvis (read only). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
 - No beeps (user, 27 December: "remove the beeping"): the icon in the top bar shows when he listens.
 - To test his ears without the user: a pretend microphone (`module-null-sink`, linked with `pw-link`; `pactl move-source-output` is remembered by the system and once left him on the real one).
@@ -62,6 +66,9 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - `steps` stays required in the form: made optional to save 0.2 s, he left them out in corrections and then said it was done.
 - Only the open sentences of the test are examples. NEVER put one that is kept aside in there, and never read them: `test/new.py aside` is for the numbers only.
 - The beginning of the prompt (rules, actions, names) never changes between two sentences: the server then reads only the end of it.
+
+- `llm.he_first()`: while he waits, every question of a thread named in `llm.BEHIND` is cut off and asked again. New background work with the model needs its thread name there.
+- `habits.py`: names only, a hint only. `workshop/alone.py`: learning in quiet moments, only from the docs on this PC; the internet always asks.
 
 ## Skills (`workshop/skills/`)
 - One screen each. Written by hand from the lessons of the old Jarvis (too mixed to copy) and checked against the docs on this PC.

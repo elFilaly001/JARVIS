@@ -20,15 +20,25 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Music and videos | "play Tame Impala", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
 | Projects | "open Dor", "run the Dor project", "show it", "stop it", "install the packages" |
 | Files | "open the header file", "what's wrong with this file?", "change the title to ...", "undo it" |
-| The PC | "how hot is it?", "volume 40", "what takes the space?", "lock the screen" |
+| Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?", "open that folder" |
+| The PC | "how hot is it?", "volume 40", "lock the screen" |
+| Storage | "what takes the space?", "and in the games?", "what can I delete?" |
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
 | News and chess | "what's the news?", "tell me about the second one", "let's look at my last game" |
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
 | Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
-| Learning | "learn Docker networking", "is what you learned up to date?" |
+| Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?" |
 
 He asks once before he starts, stops, writes or deletes something. While he speaks, "Jarvis, stop" silences him.
 While a game or a call runs, his microphone is closed and Qwen4 leaves the graphics card.
+When he has to think longer than a second he says "One moment, sir.", so you know he heard you.
+
+## What he does by himself
+- **Reads** text, PDF and Word files in Documents, Downloads and on the Desktop, when you ask. Files whose name says password, key or token he leaves alone, and passwords inside others are hidden from him.
+- **Storage:** he measures and tells. He never deletes a file; only the trash, after his question.
+- **Learns:** after 20 quiet minutes he studies one subject you asked about or use in your projects, at most two a day, from the docs on this PC. He keeps it only when he answers better with it. For the internet he asks you first.
+- **Habits:** he counts which orders you often give and what follows what. It helps him when he hears you badly; he never does something because of it alone.
+- **Warns** you when the disk or the memory is nearly full, or when it gets too hot.
 
 ## Your files
 | File | What stands in it |
@@ -37,6 +47,8 @@ While a game or a call runs, his microphone is closed and Qwen4 leaves the graph
 | `state/taste.md` | what you like in websites: read for every site |
 | `state/skills/` | what he learned himself, one page a subject |
 | `state/repairs.json` | mistakes he made and what helped |
+| `state/habits.json` | what you often ask, only names of apps, sites and projects |
+| `state/curious.json` | subjects you asked about, and questions he had no answer to |
 | `state/talk.txt`, `state/actions.log` | what was said, what he did |
 | `body/settings.yaml`, `brain/settings.yaml`, `voice/settings.yaml`, `workshop/settings.yaml` | everything you can set, with a note on each line |
 

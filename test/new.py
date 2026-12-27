@@ -37,6 +37,9 @@ class Hands:
         order = [WINDOWS[self.front]] + [t for w, t in WINDOWS.items() if w not in (self.front, "taxi")]
         return (f"In front: {order[0]}\nAlso open: {'; '.join(order[1:])}\nMusic: Draganov - Lonely Days (paused)\nLast done: " + ("; ".join(self.recent[-4:]) or "nothing yet"))
 
+    def answered(self, question, answer):
+        pass
+
     def question(self, action, what):
         return ""
 

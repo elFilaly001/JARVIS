@@ -1,0 +1,32 @@
+# Everything that can be set about Jarvis's brain.
+examples_shown: 6        # how many of the most similar earlier sentences the model sees with every request
+talk_kept: 12            # how many lines of the conversation it sees
+rounds: 4                # decide, do, look at the result, decide again: at most this often for one request
+answer_tokens: 350       # the longest spoken answer (a token is about 3/4 of a word)
+
+# Names he may use. Anything else is refused by code, whatever the model says.
+apps: [chrome, spotify, vscode, bruno, steam, files, terminal, claude, discord, whatsapp]
+sites: [youtube, github, gmail, google, maps, chatgpt, claude, reddit, twitter, netflix, chess.com]
+music: [iris war iris, it is what it is, zho pro max, mahla zhou, liked songs]   # saved playlists
+projects: ~/Documents    # every folder in here is a project ...
+not_projects: [JARVIS, JARVIS-2, files]   # ... except these
+other_names:             # what he also calls them, and what speech-to-text makes of it
+  vscode: [vs code, code, visual studio code, visual studio, v s code, us code, v escort]
+  claude: [cloud, clawed, clouds]
+  chess.com: [chess, chess dot com, chesscom, chest]
+  counter-strike 2: [cs2, cs 2, cs go, cs, cs two, counter strike]
+  stardew valley: [stardew, star duvale, star do valet]
+  dor: [door, dorbeck]
+
+# Exact orders that run at once, without the model. Never more than 30: a new wording is an example (examples.yaml), not a line here.
+reflexes:
+  music.next: [skip, skip this, skip this music, skip this song, next song]
+  music.pause: [pause, pause the music, stop the music]
+  music.play: [play, play the music, resume the music]
+  music.previous: [previous song, go back to the previous song]
+  music.louder: [volume up, louder]
+  music.quieter: [volume down, quieter]
+  self.quiet: [stop, stop talking, be quiet]
+  self.sleep: [go to sleep]
+  time: [what time is it]
+polite: [please, jarvis, okay, sir, thanks, can you, could you, "no", now]   # left out before a sentence is compared with these

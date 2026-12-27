@@ -266,7 +266,7 @@ class Ears:
         return self._joined(frames) if started else None
 
     # ---- while he speaks ----
-    def listen_over(self, saying):
+    def listen_over(self, said):
         """A function for every moment he speaks: true once "Jarvis, stop" was said. He never pauses to listen, that sounds like stuttering."""
         if self.mic is None:
             return lambda: False
@@ -283,7 +283,7 @@ class Ears:
             state["since"] += 1
             if state["since"] not in (7, 14):  # half a second later "stop" has been said; once more for who speaks slowly
                 return False
-            heard = self.words(self._clear(list(ring)), for_name=True)
+            heard, saying = self.words(self._clear(list(ring)), for_name=True), " ".join(said)
             if state["since"] == 14:
                 state["since"] = None
             if any(rx.search(heard) and not rx.search(saying) for rx in (_CUT, _CALLED)) or not re.search(r"\bstop", saying, re.I) and _STOP.search(heard):  # his own words are no order

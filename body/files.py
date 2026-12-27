@@ -17,7 +17,7 @@ import yaml
 
 from brain import llm
 
-from . import clipboard, vscode
+from . import clipboard, vscode, windows
 from .common import HERE, NAMES, No, ROOT, STATE, asks, does, flat, listed, projects, read_json, run, write_json
 
 DOCUMENTS = os.path.realpath(os.path.expanduser(NAMES["projects"]))
@@ -180,8 +180,20 @@ def close_file(what):
     return vscode.close_file()
 
 
+def _code_file(what):
+    """Is there a file of that name in the project that is open (or is he looking at one)?"""
+    try:
+        return bool(find(what))
+    except No:
+        return False
+
+
 @does("file.read")
 def read_file(what):
+    from . import papers  # noqa: PLC0415  (papers needs this file first)
+    in_code = vscode.is_code(windows.front())
+    if (paper := "" if in_code and not re.search(r"\bpdf\b|\bword\b|download|desktop", f"{what} {heard['text']}", re.I) and _code_file(what) else papers.find(what)):
+        return papers.read(paper)
     path = find(what)
     text = text_of(path)
     if len(text) > 60_000:

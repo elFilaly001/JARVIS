@@ -15,6 +15,7 @@ wake_look: 0.008                      # a weaker sign than that is looked at wit
 end_silence: 1.0                      # seconds of quiet that end what you say
 first_wait: 1.0                       # after "Jarvis": how long he waits for the rest before he listens for a whole new sentence
 stay_awake: 30                        # seconds he goes on listening after an answer, without his name
+word_after: 1.2                       # seconds he may think before he says "One moment, sir.", so that you know he heard you
 mic_volume: 46                        # percent; other programs turn the microphone down
 hear: [Jarvis, VS Code, NestJS, Next.js, React, React Native, Node.js, TypeScript, JavaScript, Prisma, Prisma Studio, Docker, Docker container, docker compose, Postgres, MongoDB, SQLite, GitHub, pnpm, npm, JWT, API, DTO, CRUD, Tailwind, shadcn, localhost, YouTube, CS2, teach yourself, update yourself, restart yourself, back end, front end]   # words he should expect
 

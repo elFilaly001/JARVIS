@@ -14,7 +14,6 @@ from .common import HOME, No, asks, behind, busy, does, listed, log, read, run, 
 
 _POWER = {"sleep": "suspend", "restart": "reboot", "shutdown": "poweroff"}
 _NAMES = {"code": "VS Code", "claude-desktop": "Claude", "llama-server": "my own model", "ollama": "Ollama", "steamwebhelper": "Steam", "cosmic-comp": "the desktop", "chrome": "Chrome", "node": "Node", "java": "Java"}
-_disk = {"at": 0, "sizes": {}}
 
 
 @does("pc.lock")
@@ -131,45 +130,3 @@ def health(_=""):
         said.append(f"the busiest is {listed(f'{n} with {p} percent' for n, p in top)}")
     text = listed(said)
     return f"{text[0].upper()}{text[1:]}, sir." + (" The disk is nearly full." if disk.free < disk.total / 10 else "")
-
-
-# ---- what fills the disk: one look at the lowest priority, as he himself, nothing is deleted ----
-def _measure():
-    sizes = {}
-    with subprocess.Popen(["nice", "-n", "15", "ionice", "-c3", "du", "-xk", "--max-depth=7", "/"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace") as du:
-        for line in du.stdout:
-            kb, _, path = line.rstrip("\n").partition("\t")
-            if kb.isdigit() and int(kb) > 100_000:
-                sizes[path] = int(kb) * 1024
-    if not sizes:
-        raise No("I couldn't measure the disk, sir.")
-    _disk.update(at=time.time(), sizes=sizes)
-    return _biggest()
-
-
-def _biggest():
-    sizes = _disk["sizes"]
-
-    def inside(folder):
-        return sorted(((n, p) for p, n in sizes.items() if os.path.dirname(p) == folder and p != folder), reverse=True)
-
-    def down(path):  # /var -> /var/cache/apt/archives, when nearly everything is in there
-        while path != "/usr" and (rows := inside(path)) and rows[0][0] > 0.8 * sizes[path]:
-            path = rows[0][1]
-        return path
-    share = f"{HOME}/.local/share"
-    tops = [p for _, p in inside(HOME) + inside("/") + inside(share) if not HOME.startswith(p) and p != f"{HOME}/.local"]
-    found = sorted(((sizes[p], p) for p in {down(p) for p in tops}), reverse=True)[:4]
-    whole = shutil.disk_usage("/")
-
-    def name(p):
-        return "your Steam games" if "/steamapps" in p else "the trash" if p.endswith("share/Trash") else "the system itself" if p == "/usr" else re.sub(r"[-_.]+", " ", os.path.basename(p)).strip() + (f" in {re.sub(r'[-_.]+', ' ', os.path.basename(os.path.dirname(p))).strip()}" if os.path.dirname(p) not in ("/", HOME) else "")
-    return f"{size(whole.used)} of {size(whole.total)} are used, sir. The most: {listed(f'{name(p)} with {size(n)}' for n, p in found)}."
-
-
-@does("pc.disk")
-def disk(_=""):
-    if time.time() - _disk["at"] < 1800:
-        return _biggest()
-    behind("disk", "measuring the disk", _measure)
-    return "I'm measuring it, sir. That takes a minute."

@@ -166,7 +166,7 @@ steps:   # more than one thing in a sentence
   - ["Switch to Spotify and start music.", ["?window.focus spotify", music.play]]
   - ["You know what? Just close it and open the door workspace, please.", [window.close | app.close code | project.close, project.open dor], {front: taxi}]
   - ["Okay, I want you to delete them all and create two for the back and two for the front.", [terminal.closeall, terminal.open, "?terminal.open"], {before: ["Can you tell me how many terminals are in VS Code right now?"], front: code}]
-  - ["open the called the In MyTime project and install the packages please.", ["?project.open called", terminal.install]]
+  - ["open the called the In MyTime project and install the packages please.", ["?project.open called | project.open time", terminal.install]]
   - ["can you run the project, the open the test project?", ["?project.open test", project.start, "?project.show"], {doubt: "I took it for 'run the test project, then show it in Chrome'."}]
   - ["Create a workspace of the taxi project and open it in VS Code.", [workspace.create taxi, "?project.open taxi | app.open code"]]
   - ["Okay, open Spotify and tell me what you see.", ["?app.open spotify", screen.look]]

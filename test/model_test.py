@@ -33,6 +33,18 @@ class Model(unittest.TestCase):
         self.assertIn("a game started", p.communicate(timeout=12)[0])
         self.assertFalse(model.up())
 
+    def test_a_hot_card_rests(self):
+        """With a limit the card is always above, it stands still, and a game still ends it."""
+        p = subprocess.Popen([sys.executable, "-c", SERVE.replace("m.serve()", "m.SETTINGS.update(rest_at=1, go_on_at=1); m.serve()"), ROOT, self.flag, "5"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(p.kill)
+        time.sleep(3)
+        child = subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()[0]
+        with open(f"/proc/{child}/stat", encoding="ascii") as f:
+            self.assertEqual(f.read().rsplit(")", 1)[1].split()[0], "T")
+        open(self.flag, "w").close()
+        self.assertIn("a game started", p.communicate(timeout=12)[0])
+        self.assertFalse(os.path.exists(f"/proc/{child}"))
+
     def test_nobody_asks(self):
         p = self.begin(0.05)
         self.assertIn("nobody needs me", p.communicate(timeout=20)[0])

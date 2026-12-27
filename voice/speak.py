@@ -19,7 +19,7 @@ from . import duck
 from .listen import MODELS, SETTINGS
 
 RATE = 24000
-USUAL = ("Yes, sir?", "Very well, sir.", "Yes or no, sir?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?")  # made once and kept: they start at once
+USUAL = ("Yes, sir?", "Very well, sir.", "Yes or no, sir?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?", "Yes, sir.", "Let me see, sir.", "Still on it, sir.")  # made once and kept: they start at once
 _SAY = [(re.compile(rf"(?<![\w-]){re.escape(k)}(?![\w-])", re.I), v) for k, v in SETTINGS["say_as"].items()]
 
 
@@ -87,9 +87,14 @@ class Voice:
         return parts
 
     def say(self, text, stop=lambda: False, hears=lambda text: lambda: False):
-        """hears(text) gives the function that listens for "Jarvis, stop" meanwhile."""
-        if not (parts := self._pieces(spoken(text))):
-            return True
+        """`text`: a text, or its sentences one after another while they are still being written. hears(said) gives the function that listens for "Jarvis, stop"."""
+        said = []
+
+        def pieces():
+            for one in [text] if isinstance(text, str) else text:
+                said.append(one)
+                yield from self._pieces(spoken(one))
+        parts = pieces()
         made, ended = queue.Queue(), threading.Event()
 
         def rest():
@@ -101,9 +106,10 @@ class Voice:
             finally:
                 made.put(None)  # also after a failure: nobody waits for ever
         threading.Thread(target=rest, daemon=True).start()
-        sound = made.get()
+        if (sound := made.get()) is None:
+            return True
         duck.lower(SETTINGS["music_while_speaking"])
-        told = hears(text)
+        told = hears(said)
         try:
             while sound is not None:
                 if not self._play(sound, stop, told):

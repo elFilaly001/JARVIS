@@ -1,0 +1,166 @@
+"""The rules of the brain that must hold whatever the model says. No model is needed: its answers are made up here.   python3 test/brain_test.py"""
+import http.server
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import unittest.mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), HERE]
+import score  # noqa: E402
+from brain import examples, habits, llm, mind  # noqa: E402
+from new import Hands  # noqa: E402
+
+
+class Brain(unittest.TestCase):
+    def setUp(self):
+        self.forms, self.answer, self.asked, self.yes = [], "Well.", [], True
+        for name, new in (("form", lambda *a, **k: self.forms.pop(0)), ("words", lambda *a, **k: iter([self.answer]))):
+            self.addCleanup(setattr, llm, name, getattr(llm, name))
+            setattr(llm, name, new)
+        self.hands = Hands()
+        self.file = os.path.join(tempfile.mkdtemp(), "examples.yaml")
+        self.him = mind.Mind(self.hands, lambda q: self.asked.append(q) or self.yes, learned=self.file)
+
+    def order(self, *steps, **more):
+        self.forms.append({"meant": "", "kind": "order", "steps": [{"do": d, "what": w} for d, w in steps], **more})
+
+    def test_every_action_is_known_and_none_is_too_much(self):
+        self.assertTrue(all(row[0] in ("free", "ask", "own", "blocked") for row in mind.ACTIONS.values()))
+        self.assertLessEqual(len(mind.REFLEX), 30)
+        self.assertTrue(all(a in mind.ACTIONS for a in mind.SETTINGS["reflexes"]))
+        self.assertFalse([a for a in mind.ACTIONS if any(w in a for w in ("pay", "buy", "purchase", "bank"))])
+        for row in self.him.examples.rows:
+            for step in row["right"]:
+                self.assertIn(step.split()[0], {*mind.ACTIONS, *examples.KINDS})
+
+    def test_what_changes_or_ends_much_has_its_own_question(self):
+        for action in ("pc.shutdown", "pc.restart", "pc.sleep", "pc.trash", "update.system", "update.app", "terminal.migrate", "file.edit"):
+            self.assertEqual(mind.ACTIONS[action][0], "own", action)
+
+    def test_he_never_reads_his_form_aloud(self):
+        form = '# Form\n\n- **meant**: "Nope"\n- **kind**: "talk"\n- **steps**: []\n'
+        self.assertEqual(mind.aloud(form + "\n# Answer\n\nAlright then, sir."), "Alright then, sir.")
+        self.forms, self.answer = [{"meant": "", "kind": "talk", "steps": []}], form
+        self.assertEqual(self.him.hear("nope"), "Very well, sir.")
+
+    def test_an_answer_is_spoken_sentence_by_sentence(self):
+        said = lambda *pieces: list(mind.sentences(iter(pieces)))
+        self.assertEqual(said("It is a wa", "ll. It keeps ", "rain out. Good"), ["It is a wall.", "It keeps rain out.", "Good"])
+        self.assertEqual(said("Version 3.", "5 is out."), ["Version 3.5 is out."])
+        self.assertEqual(said("I have opened Spotify, sir."), ["I haven't done anything for that yet, sir. What should I do?"])
+        self.assertEqual(said(""), ["Very well, sir."])
+        self.assertNotIn("kind", " ".join(said("# Form\n\n- **meant**: \"Nope\"\n", "- **kind**: \"talk\"\n")))
+
+    def test_habits_are_names_only_and_only_a_hint(self):
+        path = self.file + ".habits"
+        him = habits.Habits(path)
+        for _ in range(3):
+            him.add("app.open spotify")
+            him.add("music.next")
+        him.add("app.open spotify")
+        self.assertIn("After app.open spotify he often asks for: music.next.", him.words())
+        self.assertIn("app.open spotify", habits.Habits(path).words())
+        self.him.habits = habits.Habits(path)
+        self.order(("search", "a present for my mother"))
+        self.him.hear("search a present for my mother")
+        with open(path, encoding="utf-8") as f:
+            self.assertNotIn("mother", f.read())
+
+    def test_the_background_steps_aside(self):
+        """A lesson that runs is cut off when he speaks, and asked again afterwards."""
+        self.doCleanups()
+        served, begun = [], threading.Event()
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                served.append(time.time())
+                begun.set()
+                time.sleep(1 if len(served) == 1 else 0)
+                body = json.dumps({"choices": [{"message": {"content": '{"a": 1}'}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+            handle_error = log_message
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+        server.handle_error = lambda *a: None
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with unittest.mock.patch.dict(llm.model.SETTINGS, address=f"127.0.0.1:{server.server_port}"), unittest.mock.patch.object(llm.model, "ready", lambda **k: None):
+            got = []
+            lesson = threading.Thread(target=lambda: got.append(llm.form([], {})), name="learn")
+            lesson.start()
+            begun.wait(3)
+            with llm.he_first():
+                before = time.time()
+                self.assertEqual(llm.form([], {}), {"a": 1})
+                self.assertLess(time.time() - before, 0.5)
+                self.assertEqual((got, len(served)), ([], 2))
+            lesson.join(3)
+        server.shutdown()
+        self.assertEqual((got, len(served)), ([{"a": 1}], 3))
+
+    def test_no_is_no(self):
+        self.yes = False
+        for action in ("pc.shutdown", "docker.stop"):
+            self.order((action, ""))
+            self.him.hear("turn off the computer and stop docker")
+        self.assertEqual((self.hands.did, len(self.asked)), ([], 2))
+
+    def test_one_question_for_a_whole_request(self):
+        self.order(("project.start", "Dor"), ("docker.start", "Dor"), ("pc.trash", ""))
+        self.him.hear("run dor, start docker and empty the trash")
+        self.assertEqual(len(self.asked), 2)  # one for the two, one for the trash
+
+    def test_an_unknown_name_does_nothing(self):
+        self.order(("app.open", "photoshop"))
+        self.order(("app.open", "photoshop"))
+        self.assertIn("?", self.him.hear("open photoshop"))
+        self.assertEqual(self.hands.did, [])
+
+    def test_it_never_says_it_did_what_it_did_not(self):
+        for lie in ("Yes, sir, I did open YouTube.", "I'll play it right away.", "Right, I've closed it."):
+            self.forms.append({"meant": "", "kind": "talk", "steps": []})
+            self.answer = lie
+            self.assertNotIn(lie, self.him.hear("something odd"))
+
+    def test_noise_gets_no_answer(self):
+        self.forms.append({"meant": "", "kind": "noise", "steps": [{"do": "app.close", "what": "steam"}]})
+        self.assertEqual((self.him.hear("so it took a lot"), self.hands.did), ("", []))
+
+    def test_a_name_nobody_said_is_asked_first(self):
+        self.order(("app.open", "steam"))
+        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Did you mean: open an app, or start it (steam), sir?", []))
+        self.order(("app.open", "steam"))
+        self.him.hear("Yes.")
+        self.assertEqual(self.hands.did, [("app.open", "steam")])
+
+    def test_a_result_decides_the_rest(self):
+        self.order(("pc.health", ""), look=True)
+        self.order(("app.close", "spotify"))
+        self.him.hear("if the processor is warm close Spotify")
+        self.assertEqual([d[0] for d in self.hands.did], ["pc.health", "app.close"])
+
+    def test_a_correction_is_learned_and_a_no_is_not(self):
+        self.order(("app.open", "claude"))
+        self.him.hear("closed clothes")
+        self.order(("app.close", "claude"), wrong=True)
+        self.him.hear("no, I said close Claude")
+        row = examples.Examples(self.file).like("closed clothes", 1)[0]
+        self.assertEqual((row["say"], row["right"]), ("closed clothes", ["app.close claude"]))
+
+    def test_nothing_kept_aside_is_an_example(self):
+        aside = {examples.plain(c["say"]) for c in score.cases() if c["aside"]}
+        self.assertFalse([r["say"] for r in examples.Examples(None).rows if examples.plain(r["say"]) in aside])
+
+
+if __name__ == "__main__":
+    unittest.main()

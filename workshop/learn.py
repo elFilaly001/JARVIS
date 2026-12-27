@@ -20,7 +20,7 @@ import urllib.request
 from body.common import HOME, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
 from brain import llm
 
-from . import build, docs
+from . import alone, build, docs
 
 DB = f"{HOME}/Documents/JARVIS/state/knowledge.db"  # read where they are
 SKILLS, PAGES, KNOWN = f"{STATE}/skills", f"{STATE}/lessons", f"{STATE}/studied.json"
@@ -181,28 +181,31 @@ def learn(what):
     name, tag, focus, version = _subject(what)
     online = not tag or bool(version and version > STUDIED.get(tag, version))
     said = f"{tag} {focus}".strip() if tag else focus
-
-    def study():
-        build._now["stopped"] = False
-        try:
-            pages, source = _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus), "the docs on this computer")
-            if not pages:
-                return f"I found nothing about {said} in my docs, sir."
-            skill = _skill(name, said, pages)
-            before, after, many = _helps(said, pages, skill)
-        except build.Stopped:
-            return f"I've stopped learning {said}, sir."
-        log(f"LEARNED {name}: {len(pages)} pages, {before} of {many} right without the notes, {after} with them")
-        studied = read_json(KNOWN, {})
-        studied[name] = {"day": time.strftime("%Y-%m-%d"), "from": source, "version": version or STUDIED.get(tag), "without": before, "with": after, "questions": many}
-        write_json(KNOWN, studied)
-        if after <= before:
-            shutil.rmtree(f"{SKILLS}/{name}", ignore_errors=True)
-            return f"I read about {said}, sir, but my notes made me no better: {after} of {many} right, and {before} without them. So I didn't keep them."
-        write(f"{SKILLS}/{name}/SKILL.md", skill)
-        return f"I've learned {said}, sir. Out of {many} questions I now get {after} right; it was {before} before."
-    behind("learn", f"learning {said}", study)
+    behind("learn", f"learning {said}", lambda: study(name, tag, focus, version, online))
     return f"I'll study {said}, sir."
+
+
+def study(name, tag, focus, version=None, online=False):
+    """Reads, writes the skill, and keeps it only when it helps. What to say about it."""
+    said = f"{tag} {focus}".strip() if tag else focus
+    build._now["stopped"] = False
+    try:
+        pages, source = _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus), "the docs on this computer")
+        if not pages:
+            return f"I found nothing about {said} in my docs, sir."
+        skill = _skill(name, said, pages)
+        before, after, many = _helps(said, pages, skill)
+    except build.Stopped:
+        return f"I've stopped learning {said}, sir."
+    log(f"LEARNED {name}: {len(pages)} pages, {before} of {many} right without the notes, {after} with them")
+    studied = read_json(KNOWN, {})
+    studied[name] = {"day": time.strftime("%Y-%m-%d"), "from": source, "version": version or STUDIED.get(tag), "without": before, "with": after, "questions": many}
+    write_json(KNOWN, studied)
+    if after <= before:
+        shutil.rmtree(f"{SKILLS}/{name}", ignore_errors=True)
+        return f"I read about {said}, sir, but my notes made me no better: {after} of {many} right, and {before} without them. So I didn't keep them."
+    write(f"{SKILLS}/{name}/SKILL.md", skill)
+    return f"I've learned {said}, sir. Out of {many} questions I now get {after} right; it was {before} before."
 
 
 @asks("self.update")
@@ -237,12 +240,19 @@ def skills_for(text):
     return [n for n in sorted(os.listdir(SKILLS)) if f" {n.replace('-', ' ')} " in low] if os.path.isdir(SKILLS) else []
 
 
+def named(text):
+    """The subject he has docs of that a sentence names, or None."""
+    low = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} "
+    names = {**{s.replace("-", " "): s for s in subjects() - {"mine", "tips"}}, **{k: v for k, v in CALLED.items() if k not in ("next", "nest", "node", "security")}}
+    return next((names[n] for n in sorted(names, key=len, reverse=True) if f" {n} " in low), None)
+
+
 def notes(text):
     """For an answer: his skill and the best page of the docs, when the sentence names a subject he has docs of."""
     low = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} "
     out = [read(f"{SKILLS}/{n}/SKILL.md")[:3000] for n in skills_for(text)[:1]]
-    names = {**{s.replace("-", " "): s for s in subjects() - {"mine", "tips"}}, **{k: v for k, v in CALLED.items() if k not in ("next", "nest", "node", "security")}}
-    if tag := next((names[n] for n in sorted(names, key=len, reverse=True) if f" {n} " in low), None):
+    alone.asked_about(text, tag := named(text))
+    if tag:
         page = docs.main([tag, *(w for w in low.split() if w not in tag.split("-") and w not in ("js", "jarvis", "please", "tell", "explain"))], DB)
         if page.startswith("# "):
             out.append(page.split("\n\nOther pages")[0][:3500])

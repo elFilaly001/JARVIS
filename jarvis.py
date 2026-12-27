@@ -6,8 +6,10 @@
 Here is only the way of one sentence and when he listens. What was meant is decided in brain/, what can be done stands in body/ and workshop/, sound is in voice/.
 """
 import argparse
+import collections
 import contextlib
 import fcntl
+import itertools
 import os
 import signal
 import subprocess
@@ -16,13 +18,13 @@ import threading
 import time
 import traceback
 
-from body import clock, common, music
+from body import clock, common, music, watch
 from body.common import DO, No, ROOT, STATE, busy, log, offers, waiting
 from body.hands import Hands
 from body.memory import _NEVER as PRIVATE
-from brain import mind
+from brain import habits, llm, mind
 from voice import name, quiet
-from workshop import build, learn, model  # noqa: F401  (learn brings its own actions)
+from workshop import alone, build, learn, model  # noqa: F401  (learn brings its own actions)
 
 OLD_LOCK = os.path.expanduser("~/Documents/JARVIS/state/jarvis.lock")  # the old Jarvis: only one of the two may use the microphone
 TALK = f"{STATE}/talk.txt"  # what was said, for the icon's "Show what was said". The last 400 lines, only for his eyes
@@ -62,7 +64,8 @@ class Status:
 class Jarvis:
     def __init__(self, typing):
         self.typing, self.hands, self.status = typing, Hands(), Status()
-        self.mind = mind.Mind(self.hands, ask=self.ask)
+        self.mind = mind.Mind(self.hands, ask=self.ask, speak=self.speak, habits=habits.Habits(f"{STATE}/habits.json"))
+        self.mouth, self.silent, self.spoke, self.words = threading.Lock(), False, False, itertools.cycle(("One moment, sir.", "Let me see, sir.", "Yes, sir."))
         self.last, self.hushed, self.stay = time.time(), False, True
         self.ears = self.voice = None
         DO.update({"self.quiet": self.be_quiet, "self.sleep": self.sleep, "self.restart": self.restart, "self.status": self.report, "self.voice": self.sound_like, "self.accept": self.accept})
@@ -123,14 +126,60 @@ class Jarvis:
 
     # ---- speaking ----
     def say(self, text):
+        self.silent = False
         if not text:
             return
         self._keep("Jarvis", text)
         print(f"JARVIS: {text}", flush=True)
+        self._aloud(text)
+
+    def _aloud(self, text):
         if self.voice and not self.hushed:
-            with self.status.during("speaking"):
+            with self.mouth, self.status.during("speaking"):
                 if not self.voice.say(text, self.must_stop, self.ears.listen_over):
                     self.hushed = True  # "Jarvis, stop": the rest of this request is only written
+
+    def speak(self, sentences):
+        """An answer that is still being written: he begins with the first sentence. Gives the whole text."""
+        said, broke = [], []
+
+        def each():
+            try:
+                for one in sentences:
+                    self.silent = False
+                    said.append(one)
+                    yield one
+            except Exception as problem:  # it is read in the thread of the voice: brought back here
+                broke.append(problem)
+        lines = each()
+        first = [*itertools.islice(lines, 1)]  # waited for here, so that "One moment, sir." can still be said
+        lines = itertools.chain(first, lines)
+        if first and self.voice and not self.hushed:
+            self._aloud(lines)
+        else:
+            collections.deque(lines, maxlen=0)
+        if broke and not said:
+            raise broke[0]
+        self.spoke, text = True, " ".join(said)
+        self._keep("Jarvis", text)
+        print(f"JARVIS: {text}", flush=True)
+        return text
+
+    def _heard_you(self, named):
+        """A word while he thinks, so that you know he heard you. Quick orders are done before it; without his name he waits longer, it may have been talk in the room."""
+        if not self.voice:
+            return []
+
+        def word(text):
+            with self.mouth:
+                if self.silent and not self.hushed:
+                    self.voice.say(text, self.must_stop)
+        self.silent = True
+        timers = [threading.Timer(self.settings["word_after"] * (1 if named else 2), word, [next(self.words)]), threading.Timer(11, word, ["Still on it, sir."])]
+        for t in timers:
+            t.daemon = True
+            t.start()
+        return timers
 
     def must_stop(self):
         return bool(self.ears and quiet.why(self.settings["call_apps"]))
@@ -166,14 +215,20 @@ class Jarvis:
             return name.without(self.ears.phrase(self.must_stop, 8))
 
     # ---- one sentence ----
-    def handle(self, text):
+    def handle(self, text, named=True):
         """True = go on listening without the name."""
-        if time.time() - self.last > QUIET_TALK:
+        away = time.time() - self.last
+        if away > QUIET_TALK:
             self.mind.forget_talk()
-        self.hushed, self.stay = False, True
+        self.hushed, self.stay, self.spoke = False, True, False
         self._keep("You", text)
+        if away > 5 * 3600:
+            self.say(f"Good {'morning' if 4 < (hour := time.localtime().tm_hour) < 12 else 'afternoon' if hour < 18 else 'evening'}, sir.")
+        if named and (told := alone.news()):
+            waiting.append((told, None))  # after this answer
+        timers = self._heard_you(named)
         try:
-            with self.status.during("thinking"), build.paused():  # he goes first: a job in the workshop waits
+            with self.status.during("thinking"), build.paused(), llm.he_first():  # he goes first: a job in the workshop waits
                 answer = self.mind.hear(text)
         except model.NoModel as why:
             log(f"NO MODEL: {why}")
@@ -182,8 +237,13 @@ class Jarvis:
             traceback.print_exc()
             log(f"BROKEN sentence: {type(problem).__name__}: {str(problem)[:200]}")
             answer = "Something went wrong in my head, sir. It's in my log."
+        finally:
+            self.silent = False
+            for t in timers:
+                t.cancel()
         self.last = time.time()
-        self.say(answer)
+        if not self.spoke:
+            self.say(answer)
         noise = bool(self.mind.form) and self.mind.form["kind"] == "noise"
         return self.stay and not noise and not self.hushed
 
@@ -253,13 +313,15 @@ class Jarvis:
                 time.sleep(1)
 
     def converse(self, text):
+        named = True
         while text:
             print(f"(heard: {text!r})", flush=True)
             if name.BYE.match(text):
                 self._keep("You", text)
                 break
-            if not self.handle(text) or self.must_stop():
+            if not self.handle(text, named) or self.must_stop():
                 break
+            named = False
             self.status.set("listening")
             text = name.without(self.ears.phrase(lambda: self.must_stop() or bool(waiting), self.settings["stay_awake"]))
 
@@ -297,6 +359,10 @@ def main():
     threading.Thread(target=clock.watch, daemon=True).start()
     if common.SETTINGS["learn_songs"] and not typing:
         threading.Thread(target=music.watch, daemon=True).start()
+    free = lambda: not quiet.why(him.settings["call_apps"])  # noqa: E731
+    if not typing:
+        threading.Thread(target=watch.watch, args=(free,), daemon=True).start()
+        threading.Thread(target=alone.watch, args=(lambda: time.time() - him.last, free), daemon=True).start()
     build.unfinished()
     try:
         him.say("Ready when you are, sir.")
