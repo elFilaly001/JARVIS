@@ -82,7 +82,7 @@ class Step:
         threading.Thread(target=self._listen, args=(records,), daemon=True).start()
         # A model may overlook a skill, so the one of the role is called by its name.
         self._send(type="prompt", message=(f"/skill:{self.role} " if self.role in self.cage.skills else "") + order)
-        well, broken, looked, waited = False, "", began, 0
+        well, broken, looked, waited, same = False, "", began, 0, ["", 0]
         try:
             while True:
                 if self._stop.is_set():
@@ -113,6 +113,12 @@ class Step:
                     tools.append((record["toolName"], what))
                     self.doing = f"{record['toolName']} {what}"[:160]
                     self.tell(self.doing)
+                    call = json.dumps([record["toolName"], args], sort_keys=True)
+                    same = [call, same[1] + 1 if call == same[0] else 1]
+                    if same[1] == 3:  # a model that reads the same file for ever: told once, stopped when it doesn't help
+                        self._send(type="steer", message=f"You did exactly the same three times now: {self.doing}. Its answer stays the same. Don't do it again. Decide with what you know, and make the change the order asks for.")
+                    elif same[1] >= 7:
+                        self.stop(f"he went in circles with: {self.doing}")
                 elif kind == "tool_execution_end" and record.get("isError"):
                     error = _same(_text((record.get("result") or {}).get("content")), what)
                     errors[error] += 1

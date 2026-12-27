@@ -322,9 +322,21 @@ for (const rule of plan.rules.filter((r) => r.fields.length)) {
 // A table nothing ever fills: then a list to choose from is empty, and the form that needs it never shows. Such a site opens well and is of no use.
 rows()
 const empty = [...filled].filter(([, ever]) => !ever).map(([t]) => t)
-if (empty.length)
-  problem('the database', `after every page was opened and every form was sent, ${empty.map((t) => `"${t}"`).join(' and ')} still hold${empty.length > 1 ? '' : 's'} no row, so the site can't be used for what it is made for. ` +
-    "Look which of them a visitor only chooses from (services, rooms, kinds): when the owner has no form to add to it, lib/data/<table>.ts must put its first rows in when the table is empty, the same entries the home page shows (a test in lib/data that expects an empty table is then wrong: repair it). The others fill by themselves once the form that needs those choices shows")
+if (empty.length) {
+  // The table the others point at (bookings.service_id -> services) is the one to begin with: the rest waits for it.
+  let first = ''
+  try {
+    const db = new DatabaseSync(DB, { readOnly: true })
+    const points = [...filled.keys()].flatMap((t) => db.prepare(`PRAGMA table_info("${t}")`).all().map((c) => c.name).filter((c) => c.endsWith('_id')).map((c) => c.slice(0, -3)))
+    first = empty.find((t) => points.some((p) => [p, `${p}s`, `${p}es`, p.replace(/y$/, 'ies')].includes(t))) ?? ''
+    db.close()
+  } catch {}
+  problem('the database', `${empty.map((t) => `"${t}"`).join(' and ')} still hold${empty.length > 1 ? '' : 's'} no row, so the site can't be used for what it is made for. ` +
+    (first ? `The cause is "${first}": a visitor chooses from it, and nothing ever puts a row in it. Repair it in lib/data/${first}.ts: right after its CREATE TABLE, put the first rows in when the table is empty, the same entries the home page shows. `
+      : 'Look which of them a visitor only chooses from (services, rooms, kinds): its file lib/data/<table>.ts must put the first rows in when the table is empty, the same entries the home page shows. ') +
+    "For a hotel that is: if (!get('SELECT id FROM rooms LIMIT 1')) for (const [name, beds] of [['Garden room', 2], ['Family room', 4]] as const) run('INSERT INTO rooms (name, beds) VALUES (?, ?)', name, beds). " +
+    'A test in lib/data that expects an empty table is then wrong: repair it. The other tables fill by themselves once their form has something to choose from')
+}
 
 // ---- 5 pages that are not for everybody ----
 await walk()

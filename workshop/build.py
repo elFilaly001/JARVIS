@@ -97,11 +97,11 @@ class Work:
     def in_time(self):
         return time.time() - self.began < SETTINGS["hours"] * 3600
 
-    def do(self, role, order, checks, skills=None, rounds=None):
+    def do(self, role, order, checks, skills=None, rounds=None, repair=False):
         """One order for one role. The files that are fixed are put back after it, whatever he did to them."""
         if _now["stopped"]:
             raise Stopped
-        done = work(self.job, role, order, checks, keep=self.keep(), skills=skills, rounds=rounds, watch=_watch, tell=lambda what: None)
+        done = work(self.job, role, order, checks, keep=self.keep(), skills=skills, rounds=rounds, watch=_watch, tell=lambda what: None, repair=repair)
         _now["step"] = None
         log(f"WORKSHOP {self.name}: {role} {'done' if done.well else 'NOT done'} in {done.rounds} rounds, {done.seconds:.0f} s{'' if done.well else ': ' + ' '.join(done.why.split())[:300]}")
         if _now["stopped"] or done.why == "you said stop":
@@ -198,8 +198,8 @@ class Site(Work):
     _code = [["tsc", "--noEmit"], site.code_problem]
     _rule_tests = ["bash", "-c", "DATABASE_FILE=:memory: node --test lib/data/*.test.ts"]  # an empty database every time
 
-    def _coder(self, order, checks=None, rounds=None):
-        done = self.do("coder", order, checks or self._tests(), CODER, rounds)
+    def _coder(self, order, checks=None, rounds=None, repair=False):
+        done = self.do("coder", order, checks or self._tests(), CODER, rounds, repair)
         self.said = done.said
         with open(f"{self.home}/said.txt", "a", encoding="utf-8") as f:  # what he thinks he did: only to look back at
             f.write(f"--- {time.strftime('%H:%M')} {'well' if done.well else 'NOT well'}, round {done.rounds}\n{done.said[:3000]}\n{done.why[:1500]}\n")
@@ -292,7 +292,7 @@ class Site(Work):
                 break
             problems = found["problems"] + looks
             for i in range(0, min(len(problems), 16), 8):  # a few at a time
-                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)) + "".join(dict.fromkeys(filter(None, map(repairs.known, problems[i:i + 8])))), rounds=2)
+                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)) + "".join(dict.fromkeys(filter(None, map(repairs.known, problems[i:i + 8])))), rounds=2, repair=True)
                 was.update({p: self.said for p in problems[i:i + 8] if p in found["problems"]})
             site.translate(self.folder)
         self._take_best()
@@ -355,7 +355,7 @@ class Site(Work):
         name = self.asked["name"].replace("-", " ")
         if found["problems"]:
             n = len(found["problems"])
-            return f"The {name} website is there, sir, but {'one thing is' if n == 1 else f'{n} things are'} not right yet. The first: {_plain(found['problems'][0])}. The rest is in its jarvis.md. Shall I start it?"
+            return f"The {name} website is there, sir, but {'one thing is' if n == 1 else f'{n} things are'} not right yet. {'' if n == 1 else 'The first: '}{_plain(found['problems'][0])}. {'' if n == 1 else 'The rest is in its jarvis.md. '}Shall I start it?"
         if found["untested"]:  # opened well, but what it is made for was never seen to work: that is not "ready"
             return f"The {name} website is there, sir, and its pages open. But I couldn't try this rule: {found['untested'][0].rstrip('.')}. So look at that yourself first. Shall I start it?"
         rule = next((r["say"] for r in self.asked["rules"] if any(t.startswith(r["say"]) for t in found["tested"])), "")
@@ -363,6 +363,7 @@ class Site(Work):
 
 
 def _plain(problem):
+    problem = problem.removeprefix("the database: ")
     return re.sub(r"\s+", " ", re.sub(r"\(.*?\)|\{.*?\}|[\"`]", "", problem)).split(". ")[0][:160].strip(" .:")
 
 

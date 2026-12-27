@@ -6,13 +6,14 @@ After every step the files in `keep` are put back (nobody may change the test he
 their own, without the model. What fails goes back to him, `rounds` times at most.
 """
 import collections
+import hashlib
 import os
 import shutil
 import time
 
 from . import repairs
 from .cage import SETTINGS, Cage
-from .job import Refused
+from .job import Refused, files
 from .pi import Step
 
 Done = collections.namedtuple("Done", "well why rounds seconds tools said")
@@ -34,14 +35,24 @@ def check(job, checks, browser=False):
     return ""
 
 
+def looks(folder):
+    """What the files hold now, to see whether a step changed anything."""
+    seen = hashlib.sha256()
+    for rel in sorted(files(folder)):
+        if not rel.startswith((".trial", ".next", "data/")) and not rel.endswith(".tsbuildinfo"):
+            with open(os.path.join(folder, rel), "rb") as f:
+                seen.update(rel.encode() + hashlib.sha256(f.read()).digest())
+    return seen.hexdigest()
+
+
 def put_back(job, keep):
     for rel in keep:
         job.place(rel, os.path.join(job.project, rel))
 
 
-def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None):
+def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None, repair=False):
     """`checks`: lines to run in the cage, or functions of the folder. What held the last time the same error came is shown with it."""
-    seconds, tools, said, wrong = 0, [], "", ""
+    seconds, tools, said, wrong, was = 0, [], "", "", looks(job.folder)
     order = f"Today is {time.strftime('%A %Y-%m-%d')}.\n{order}{repairs.before(role)}"  # he thinks it is an older year, and tests with dates of then failed
     for number in range(1, (rounds or SETTINGS["rounds"]) + 1):
         with Cage(job.folder, gate=True, packages=job.has_packages, skills=[role] if skills is None and role else skills or []) as cage:
@@ -58,6 +69,8 @@ def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None,
             wrong = check(job, checks)
         except (Refused, OSError) as exc:
             wrong = f"{exc}. Put plain files and folders there."
+        if not wrong and (repair or not result.well) and looks(job.folder) == was:  # all checks held before, too: that says nothing
+            wrong = f"No file was changed{f', and {result.why}' if result.why else ''}. Nothing of the order is done. Open the file it is about, and write the change."
         if before and repairs.key(before) != repairs.key(wrong):  # that error is gone: worth remembering how
             repairs.keep(before, said, role)
         if not wrong:  # without checks there is only what happened to him

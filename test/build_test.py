@@ -43,7 +43,7 @@ def put(path, text):
         f.write(text)
 
 
-def stand_in(job, role, order, checks, keep=(), skills=None, tell=None, rounds=None, watch=None):
+def stand_in(job, role, order, checks, keep=(), skills=None, tell=None, rounds=None, watch=None, repair=False):
     at = job.folder
     if role == "writer":
         messages = json.load(open(f"{GOOD}/messages/en.json", encoding="utf-8"))

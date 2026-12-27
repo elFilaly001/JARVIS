@@ -5,6 +5,7 @@ chess.scan     which kind of mistake comes back in his last games
 Read from the internet: only his own list of finished games and one finished game by its number, both at Chess.com.
 """
 import collections
+import difflib
 import io
 import json
 import re
@@ -13,7 +14,7 @@ import urllib.error
 import urllib.request
 
 from . import clipboard, windows
-from .common import No, SETTINGS, behind, does, number
+from .common import No, SETTINGS, behind, does, number, flat
 
 NAMES = [n.lower() for n in SETTINGS["chess"]["names"]]
 _LIST = "https://api.chess.com/pub/player/{}/games/"
@@ -137,9 +138,37 @@ def _engine():
     return engine
 
 
-def _game():
-    """The game he means: copied, on the screen, or the latest."""
+def _against(who):
+    """His latest game against somebody he names. A name heard by ear is never spelled right."""
+    games = [g for g in _latest(40) if g]
+    near = lambda g: max(difflib.SequenceMatcher(None, flat(who), flat(g.headers.get(c, ""))).ratio() for c in ("White", "Black") if g.headers.get(c, "").lower() not in NAMES)
+    best = max(reversed(games), key=near)
+    if near(best) < 0.6:
+        raise No(f"I see no game against {who} in your last {len(games)}, sir.")
+    return best
+
+
+def _course(game, engine):
+    """How it went, for his questions: opening, all moves, how it ended and how he stood then."""
+    import chess
+    import chess.engine
+    board, moves = game.board(), []
+    for n, move in enumerate(game.mainline_moves()):
+        if n < 160:
+            moves.append(f"{n // 2 + 1}. {board.san(move)}" if board.turn == chess.WHITE else board.san(move))
+        board.push(move)
+    opening = re.sub(r"[-_]+", " ", (game.headers.get("ECOUrl", "").rsplit("/", 1) + [""])[1]).split("...")[0].strip()
+    pawns = engine.analyse(board, chess.engine.Limit(time=0.5))["score"].pov(chess.WHITE if _side(game) == "White" else chess.BLACK).score(mate_score=3000) / 100
+    stood = "it was still even" if abs(pawns) < 1 else f"you stood {'better' if pawns > 0 else 'worse'} by about {min(abs(pawns), 20):.0f} pawns"
+    count = (len(list(game.mainline_moves())) + 1) // 2
+    return count, stood, f"Opening: {opening or 'unknown'}. {count} moves. How it ended: {game.headers.get('Termination', 'unknown')}; at the end {stood}. All moves: {' '.join(moves)}"
+
+
+def _game(who=""):
+    """The game he means: copied, on the screen, against somebody, or the latest."""
     import chess.pgn
+    if who:
+        return _against(who)
     try:
         copied = clipboard.read_text("clipboard", 20_000)
     except (OSError, RuntimeError):
@@ -160,8 +189,8 @@ def _game():
 
 
 @does("chess.review")
-def review(_=""):
-    game = _game()
+def review(who=""):
+    game = _game(who)
     result = game.headers.get("Result", "*") if game else "*"
     if result not in _RESULT:
         raise No("That game isn't finished, sir, so I won't look at it.")
@@ -169,14 +198,17 @@ def review(_=""):
         raise No("I can't see which side you played, sir. The game must carry your name on Chess.com.")
     with _engine() as engine:
         found = _mistakes(game, engine, SETTINGS["chess"]["seconds"], 120)
+        count, stood, course = _course(game, engine)
     me = _side(game)
     other = re.sub(r"[^\w -]", "", game.headers.get("Black" if me == "White" else "White", ""))[:25]
     end = "It was a draw" if "/" in result else f"You {'won' if (result == '1-0') == (me == 'White') else 'lost'}"
     top = sorted(sorted(found, key=lambda m: -m["loss"])[:4], key=lambda m: m["number"])
-    if not top:
-        return f"{end} against {other}, sir, and I found no big mistake. Well played."
-    _talk.update(at=time.time(), text=f"HIS LAST CHESS GAME, looked at by Stockfish ({end} with {me.lower()} against {other}). These are all the facts; never add a move, a square or a piece to them. Talk about ONE moment at a time, ask what his idea was, go on when he says next:\n" + "\n".join(
+    gave_up = f"{NAMES[0]} won" not in game.headers.get("Termination", "").lower() and "resign" in game.headers.get("Termination", "").lower() and end == "You lost"
+    _talk.update(at=time.time(), text=f"HIS CHESS GAME, finished, looked at by Stockfish ({end} with {me.lower()} against {other}). These are all the facts; never add a move, a square or a piece to them. Asked what was played, say it from here in plain words. "
+                 f"Talk about ONE moment at a time, ask what his idea was, go on when he says next:\n{course}\nBig mistakes of his:{'' if top else ' none'}\n" + "\n".join(
         f"- move {m['number']}: he played {m['played']}. Better: {m['better']}. The answer to his move: {m['answer'] or 'nothing special'}. It cost about {m['loss'] / 100:.0f} pawns. Kind: {KINDS[m['kind']][0]}. To take along: {KINDS[m['kind']][1]}." for m in top))
+    if not top:
+        return f"{end} against {other}, sir{f': you resigned after {count} moves' if gave_up else f', in {count} moves'}. I found no big mistake, and at the end {stood}."
     first = top[0]
     return f"{end} against {other}, sir. {'One moment is' if len(top) == 1 else f'{len(top)} moments are'} worth a look. Move {first['number']}: you played {first['played']}. What was your idea there?"
 
@@ -184,7 +216,7 @@ def review(_=""):
 def talk():
     """The facts of the last game or scan, for half an hour."""
     live = any("chess" in w["title"].lower() for w in windows.every())
-    return "\n".join(filter(None, (_talk["text"] if time.time() - _talk["at"] < 1800 else "", "A chess site is open: never say what to play or who stands better in a game that is going on, that would be cheating. General ideas are fine." if live else "")))
+    return "\n".join(filter(None, (_talk["text"] if time.time() - _talk["at"] < 1800 else "", "A chess site is open: never say what to play or who stands better in a game that is going on, that would be cheating. General ideas are fine, and so is everything about the finished game above." if live else "")))
 
 
 @does("chess.scan")

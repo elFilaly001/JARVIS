@@ -158,6 +158,40 @@ class Brain(unittest.TestCase):
         self.assertEqual(talk("blah one", "blah two", "skip"), ["blah one", "blah two"])  # people talk in the room
         self.assertEqual(talk("skip", "thank you", "pause"), ["skip"])
 
+    def test_a_repair_that_changed_nothing_is_none(self):
+        """27 December: 338 seconds of reading the same file, no change, and it counted as done."""
+        import tempfile
+        import types
+        from workshop import work
+        with tempfile.TemporaryDirectory() as at:
+            path, tries = os.path.join(at, "a.ts"), []
+            with open(path, "w") as f:
+                f.write("one")
+
+            class Step:
+                def __init__(self, *_, **__): pass
+
+                def do(self, order):
+                    tries.append(order)
+                    if len(tries) == 2:
+                        with open(path, "w") as f:
+                            f.write("two")
+                    return types.SimpleNamespace(well=True, why="", said="done", seconds=1, tools=[])
+            job = types.SimpleNamespace(folder=at, has_packages=False)
+            fake = {"Step": Step, "Cage": unittest.mock.MagicMock(), "put_back": lambda *_: None, "check": lambda *_: "", "repairs": unittest.mock.Mock(before=lambda _: "", known=lambda _: "", key=lambda e: e)}
+            with unittest.mock.patch.multiple(work, **fake):
+                done = work.work(job, "", "repair it", [["true"]], rounds=2, repair=True)
+            self.assertEqual((done.well, done.rounds), (True, 2))
+            self.assertIn("No file was changed", tries[1])
+
+    def test_a_game_is_found_by_a_name_that_was_only_heard(self):
+        from body import chessgames
+        from body.common import No
+        game = lambda other: unittest.mock.Mock(headers={"White": chessgames.NAMES[0], "Black": other})
+        with unittest.mock.patch.object(chessgames, "_latest", lambda n: [game("halabium"), game("DP-Maurizio")]):
+            self.assertEqual(chessgames._against("Hallabium").headers["Black"], "halabium")
+            self.assertRaises(No, chessgames._against, "Kasparov")
+
     def test_the_start_button_and_not_the_board(self):
         import numpy as np
         from body import chessplay
