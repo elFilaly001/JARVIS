@@ -13,17 +13,16 @@ sys.path.insert(0, os.path.dirname(HERE))
 from workshop.job import Job
 from workshop.work import check, work
 
+SKILL = {"steps": "react"}  # a job whose skill has another name
 END = "\nWhen you are done, `tsc --noEmit` and `next build` must pass. Then say \"done\" in one sentence."
 
 
 def judge(job, name):
     """What is wrong with the result, "" when nothing is."""
-    folder = os.path.join(job.folder, "hidden")
-    os.makedirs(folder, exist_ok=True)
-    shutil.copyfile(os.path.join(HERE, "skills", name, "check.mjs"), os.path.join(folder, "check.mjs"))
+    job.place("hidden/check.mjs", os.path.join(HERE, "skills", name, "check.mjs"))
     for tool in ("site.mjs", "browser.mjs"):
-        shutil.copyfile(os.path.join(HERE, "skills", tool), os.path.join(folder, tool))
-    return check(job, [["tsc", "--noEmit"], *([["next", "build"]] if name != "typescript" else []), ["node", "hidden/check.mjs"]], browser=name == "react")
+        job.place(f"hidden/{tool}", os.path.join(HERE, "skills", tool))
+    return check(job, [["tsc", "--noEmit"], *([["next", "build"]] if name != "typescript" else []), ["node", "hidden/check.mjs"]], browser=name in ("react", "steps"))
 
 
 def once(name, skill, answer=False):
@@ -37,7 +36,7 @@ def once(name, skill, answer=False):
             print(f"{name:11} untouched: {'refused' if refused else 'ACCEPTED?!'}; right answer: {'accepted' if not wrong else 'REFUSED ' + wrong[-1500:]}", flush=True)
             return bool(refused) and not wrong
         order = open(os.path.join(HERE, "skills", name, "order.txt"), encoding="utf-8").read() + END
-        done = work(job, name if skill else "", order, [], skills=[name] if skill else [], rounds=1)
+        done = work(job, SKILL.get(name, name) if skill else "", order, [], skills=[SKILL.get(name, name)] if skill else [], rounds=1)
         wrong = judge(job, name)
         used = sum(a.startswith("docs ") or " docs " in a for t, a in done.tools if t == "bash")
         os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
@@ -52,7 +51,7 @@ def once(name, skill, answer=False):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("names", nargs="*", default=["nextjs", "react", "tailwind", "typescript"])
+    a.add_argument("names", nargs="*", default=["nextjs", "react", "steps", "tailwind", "typescript"])
     a.add_argument("--times", type=int, default=1)
     a.add_argument("--answers", action="store_true")
     a = a.parse_args()

@@ -10,6 +10,7 @@ import os
 import shutil
 
 from .cage import SETTINGS, Cage
+from .job import Refused
 from .pi import Step
 
 Done = collections.namedtuple("Done", "well why rounds seconds tools said")
@@ -18,7 +19,7 @@ Done = collections.namedtuple("Done", "well why rounds seconds tools said")
 def check(job, checks, browser=False):
     """What went wrong, "" when all is well. Built from nothing: what he left in .next was made by him too."""
     shutil.rmtree(os.path.join(job.folder, ".next"), ignore_errors=True)
-    with Cage(job.folder, browser=browser) as cage:
+    with Cage(job.folder, browser=browser, packages=job.has_packages) as cage:
         for line in checks:
             well, out = cage.run(line)
             if not well:
@@ -28,21 +29,25 @@ def check(job, checks, browser=False):
 
 def put_back(job, keep):
     for rel in keep:
-        shutil.copyfile(os.path.join(job.project, rel), os.path.join(job.folder, rel))
+        job.place(rel, os.path.join(job.project, rel))
 
 
 def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None):
     seconds, tools, said, wrong = 0, [], "", ""
     for number in range(1, (rounds or SETTINGS["rounds"]) + 1):
-        with Cage(job.folder, gate=True, skills=[role] if skills is None and role else skills or []) as cage:
+        with Cage(job.folder, gate=True, packages=job.has_packages, skills=[role] if skills is None and role else skills or []) as cage:
             step = Step(cage, role, tell=tell)
             watch(step)
             result = step.do(order if not wrong else f"{order}\n\nThis was tried already, the files are as that attempt left them. It still fails:\n\n{wrong}")
         seconds, said = seconds + result.seconds, result.said
         tools += result.tools
-        put_back(job, keep)
         if result.why == "you said stop":
             return Done(False, result.why, number, seconds, tools, said)
-        if not (wrong := check(job, checks)):
+        try:
+            put_back(job, keep)
+            wrong = check(job, checks)
+        except (Refused, OSError) as exc:
+            wrong = f"{exc}. Put plain files and folders there."
+        if not wrong:
             return Done(True, "", number, seconds, tools, said)
     return Done(False, result.why or wrong, number, seconds, tools, said)

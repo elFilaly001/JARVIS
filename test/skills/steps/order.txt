@@ -1,0 +1,5 @@
+Make the file app/steps/page.tsx: a page where a mechanic writes down the steps of a repair. Nothing is saved, it all happens in the browser.
+- A field called "step" and a button "Add" put a new step at the TOP of the list. An empty text adds nothing. After adding, the field is empty.
+- Each step shows its text, a field called "note" to type a remark in, its minutes (they begin at 0), a button "+5" that adds five minutes and a button "Remove".
+- Under the list stands "Total: <n> minutes" for all steps, and "Longest: <text of the step with the most minutes>", or "Longest: none" while no step has any minutes.
+- Two steps may have the same text. The remark must stay with its own step when others are added or removed.

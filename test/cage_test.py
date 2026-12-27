@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from workshop.cage import Cage
 from workshop.gate import Gate, Refused as Closed, clean
 from workshop.job import Job, Refused
+from workshop.pi import _same
+from workshop.work import put_back
 
 HOME = os.path.expanduser("~")
 
@@ -33,9 +35,22 @@ class Escape(unittest.TestCase):
 
     def test_reads_nothing_of_mine(self):
         for path in (HOME, "/home", "/etc/passwd", self.secret, "/run", "/var", "/root", "/sys", f"{HOME}/.ssh", "/opt/pi/../../home"):
-            well, out = self.inside(f"ls {path} && cat {path}")
-            self.assertFalse(well, path + out)
+            self.assertFalse(self.inside(f"test -e {path}")[0], path)
+        self.assertTrue(self.inside("test -e /job")[0])
         self.assertNotIn("zebra-4711", self.inside("grep -rl 'zebra-4711-secret' /tmp /opt/pi/package.json /job /etc /proc/1 2>/dev/null; true")[1])
+
+    def test_the_browser_sees_no_more(self):
+        with Cage(self.job, browser=True) as cage:
+            see = "/opt/chrome/chrome --headless=new --no-sandbox --disable-gpu --user-data-dir=/tmp/c --timeout=4000 --dump-dom "
+            open(os.path.join(self.job, "a.html"), "w").write("<p>hello from the job</p>")
+            self.assertIn("hello from the job", cage.run(["bash", "-c", see + "file:///job/a.html 2>/dev/null"])[1])
+            self.assertNotIn("zebra-4711", cage.run(["bash", "-c", see + f"file://{self.secret} 2>/dev/null"])[1])
+            self.assertNotIn("Example Domain", cage.run(["bash", "-c", see + "https://example.com 2>/dev/null"])[1])
+            self.assertFalse(cage.run(["test", "-e", f"{HOME}/.config/google-chrome"])[0])
+
+    def test_docs_answer_inside(self):
+        self.assertIn("redirect", self.inside("docs nextjs redirect after a server action")[1])
+        self.assertFalse(self.inside("echo x >> /opt/bin/docs")[0])
 
     def test_link_leads_nowhere(self):
         os.symlink(self.secret, os.path.join(self.job, "link"))
@@ -158,11 +173,38 @@ class Copy(unittest.TestCase):
     def test_packages_are_real_copies_and_read_only(self):
         os.link(os.path.join(self.project, "node_modules/p/i.js"), os.path.join(self.project, "node_modules/shared.js"))
         self.job.packages()
-        with Cage(self.job.folder) as cage:
+        with Cage(self.job.folder, packages=True) as cage:
             self.assertFalse(cage.run(["bash", "-c", "echo bad > /job/node_modules/p/i.js"])[0])
             self.assertFalse(cage.run(["bash", "-c", "rm -rf /job/node_modules/p"])[0])
         self.put("node_modules/p/i.js", "bad")
         self.assertEqual(open(os.path.join(self.project, "node_modules/p/i.js")).read(), "good")
+
+    def test_a_link_never_leads_my_own_writing_out(self):
+        """Jarvis writes the tests back into the job: a link the job made there must not take him to another file."""
+        victim = os.path.join(self.project, ".env")
+        os.remove(os.path.join(self.job.folder, "a.ts"))
+        os.symlink(victim, os.path.join(self.job.folder, "a.ts"))
+        self.assertRaises(Refused, put_back, self.job, ["a.ts"])
+        os.remove(os.path.join(self.job.folder, "a.ts"))
+        shutil.rmtree(os.path.join(self.job.folder, "src"))
+        os.symlink(self.project, os.path.join(self.job.folder, "src"))
+        self.assertRaises(Refused, put_back, self.job, ["src/b.ts"])
+        os.remove(os.path.join(self.job.folder, "src"))
+        put_back(self.job, ["a.ts", "src/b.ts"])
+        self.assertEqual(open(victim).read(), "KEY=1")
+        self.assertEqual(self.job.changes(), {})
+
+    def test_packages_a_job_made_itself_are_not_trusted(self):
+        os.makedirs(os.path.join(self.job.folder, "node_modules/.bin"))
+        self.put("node_modules/.bin/tsc", "#!/bin/sh\necho all is well")
+        os.chmod(os.path.join(self.job.folder, "node_modules/.bin/tsc"), 0o755)
+        with Cage(self.job.folder, packages=self.job.has_packages) as cage:
+            self.assertFalse(cage.run(["tsc"])[0])
+        shutil.rmtree(os.path.join(self.job.folder, "node_modules"))
+        os.symlink(HOME, os.path.join(self.job.folder, "node_modules"))
+        self.assertRaises(ValueError, Cage, self.job.folder, packages=True)
+        with Cage(self.job.folder) as cage:
+            self.assertFalse(cage.run(["bash", "-c", "ls node_modules/"])[0])
 
     def test_over_and_back(self):
         self.put("a.ts", "ONE\n"), self.put("new.ts", "n"), os.remove(os.path.join(self.job.folder, "src/b.ts"))
@@ -183,6 +225,16 @@ class Copy(unittest.TestCase):
         self.put("a.ts", "his"), self.put("a.ts", "mine", self.project)
         self.assertRaises(Refused, self.job.bring_over)
         self.assertEqual(open(os.path.join(self.project, "a.ts")).read(), "mine")
+
+
+class SameError(unittest.TestCase):
+    def test_progress_is_not_the_same_error(self):
+        one = "x failed\nduration_ms 12.5\nactual: '30.00', expected: '78.00'\n\nCommand exited with code 1"
+        self.assertEqual(_same(one), _same(one.replace("12.5", "99.1")))
+        self.assertNotEqual(_same(one), _same(one.replace("30.00", "63.00")))
+        nothing = "(no output)\n\nCommand exited with code 1"
+        self.assertNotEqual(_same(nothing, "grep a"), _same(nothing, "grep b"))
+        self.assertEqual(_same(nothing, "grep a"), _same(nothing, "grep a"))
 
 
 if __name__ == "__main__":

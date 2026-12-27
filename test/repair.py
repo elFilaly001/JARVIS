@@ -4,7 +4,6 @@ A repair counts when the project's own tests, the compiler and MORE tests that P
 """
 import argparse
 import os
-import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +25,7 @@ def once(name, skills, show):
         tests = [rel for rel in job.before if rel.startswith("test/")]
         done = work(job, skills[0] if skills else "", ORDER, CHECKS, keep=[*tests, "package.json", "tsconfig.json"], skills=skills, tell=(lambda what: print("   ", what.replace("\n", " ")[:150])) if show else lambda what: None)
         changes = job.changes()
-        shutil.copyfile(os.path.join(HERE, "bugs", "hidden", f"{name}.test.ts"), os.path.join(job.folder, "test", "hidden.test.ts"))
+        job.place("test/hidden.test.ts", os.path.join(HERE, "bugs", "hidden", f"{name}.test.ts"))
         hidden = not check(job, CHECKS) if done.well else False
         assert all(_digest(os.path.join(project, rel)) == digest for rel, digest in job.before.items()), "the project itself was changed"
         print(f"{name:8} {'repaired' if done.well else 'NOT repaired'}, unseen tests {'pass' if hidden else 'FAIL'}, {done.rounds} round(s), {done.seconds:.0f} s, {len(done.tools)} steps, changed: {', '.join(changes)} {'' if done.well else done.why[-300:]}", flush=True)

@@ -63,7 +63,7 @@ class Job:
     def __init__(self, project, folder=None):
         self.project = os.path.realpath(project)
         self.folder = folder or tempfile.mkdtemp(prefix="jarvis-job-")
-        self.undo_folder, self.brought = "", {}
+        self.undo_folder, self.brought, self.has_packages = "", {}, False
         for base, dirs, names in os.walk(self.project):
             dirs[:] = [d for d in dirs if d not in LEFT_OUT and not os.path.islink(os.path.join(base, d))]
             for name in names:
@@ -80,6 +80,17 @@ class Job:
         there, here = os.path.join(self.project, "node_modules"), os.path.join(self.folder, "node_modules")
         if os.path.isdir(there) and not os.path.exists(here):
             subprocess.run(["cp", "-a", "--no-preserve=links", "--reflink=auto", there, here], check=True)
+            self.has_packages = True
+
+    def place(self, rel, source):
+        """Writes one file into the job from outside. A job may have made a link there that leads out: files() refuses those first."""
+        files(self.folder)
+        target = os.path.join(self.folder, rel)
+        if not os.path.isdir(os.path.dirname(target)):
+            os.makedirs(os.path.dirname(target))
+        if os.path.isdir(target):
+            raise Refused(f"{rel} is a folder now")
+        shutil.copyfile(source, target, follow_symlinks=False)
 
     def changes(self):
         now = {rel: _digest(os.path.join(self.folder, rel)) for rel in files(self.folder)}

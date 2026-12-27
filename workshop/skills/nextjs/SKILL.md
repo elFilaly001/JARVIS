@@ -9,6 +9,7 @@ Look things up instead of guessing: `docs nextjs <words>`, for example `docs nex
 ## What matters most
 - Files in `app/` are server components. They can be async and read data themselves. No `useEffect` and no own API route to load data for a page.
 - `'use client'` goes on the first line of a file only when it uses state, events or browser things. Keep such files small. They never import the database or `node:` modules.
+- The address `/books` is the file `app/books/page.tsx`, `/books/[id]` is `app/books/[id]/page.tsx`. `app/page.tsx` is the first page `/`: leave it, unless it is meant.
 - `params` and `searchParams` are Promises:
   ```tsx
   export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string }> }) {

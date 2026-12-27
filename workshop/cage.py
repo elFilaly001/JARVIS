@@ -5,6 +5,8 @@
     with Cage(job, browser=True) as cage:   Chrome is there, without a window and without your data
         cage.run(["node", "--test"])
 
+`packages=True` only when Jarvis himself put node_modules there: a job could make one of its own, with a false `tsc` in it.
+
 Inside: /job (writable; its node_modules read only), /opt (Node, Pi, the docs, the skills: read only) and an empty /tmp.
 Not inside: the home folder, other projects, .env files, keys, the screen, sound, other programs.
 What comes out of a job was made by a model. Never run it outside, and copy it only with job.py, which refuses links.
@@ -34,8 +36,11 @@ def _node():
 
 
 class Cage:
-    def __init__(self, job, gate=False, skills=(), browser=False):
+    def __init__(self, job, gate=False, skills=(), browser=False, packages=False):
         self.job, self.skills, self.browser = os.path.realpath(job), list(skills), browser
+        self.packages = os.path.join(self.job, "node_modules") if packages else ""
+        if packages and (os.path.islink(self.packages) or not os.path.isdir(self.packages)):
+            raise ValueError("the packages are not a real folder")
         if not os.path.isdir(self.job) or self.job in ("/", os.path.expanduser("~")) or os.path.expanduser("~/Documents") == self.job:
             raise ValueError(f"{job} can't be a job folder")
         self.own = tempfile.mkdtemp(prefix="jarvis-cage-")
@@ -69,10 +74,9 @@ class Cage:
         for outside, inside in see:
             told += ["--ro-bind", outside, inside]
         told += ["--bind", self.job, "/job"]
-        modules = os.path.join(self.job, "node_modules")
-        if os.path.isdir(modules):
-            told += ["--ro-bind", modules, "/job/node_modules"]
-        for name, value in {"PATH": "/opt/bin:/opt/node/bin:/job/node_modules/.bin:/usr/bin", "HOME": "/tmp", "LANG": "C.UTF-8", "PI_OFFLINE": "1", "CI": "1", "NO_COLOR": "1", "NEXT_TELEMETRY_DISABLED": "1"}.items():
+        if self.packages:
+            told += ["--ro-bind", self.packages, "/job/node_modules"]
+        for name, value in {"PATH": "/opt/bin:/opt/node/bin:" + ("/job/node_modules/.bin:" if self.packages else "") + "/usr/bin", "HOME": "/tmp", "LANG": "C.UTF-8", "PI_OFFLINE": "1", "CI": "1", "NO_COLOR": "1", "NEXT_TELEMETRY_DISABLED": "1"}.items():
             told += ["--setenv", name, value]
         return line, program, [*told, "--remount-ro", "/", "--chdir", "/job"]
 

@@ -43,9 +43,12 @@ def _size(folder):
     return total
 
 
-def _same(error):
-    """An error without what is different every time: numbers, times, folders."""
-    return re.sub(r"\d+", "0", re.sub(r"\s+", " ", error))[-300:]
+def _same(error, command=""):
+    """How an error is recognised when it comes again: its text without times. Numbers stay: 37.50 instead of 25.00 is progress.
+    A search that found nothing has no text of its own, so there the command counts."""
+    text = re.sub(r"Command exited with code \d+|\(no output\)", "", error)
+    text = re.sub(r"\s+", " ", re.sub(r"duration_ms:? [\d.]+|\(?\b\d+(?:\.\d+)?\s?m?s\b\)?|0x[0-9a-f]+", "", text)).strip()
+    return text or f"nothing from {command}"
 
 
 class Step:
@@ -72,7 +75,7 @@ class Step:
 
     def do(self, order):
         """One order in a fresh session, until he is done or a limit is reached."""
-        began, records, tools, errors, turns, said = time.time(), queue.Queue(), [], collections.Counter(), 0, ""
+        began, records, tools, errors, turns, said, what = time.time(), queue.Queue(), [], collections.Counter(), 0, "", ""
         self.process = self.cage.start(self.line, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         noise = collections.deque(maxlen=20)
         threading.Thread(target=lambda: [noise.append(line) for line in self.process.stderr], daemon=True).start()
@@ -109,7 +112,7 @@ class Step:
                     self.doing = f"{record['toolName']} {what}"[:160]
                     self.tell(self.doing)
                 elif kind == "tool_execution_end" and record.get("isError"):
-                    error = _same(_text((record.get("result") or {}).get("content")))
+                    error = _same(_text((record.get("result") or {}).get("content")), what)
                     errors[error] += 1
                     if errors[error] >= SETTINGS["same_error"]:
                         self.stop("the same error came back three times")
