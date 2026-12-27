@@ -47,6 +47,9 @@ class Hands:
     def heard(self, text):
         pass
 
+    def routine(self, text):
+        return ""
+
     def notes(self, text):
         return ""
 

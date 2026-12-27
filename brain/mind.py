@@ -4,6 +4,7 @@
     else: facts + similar earlier sentences -> the model fills in a form -> code checks every step -> does it -> looks at the result, decides again when it has to
 
 The body (`hands`) is given from outside: facts() -> text, names(what) -> what exists, do(action, what) -> (went well?, what to say),
+routine(text) -> the long sentence behind a short order of his own, or "",
 question(action, what) -> a better question than the general one ("" = none), or (False, why it can't be done at all).
 Nothing here knows how an app is opened, and nothing there decides what was meant.
 """
@@ -282,6 +283,9 @@ class Mind:
         if action := self.reflex(text):
             self._run([(action, "")], done)
             self.last = (text, self._before())
+        elif long := self.hands.routine(text) or self.hands.routine(self._bare(text)):  # "movie time": he hears the sentence that stands behind it
+            self.hands.heard(long)
+            answer = self._understand(long, done)
         elif (steps := self.known.steps(self._bare(text))) and self._simple(text, steps):
             self.did = steps if self._run(steps, done) else []
             self.last = (text, self._before())

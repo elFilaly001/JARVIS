@@ -33,6 +33,9 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - A question must sound like one (user, 27 December: "how am i supposed to know it a questiion ?"): "Shall I ..., sir? Yes or no?". Until the answer the music stays low (`Voice.keep_low`): a "yes" was heard 8 of 30 times over a loud video, 25 over a low one.
   A yes up to 40 s too late counts, only for exactly that question, never for what deletes (`Jarvis.unheard`). While music plays, something unclear without his name is a line of the song: no answer.
 - "I'll ..." with nothing done is never spoken (`mind.PROMISE`; he said "I'll kill whatever's holding those ports" and did nothing).
+- `who.py` (27 December, from OpenUltron): is it his voice? It only leaves alone what is clearly another one. Never make it stricter than "called twice = heard", and never let it judge under 0.8 s of speech.
+  Measured with 8 artificial voices: the owner refused 0 of 160 times (also with another voice 5 dB below), strangers kept out 214 of 224. Not measured yet with his own voice: look for "(another voice?)" in `state/talk.txt`.
+- `Ears.words` looks a second time at a short clip that gave nothing: a quick "yes" was lost (44 -> 50 of 60 short answers). Through the microphone's filter 150 noises gave no invented word; without that filter a click became "Yes.", so never call it on raw sound.
 - "Uh" and "okay" (`name.NOTHING`) never go to the model and never end the talk; two noises in a row do. What sounded a little like his name and wasn't stands in `state/talk.txt` as "(not for me?)".
 - "One moment, sir." after `word_after` seconds (user: "add something to say while thinking soo i know that he heard me"); never before a reflex.
 - Parakeet and Kokoro on the processor, with the models in `models/` (only read). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
@@ -74,6 +77,8 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - Built before the garage (user: "no shut down jarvis until u build a new brain", "Brain first"). He does not start at login: only with the user's yes.
 - `mind.py`: a reflex, or facts + similar sentences -> the model fills in a form -> code checks -> does -> looks again. `actions.yaml`: all he can do, with permissions. `settings.yaml`: names, reflexes.
   `examples.py` + `examples.yaml`: his sentences with what was right. `llm.py`: the one door to the model. `chat.py`: typing without doing. The body (`hands`) comes from outside.
+- `body/routines.py`: his own short orders. Only his WORDS are kept; the brain hears the long sentence, so permissions and questions stay. Never store actions there.
+- Not taken from OpenJarvis and OpenUltron on purpose: free clicking ("Pilot"), online models, mail, Telegram, skills of strangers.
 - A new wording is an example, never a rule. A correction ("no, I meant ...") is learned by itself: `state/examples.yaml` (private, not in git).
 - `sounds_like`: an action or a name must sound like something he said, else "Do you want me to ...?". Without it the model finds orders in noise. Only for broken words: it stopped him at 9 of 69 good new wordings ("what day are we?"), so not for what gets a question anyway, nor for a plain question of his.
   An order he repeats ("No, I said ...") is done again when his words name it; the first version of that rule asked "Which one?" and cost 7 of 15 corrections, unnoticed until the sentence test ran. `CLAIM`: with nothing done, "I did it" is never spoken.

@@ -84,7 +84,7 @@ def _fresh(rows):
 
 
 @does("news.list")
-def headlines(_=""):
+def headlines(_="", most=6):
     pool = ThreadPoolExecutor(6)
     jobs = [pool.submit(_hacker_news), pool.submit(_dev_to), *(pool.submit(_feed, s) for s in _FEEDS)]
     begun, ready = time.time(), lambda some: any(j.done() and _fresh(j.result()) for j in some)
@@ -96,15 +96,15 @@ def headlines(_=""):
         raise No("I couldn't reach the news sites, sir.")
     chosen, words = [], []
     fresh = [_fresh(rows) for rows in sites]
-    for group, most in ((fresh[:2], 3), (fresh[2:], 3)):
+    for group, left in ((fresh[:2], (most + 1) // 2), (fresh[2:], most // 2)):
         rows = [r for turn in range(10) for site in group if turn < len(site) for r in [site[turn]]]
         rows.sort(key=lambda r: r["title"] in _heard)  # what he hasn't heard comes first
         for r in rows:
             mine = {w for w in re.findall(r"[a-z0-9]{4,}", r["title"].lower())}
-            if most and not any(len(mine & other) >= 3 for other in words):  # one event once
+            if left and not any(len(mine & other) >= 3 for other in words):  # one event once
                 chosen.append(r)
                 words.append(mine)
-                most -= 1
+                left -= 1
     if not chosen:
         raise No("There's nothing new, sir.")
     _heard.update(r["title"] for r in chosen)

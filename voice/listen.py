@@ -103,6 +103,8 @@ class Ears:
         quiet.add_session_config_entry("session.intra_op.allow_spinning", "0")  # its threads sleep between two sentences
         self.model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v2", sess_options=quiet)  # not the int8 one: it hears nothing on this processor
         self.expect([*SETTINGS["hear"], *names])
+        from .who import Who
+        self.who, self.other, self._refused = Who(), lambda sound: None, 0
         self.mic, self.score, self.cut, self._volume_at = None, 0.0, False, 0.0
 
     # ---- speech to text ----
@@ -132,7 +134,10 @@ class Ears:
             return ""
         self._list = "name" if for_name else "all"
         try:
-            return str(self.model.recognize(sound.astype(np.float32))).strip()
+            said = str(self.model.recognize(sound.astype(np.float32))).strip()
+            if not said and not for_name and len(sound) < 2 * RATE:  # a "yes" of a quarter of a second gave nothing: once more, louder and with quiet around it (44 -> 50 of 60 short answers)
+                said = str(self.model.recognize(self._loud(sound))).strip()
+            return said
         finally:
             self._list = "all"
 
@@ -169,7 +174,10 @@ class Ears:
 
     def _clear(self, frames):
         """Loud enough and with quiet around it, or so short a clip is read as something else."""
-        clip = self._joined(frames)
+        return self._loud(self._joined(frames))
+
+    @staticmethod
+    def _loud(clip):
         return np.concatenate([np.zeros(4000), clip * (0.6 / max(float(np.abs(clip).max()), 1e-3)), np.zeros(8000)]).astype(np.float32)
 
     def _fresh(self):
@@ -179,6 +187,17 @@ class Ears:
 
     # ---- his name ----
     def wait(self, stop, news=lambda: False, seen=lambda: None, unsure=lambda heard: None):
+        """Until HE calls: another voice that says his name is left alone. Called twice within half a minute, he comes anyway, so that a wrong guess never makes him deaf."""
+        while True:
+            self._after = None
+            text = self._wait(stop, news, seen, unsure)
+            if text is None or not self.who.stranger(self._after) or time.time() - self._refused < 30:
+                self._refused = 0
+                return text
+            self._refused = time.time()
+            self.other(self._after)
+
+    def _wait(self, stop, news=lambda: False, seen=lambda: None, unsure=lambda heard: None):
         """Until his name is heard. Returns what came after it ("" = only the name), None when stop() or news() is true. seen() is called at once, unsure(words) when something sounded a little like his name and wasn't."""
         mic = self.open()
         self._fresh()
@@ -224,7 +243,7 @@ class Ears:
 
     def _rest(self, stop, before, rest=""):
         """What he said together with the name: "Jarvis, open Spotify" is one breath."""
-        sound = self._record(stop, SETTINGS["first_wait"])
+        self._after = sound = self._record(stop, SETTINGS["first_wait"])
         whole = self.words(np.concatenate([self._joined(before), sound]) if sound is not None else self._joined(before))
         after = name.after(whole)
         if after is None:
@@ -235,11 +254,23 @@ class Ears:
 
     # ---- a sentence ----
     def phrase(self, stop, wait):
-        self._known = None
-        sound = self._record(stop, wait)
-        return self._known if self._known else self.words(sound)
+        """Another voice is passed over, he goes on listening for the rest of the time."""
+        end = time.time() + wait
+        while (left := end - time.time()) > 0:
+            self._known = None
+            sound = self._record(stop, left)
+            if sound is None:
+                return ""
+            if not self.who.stranger(sound):
+                return self._known if self._known else self.words(sound)
+            self.other(sound)
+        return ""
 
-    _known, _over = None, ()
+    def take(self, stop, wait):
+        """One spoken sentence as sound."""
+        return self._record(stop, wait)
+
+    _known, _over, _after = None, (), None
 
     def _record(self, stop, wait, most=15):
         """One sentence. It ends after a second of quiet, or sooner when it is a complete short order."""

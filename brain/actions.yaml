@@ -114,3 +114,8 @@ build.backend: [ask, "make a back end beside a project that is there, with its d
 build.crud: [ask, "make the back end code for a thing with its fields", thing and fields]
 build.form: [ask, "add one form to a project or page", "what for, and where"]
 build.add: [ask, "add something else to a project that is there: pages, login, translation, database", what and where]
+routine.keep: [free, "keep a short order: \"when I say X, do Y\"", "X: Y, in his words"]
+routine.list: [free, say which short orders there are]
+routine.forget: [ask, forget a short order, which one]
+day.brief: [free, "say how the day looks: a briefing with reminders, computer and news"]
+self.myvoice: [free, "learn the voice of who is speaking, so that you listen to nobody else; or listen to everybody again", learn or everybody]

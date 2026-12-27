@@ -19,6 +19,7 @@ BYE = re.compile(r"^\W*(?:(?:ok|okay|alright|great|cool|good|perfect|nice)\W+)?(
 WHOLE = re.compile(r"^\W*(?:(?:please|jarvis|can you|could you)\W+)*(?:skip(?: this)?(?: (?:song|music|track))?|next (?:song|track|tab)|previous (?:song|tab)|pause(?: the)? music|(?:resume|play)(?: the)? music|volume (?:up|down)|louder|quieter|mute|unmute|"
                    r"lock the (?:screen|computer)|what time is it|stop talking|go to sleep|close (?:this|the) tab)(?:\W+(?:please|sir|now))*\W*$", re.I)  # complete orders: no need to wait for more
 
+_FILLER = {"please", "jarvis", "sir", "now", "the", "a", "it", "that", "and", "for", "me", "my", "of", "you", "can"}
 NOTHING = re.compile(r"^\W*(?:(?:uh+|um+|uhm|hm+|er+|ah+|oh+|so|well|okay|ok|alright|all right|right|good|great|nice|cool|perfect|i see)\b\W*){1,3}$", re.I)  # said to himself, or only "I heard you": nothing to do and nothing to answer
 
 
@@ -42,9 +43,12 @@ def without(text):
     return text if rest is None else rest
 
 
-def answer(text):
+def answer(text, question=""):
     """An answer to a question of his: "yes", "nod", "no", "else" (something new was said) or "" (can't tell)."""
-    words = len(re.findall(r"\w+", text))
+    said = re.findall(r"\w+", text.lower())
+    words = len(said)
+    if question and YES.match(text) and not NO.search(text) and set(said) - _FILLER <= {*re.findall(r"\w+", question.lower()), *YES.match(text)[0].lower().split()}:
+        return "yes"  # "yes, start the back end and the front end of Taxi": it only repeats the question
     if NOD.match(text):
         return "nod"
     if YES.search(text) and not NO.search(text) and (words <= 6 and not BUT.search(text)):

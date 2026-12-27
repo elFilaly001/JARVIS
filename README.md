@@ -27,6 +27,9 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
 | News and chess | "what's the news?", "tell me about the second one", "start a chess game", "let's look at my last game" |
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
+| Short orders of your own | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time"; "which routines do you have?", "forget movie time" |
+| Your day | "give me my briefing": reminders, what waits for your yes, the computer, three headlines |
+| Your voice | "learn my voice", "listen to everybody again" |
 | Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
 | Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?" |
 
@@ -41,6 +44,7 @@ When he has to think longer than a second he says "One moment, sir.", so you kno
 - **Storage:** he measures and tells. He never deletes a file; only the trash, after his question.
 - **Learns:** after 20 quiet minutes he studies one subject you asked about or use in your projects, at most two a day, from the docs on this PC. He keeps it only when he answers better with it. For the internet he asks you first.
 - **Habits:** every order you often give, and what follows what, has a score: +1 each time you do it, and half of it is gone after 10 days without it. So he follows you when your habits change (`habit_days` in `brain/settings.yaml`). It helps him when he hears you badly; he never does something because of it alone.
+- **Knows your voice**, once he learned it: you say five sentences after him. The television and other people are then left alone. Only numbers are kept, no recording. One very short word ("yes") can't be judged and always counts. If he ever ignores you, call him again within half a minute: the second time he always comes.
 - **Warns** you when the disk or the memory is nearly full, or when it gets too hot.
 
 ## Your files
@@ -50,9 +54,11 @@ When he has to think longer than a second he says "One moment, sir.", so you kno
 | `state/taste.md` | what you like in websites: read for every site |
 | `state/skills/` | what he learned himself, one page a subject |
 | `state/repairs.json` | mistakes he made while building, how often, and what helped. He hears them before the next job |
+| `state/routines.yaml` | your own short orders, one line each: `movie time: set the volume to 40, then open netflix` |
+| `state/my_voice.json` | your voice in 256 numbers. Delete it and he listens to everybody |
 | `state/habits.json` | what you often ask, with its score and the last day; only names of apps, sites and projects |
 | `state/curious.json` | subjects you asked about, and questions he had no answer to |
-| `state/talk.txt`, `state/actions.log` | what was said, what he did. "(not for me?)" = he heard something and wasn't sure it was his name |
+| `state/talk.txt`, `state/actions.log` | what was said, what he did. "(not for me?)" = he heard something and wasn't sure it was his name; "(another voice?)" = he thinks it wasn't you |
 | `state/known.json` | what he does without thinking, and how often it was right |
 | `state/jobs/<name>/trace.txt` | every step of a website he builds: when one takes long, the reason stands there |
 | `body/settings.yaml`, `brain/settings.yaml`, `voice/settings.yaml`, `workshop/settings.yaml` | everything you can set, with a note on each line |
@@ -76,6 +82,7 @@ only your yes brings it over. "Undo it" puts everything back.
 |---|---|
 | Settings: which model, how long, how much memory | `workshop/settings.yaml` |
 | his ears (Parakeet) and his voice (Kokoro). Not in git, so don't delete it | `models/` |
+| the model that tells voices apart (WeSpeaker, 26 MB, CC BY 4.0) | `models/voiceid/` |
 | the docs he looks things up in, on this PC only. Not in git either | `knowledge/docs.db` |
 | your note about your projects, and an old `test-website` that existed nowhere else | `state/my-projects.md`, `state/kept/` |
 | Qwen4 itself: 28 GB of files, and `download.sh` to get them again | `~/Models/qwen4/` |
@@ -108,7 +115,7 @@ Say it: "no, I meant ...". He remembers it, in `state/examples.yaml`. You can re
 
 ## The test
 - `test/sentences.yaml`: 227 sentences you really said and 24 new ones, each with the right action. You can read and change it.
-- `test/wordings.yaml`: 129 fresh wordings of the same wishes. Half of them ("practice") may be looked at and taught, of the other half ("check") only the numbers.
+- `test/wordings.yaml`: 143 fresh wordings of the same wishes. Half of them ("practice") may be looked at and taught, of the other half ("check") only the numbers.
 - `test/score.py`: judges any Jarvis. 50 real and 20 new sentences are kept aside: it shows only their numbers.
 - `test/new.py`: lets him answer them. Nothing is run for real. The answers of the first Jarvis are kept in `test/results/old.json`, to compare with.
 
@@ -122,17 +129,17 @@ Right answers. "Open" sentences are also his examples (never the one that is bei
 | Group | Open | First Jarvis | Kept aside | First Jarvis |
 |---|---|---|---|---|
 | exact | 29 of 29 | 26 | 7 of 8 | 8 |
-| misheard | 39 of 41 | 39 | 8 of 11 | 10 |
+| misheard | 37 of 41 | 39 | 10 of 11 | 10 |
 | follow-up | 20 of 22 | 20 | 6 of 6 | 6 |
-| correction | 15 of 15 | 13 | 4 of 5 | 4 |
-| steps | 13 of 15 | 11 | 2 of 4 | 4 |
+| correction | 15 of 15 | 13 | 5 of 5 | 4 |
+| steps | 14 of 15 | 11 | 2 of 4 | 4 |
 | look | 14 of 14 | 14 | 4 of 4 | 4 |
 | talk | 13 of 13 | 13 | 4 of 4 | 4 |
 | build | 10 of 10 | 10 | 3 of 3 | 3 |
-| nonsense left alone | 16 of 18 | 17 | 5 of 5 | 5 |
-| new wordings | 4 of 4 | 1 | 17 of 20 | 12 |
-| **all** | **173 of 181** | 164 | **60 of 70** | 60 |
-| did something wrong | 5 | 3 | 2 | 2 |
+| nonsense left alone | 17 of 18 | 17 | 5 of 5 | 5 |
+| new wordings | 4 of 4 | 1 | 16 of 20 | 12 |
+| **all** | **173 of 181** | 164 | **62 of 70** | 60 |
+| did something wrong | 6 | 3 | 2 | 2 |
 
-The fresh wordings: practice 67 of 69 (56 before he was taught; measured just before the last small change), check 54 of 60 (53 before).
-Half of the answers come within 1.6 seconds.
+The fresh wordings: practice 67 of 69 (56 before he was taught), check 54 of 60 (53 before). The new orders of OpenJarvis and OpenUltron: 8 of 8 and 5 of 6.
+Half of the answers come within 1.8 seconds.

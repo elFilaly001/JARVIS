@@ -331,6 +331,63 @@ class Brain(unittest.TestCase):
                 self.him.hear(text)
             self.assertIsNone(self.him.known.steps(text), text)
 
+    def test_a_short_order_of_his_own(self):
+        from body import files, routines
+        from body.common import No
+        old, routines.FILE = routines.FILE, os.path.join(tempfile.mkdtemp(), "routines.yaml")
+        self.addCleanup(setattr, routines, "FILE", old)
+        self.hands.routine = routines.meant
+        files.heard["text"] = "when I say movie time, open Netflix and shut down the computer"
+        self.assertIn("movie time", routines.keep("movie time: open Netflix, then shut down the computer"))
+        for bad in ("yes: open Steam", "skip: open Steam", "work mode: open Steam", "movie time", "movie time: my password is hello"):
+            with self.assertRaises(No, msg=bad):
+                routines.keep(bad)
+        self.yes = False
+        self.order(("site.open", "netflix"), ("pc.shutdown", ""))
+        self.him.hear("Movie time, please.")
+        self.assertEqual(self.hands.did, [("site.open", "netflix")])  # the heavy one kept its question, and got a no
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(routines.meant("moving time"), "")
+        routines.forget("movie time")
+        self.assertEqual(routines.every(), {})
+
+    def test_a_yes_that_repeats_the_question(self):
+        from voice import name
+        ask = "Shall I run Taxi: its database, back end and front end, sir? Yes or no?"
+        self.assertEqual(name.answer("Yes, run the back end and the front end of Taxi", ask), "yes")
+        self.assertEqual(name.answer("Yes, run the back end and the front end of Dor", ask), "else")
+        self.assertNotEqual(name.answer("Yes, but don't run the back end and the front end of Taxi", ask), "yes")
+
+    def test_another_voice_is_left_alone(self):
+        import numpy as np
+        from voice import listen, who
+        him = who.Who(os.path.join(tempfile.mkdtemp(), "v.json"))
+        him._numbers = lambda sound: np.eye(3, dtype=np.float32)[0 if sound[0] > 0 else 1]
+        mine, his, short = np.full(32000, 0.2, np.float32), np.full(32000, -0.2, np.float32), np.full(6400, -0.2, np.float32)
+        self.assertFalse(him.stranger(his))  # nothing learned yet: everybody is heard
+        self.assertFalse(him.learn([mine, mine, mine, his]))
+        self.assertTrue(him.learn([mine] * 4))
+        self.assertEqual([him.stranger(s) for s in (mine, his, short, None)], [False, True, False, False])
+        self.assertTrue(who.Who(him.file).voice is not None)
+        ears, others, heard = object.__new__(listen.Ears), [], []
+        ears.who, ears.other, ears._refused = him, others.append, 0
+        ears.words = lambda sound: "" if sound is None else "mine" if sound[0] > 0 else "other"
+        ears._record = lambda stop, wait: heard.pop(0)
+        heard[:] = [his, his, mine]
+        self.assertEqual(ears.phrase(None, 5), "mine")  # the television is passed over
+        self.assertEqual(len(others), 2)
+
+        def called(*_):
+            ears._after = heard.pop(0)
+            return ears.words(ears._after)
+        ears._wait, heard[:] = called, [his, mine]
+        self.assertEqual(ears.wait(None), "mine")
+        ears._refused, heard[:] = 0, [his, his]
+        self.assertEqual(ears.wait(None), "other")  # called twice: a wrong guess never makes him deaf
+        him._numbers = None
+        self.assertFalse(him.stranger(mine))  # broken: everybody is heard
+        self.assertTrue(him.forget())
+
     def test_no_is_no(self):
         self.yes = False
         for action in ("pc.shutdown", "docker.stop"):

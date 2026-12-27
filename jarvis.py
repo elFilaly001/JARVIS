@@ -11,6 +11,7 @@ import contextlib
 import fcntl
 import itertools
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -69,7 +70,7 @@ class Jarvis:
         self.mouth, self.silent, self.spoke, self.words = threading.Lock(), False, False, itertools.cycle(("One moment, sir.", "Let me see, sir.", "Yes, sir."))
         self.last, self.hushed, self.stay = time.time(), False, True
         self.ears = self.voice = None
-        DO.update({"self.quiet": self.be_quiet, "self.sleep": self.sleep, "self.restart": self.restart, "self.status": self.report, "self.voice": self.sound_like, "self.accept": self.accept})
+        DO.update({"self.quiet": self.be_quiet, "self.sleep": self.sleep, "self.restart": self.restart, "self.status": self.report, "self.voice": self.sound_like, "self.accept": self.accept, "self.myvoice": self.my_voice})
         if not typing:
             from voice import listen, speak
             self.settings = listen.SETTINGS
@@ -77,6 +78,7 @@ class Jarvis:
             self.voice = speak.Voice()
             names = [n for what in ("apps", "sites", "projects", "games") for n in self.hands.names(what)]
             self.ears = listen.Ears([*names, *(f"{p} project" for p in self.hands.names("projects")), *mind.SETTINGS["music"]])
+            self.ears.other = self.not_him
             threading.Thread(target=self.voice.prepare, daemon=True).start()
 
     # ---- his own actions ----
@@ -105,6 +107,41 @@ class Jarvis:
             raise No("I'm not speaking now, sir.")
         self.voice.change(what.strip().lower())
         return "Like this, sir?"
+
+    def not_him(self, sound):
+        """Somebody else spoke. What was heard stands in the talk, so that a mistake can be seen."""
+        self._keep("(another voice?)", self.ears.words(sound) or "(nothing clear)")
+        self.status.set("waiting")
+
+    def my_voice(self, what):
+        """He says five sentences after me; only the numbers of his voice are kept."""
+        if not self.ears:
+            raise No("I can't hear you now, sir. You are typing.")
+        if re.search(r"every|any|forget|other|stop|all", what, re.I):
+            return "I listen to everybody again, sir." if self.ears.who.forget() else "I listen to everybody already, sir."
+        from voice.who import speech
+        sounds, before = [], self.ears.who.voice
+        self.voice.keep_low(True)
+        self.ears.who.voice = None  # while he learns, everybody is heard
+        try:
+            for n, line in enumerate(self.settings["voice_lines"]):
+                for again in (False, True):
+                    self.say(f"{'Once more' if again else 'Say after me, sir' if not n else 'And'}: {line}")
+                    sound = None if self.hushed else self.ears.take(self.must_stop, 8)
+                    if self.hushed or name.answer(self.ears.words(sound)) == "no":
+                        raise No("Very well, sir. I didn't learn it.")
+                    if speech(sound) >= 1:
+                        sounds.append(sound)
+                        break
+            if len(sounds) < 4:
+                raise No("I didn't hear enough of you, sir. Try it when it's quiet.")
+            if not self.ears.who.learn(sounds):
+                raise No("Those didn't sound like one voice, sir. Try it when it's quiet, without music.")
+            before = self.ears.who.voice
+            return "I know your voice now, sir. Other voices I'll ignore."
+        finally:
+            self.ears.who.voice = before
+            self.voice.keep_low(False)
 
     def accept(self, _=""):
         if not offers:
@@ -213,7 +250,7 @@ class Jarvis:
             text = self._answer()
             print(f"(heard: {text!r})", flush=True)
             self._keep("You", text or "(nothing)")
-            kind = name.answer(text)
+            kind = name.answer(text, question)
             if kind == "nod" and not self.mind.heavy or kind == "yes":
                 return True
             if kind == "no":

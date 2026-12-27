@@ -5,11 +5,11 @@ Every action is written to state/actions.log, by name and outcome; what he dicta
 import re
 import time
 
-from . import apps, chessgames, chessplay, clock, disk, files, look, memory, music, news, papers, pc, phone, projects, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
+from . import apps, chessgames, chessplay, clock, day, disk, files, look, memory, music, news, papers, pc, phone, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
 from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, offers
 from .common import projects as project_folders
 
-_QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look"}  # what stands in "what" is his own business
+_QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look", "routine.keep"}  # what stands in "what" is his own business
 
 
 class Hands:
@@ -43,6 +43,8 @@ class Hands:
         rows.append(chessgames.talk())
         if self.recent:
             rows.append("Last done: " + "; ".join(f"{a} {w} ({round((time.time() - at) / 60)} min ago{'' if well else ', did not work'})" for at, a, w, well in self.recent[-5:]))
+        if own := routines.every():
+            rows.append("His own short orders: " + "; ".join(f"{n} = {o}" for n, o in own.items()))
         if known := memory.facts():
             rows.append("What he told you about himself (all you know about him):\n" + "\n".join(f"- {f}" for f in known))
         return "\n".join(r for r in rows if r)
@@ -66,6 +68,11 @@ class Hands:
 
     def heard(self, text):
         files.heard["text"] = text
+
+    @staticmethod
+    def routine(text):
+        """The long sentence behind a short order of his own ("movie time"), or ""."""
+        return routines.meant(text)
 
     @staticmethod
     def notes(text):
