@@ -30,6 +30,7 @@ from .work import check, put_back, work
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOBS, DOCUMENTS = f"{STATE}/jobs", os.path.expanduser("~/Documents")
+_END = "\n\nWhen it is written, run `tsc --noEmit` once. When it says nothing, stop: don't open again what you just wrote (it is tried in a real browser after you), and answer with one or two sentences: what you did."
 CODER = ["coder", "nextjs", "react", "tailwind", "typescript"]
 _now = {"step": None, "held": 0, "stopped": False, "at": "", "left": 0, "spoke": 0}
 _asked = {}  # what was asked for: {the sentence: its plan}, from the question to the yes
@@ -205,17 +206,17 @@ class Site(Work):
 
     def _given(self, more=()):
         """The files every step needs, handed over with the order. Opening them one by one cost more time than writing the page (50 answers for /book)."""
-        always = [r for r in ("plan.json", "brief.md", "design.md", "lib/db.ts", "components/ui.tsx") if os.path.exists(f"{self.folder}/{r}")]
+        always = ["plan.json", "brief.md", "design.md", "app/globals.css", "i18n/navigation.ts", "lib/db.ts", "lib/accounts.ts", "components/site/menu.tsx", "app/[locale]/layout.tsx", "components/ui.tsx", "components/site/header.tsx", "app/[locale]/page.tsx"]
         data = sorted(r for r in jobs.files(self.folder) if r.startswith("lib/data/") and not r.endswith(".test.ts"))
-        names, text = dict.fromkeys([*always, *data, *more, "messages/en.json"]), f"The skill coder, read it well:\n{read(f'{HERE}/skills/coder/SKILL.md')}\n\n"
+        names, text = dict.fromkeys([*always, *data, *more, "messages/en.json"]), "The files you need, as they are now:\n\n"
         for rel in names:  # what never changes stands first: the model remembers a beginning it has read before
             if os.path.isfile(f"{self.folder}/{rel}") and len(text) + len(one := read(f"{self.folder}/{rel}")) < 60000:
                 text += f"===== {rel}\n{one.rstrip()}\n\n"
         others = [r for r in jobs.files(self.folder) if r not in names and not r.startswith((".trial", "data/", "app/fonts/"))]
-        return text + f"===== end of the files\nAlso there: {', '.join(others)}\nThat is how these files are now. Don't open them again, open only what isn't here.\n\nYour order: "
+        return text + f"===== end of the files\nAlso there: {', '.join(others)}\nDon't open the files above again, open only what isn't here.\n\nYour order: "
 
     def _coder(self, order, checks=None, rounds=None, repair=False, more=()):
-        done = self.do("coder", self._given(more) + order, checks or self._tests(), CODER, rounds, repair)
+        done = self.do("coder", self._given(more) + order + _END, checks or self._tests(), CODER, rounds, repair)
         self.said = done.said
         with open(f"{self.home}/said.txt", "a", encoding="utf-8") as f:  # what he thinks he did: only to look back at
             f.write(f"--- {time.strftime('%H:%M')} {'well' if done.well else 'NOT well'}, round {done.rounds}\n{done.said[:3000]}\n{done.why[:1500]}\n")
@@ -246,7 +247,7 @@ class Site(Work):
     def _frame(self, step):
         return self._coder("Build the frame and the first page, exactly as design.md says: components/ui.tsx (the buttons, fields and headings every page will use), components/site/header.tsx (the name, <Menu> with the links to the pages everyone may see, <Languages>"
                            + (", and at the end log in, or the name and log out from currentAccount(), and the owner's page for an admin" if self.asked["login"] else "") + "), components/site/footer.tsx, and app/[locale]/page.tsx. Links to pages that come later are fine. Touch no other page.",
-                           more=[r for r in jobs.files(self.folder) if r.startswith("components/site/") or r == "app/[locale]/layout.tsx"])
+                           more=[r for r in jobs.files(self.folder) if r.startswith("components/site/")])
 
     def _accounts(self, step):
         return self._coder("Build app/[locale]/login/page.tsx and app/[locale]/register/page.tsx with their forms in components/site/account-forms.tsx, as design.md says and in the same look as the rest. "
@@ -256,7 +257,7 @@ class Site(Work):
         page = next(p for p in self.asked["pages"] if p["path"] == step["path"])
         who = {"everyone": "Everybody may open it.", "account": "Only who is logged in: requireAccount() first, in the page and in every action, and only his own rows.", "admin": "Only the owner of the site: requireAdmin() first, in the page and in every action."}[page["who"]]
         return self._coder(f"Build the page {page['path']}: app/[locale]{page['path']}/page.tsx with what belongs to it (actions.ts, its form), as brief.md and design.md say. {page['does']}. {who} "
-                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.", more=("lib/accounts.ts",) if page["who"] != "everyone" else ())
+                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.")
 
     def _words(self, step):
         left = site.translate(self.folder, lambda what: None)
