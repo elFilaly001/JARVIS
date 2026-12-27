@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from . import apps, vscode
-from .common import No, SETTINGS, asks, does, flat, listed, projects, read_json, run, until, write_json, STATE
+from .common import No, SETTINGS, asks, does, flat, listed, projects, read_json, run, until, write_json, STATE, making
 
 LINES = {"back": "pnpm run start:dev", "front": "pnpm run dev", "install": "pnpm install", "studio": "pnpm exec prisma studio", "migrate": "pnpm exec prisma migrate dev --name update"}
 _COMPOSE = ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml")
@@ -20,6 +20,8 @@ DOCKER = {name: os.path.realpath(os.path.expanduser(folder)) for name, folder in
 def pick(name):
     """(name, folder) of the project he means: the one named, or the one in front of him in VS Code."""
     name = name if name and name != "current" else vscode.current()
+    if name in making and name not in projects():
+        raise No(f"The {name.replace('-', ' ')} website isn't finished yet, sir. I'll tell you when it is.")
     if name not in projects():
         raise No("Which project, sir?")
     return name, projects()[name]

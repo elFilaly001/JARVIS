@@ -129,9 +129,9 @@ def sounds_like(action, what, text, talk=""):
     if kind in OF and what and what != "current":
         others = [o for name, more in SETTINGS["other_names"].items() if examples.plain(name) == examples.plain(what) for o in more]
         names = [examples.plain(n) for n in [what, *others]]
-        cues = [n.replace(" ", "") for n in names] + [w for w in names[0].split() if len(w) > 3]
+        parts = [w for w in names[0].split() if len(w) > 3 and w not in ("landing", "page", "project", "website", "code")]
         before = examples.plain(talk)
-        return max(_alike(c, heard) for c in cues) >= 0.6 or any(f" {n} " in f" {before} " for n in names)
+        return max(_alike(n.replace(" ", ""), heard) for n in names) >= 0.6 or max((_alike(p, words) for p in parts), default=0) >= 0.75 or any(f" {n} " in f" {before} " for n in names)
     if kind and len(what) > 4 and set(examples.plain(what).split()) <= set(words):
         return True  # he said the name itself, word for word ("put on some Tame Impala")
     if action == "calc":
@@ -151,6 +151,7 @@ class Mind:
         """speak(sentences) says an answer while it is still being written and gives the whole text back; without it the answer is only returned."""
         self.hands, self.ask, self.tell, self.speak, self.habits = hands, ask, tell, speak, habits
         self.examples = examples.Examples(learned)
+        self.did = []  # the steps of the last order
         self.said, self.done, self.last = [], [], None  # the conversation; what he did, with results; (sentence, before) that was just understood
         self.never, self.instead, self.heavy, self.form = (), "", False, None  # heavy: the question is about something that can't be taken back
 
@@ -304,9 +305,15 @@ class Mind:
             if not steps:
                 break
             if not done and (odd := next(((a, w) for a, w in steps if not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self.examples.knows(text, a, self.never)), None)):
-                return f"Did you mean: {ACTIONS[odd[0]][1]}{f' ({odd[1]})' if odd[1] else ''}, sir?"
+                return f"Did you mean: {re.split('[:;(]', ACTIONS[odd[0]][1])[0].strip()}{f', {odd[1]}' if odd[1] else ''}, sir?"
+            if got["wrong"] and not done and self.did and steps == self.did:  # the same once more can't be what he means
+                problem = f"you did exactly that just now ({', '.join(' '.join(s) for s in steps)}), and he says it was wrong"
+                if (tries := tries + 1) > 1:
+                    return "I'm not sure what you mean, sir. Which one?"
+                continue
             went = self._run(steps, done)
-            if got["wrong"] and went and self.last and not got["look"]:
+            self.did = steps if went else []
+            if got["wrong"] and went and self.last and not got["look"] and all(sounds_like(a, w, text) for a, w in steps):  # only what he really said becomes a lesson
                 self.examples.add(self.last[0], [f"{a} {w}".strip() for a, w in steps], self.last[1])
             self.last = (text, self._before())
             if not went:

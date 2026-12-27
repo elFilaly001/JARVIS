@@ -26,6 +26,7 @@ with open(os.path.join(ROOT, "brain", "settings.yaml"), encoding="utf-8") as _f:
     NAMES = yaml.safe_load(_f)
 
 DO, QUESTION = {}, {}
+making = []  # the website that is being built: it has a name already, but no folder in Documents yet
 waiting = []  # what `later` keeps: (text, what a yes does or None)
 offers = []  # questions of `later` that got no yes yet: the newest one can still be accepted
 busy = {}  # what runs in the background: {name: what he says about it}

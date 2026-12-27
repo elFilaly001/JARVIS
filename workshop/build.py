@@ -17,7 +17,7 @@ import threading
 import time
 
 from body import files, projects
-from body.common import STATE, No, asks, behind, busy, does, later, launch, listed, log, read, read_json, write, write_json
+from body.common import DO, QUESTION, STATE, No, asks, behind, busy, does, later, launch, listed, log, making, read, read_json, write, write_json
 from body.common import projects as folders
 from body.memory import TASTE
 from brain import llm
@@ -250,8 +250,7 @@ class Site(Work):
         design, found = read(f"{self.folder}/design.md"), []
         form = {"type": "object", "additionalProperties": False, "required": ["problems"], "properties": {"problems": {"type": "array", "maxItems": 3, "items": {"type": "object", "additionalProperties": False, "required": ["where", "what"], "properties": {
             "where": {"type": "string", "maxLength": 120}, "what": {"type": "string", "maxLength": 300}}}}}}
-        for path in dict.fromkeys(p["path"] for p in pictures):
-            shots = [p for p in pictures if p["path"] == path][:3]
+        for path, shots in [(p["path"], [p]) for p in pictures]:  # one at a time: a picture can't be cut off, and he waits that long when he says something
             parts = [{"type": "text", "text": f"These are pictures of the page {path} of a website, just built: " + ", ".join(f"{p['width']} px wide in {site.NAMES[p['language']]}" for p in shots) + f".\n\nWhat was designed:\n{design[:6000]}\n\n{read(TASTE)[:1500]}\n\n"
                       "Name only what a visitor would call broken or ugly: words over each other or cut off, words hard to read on the picture, an empty hole, parts that touch, something far too big or small, a part of the design that is missing, a centred hero, equal boxes in a row. "
                       "Say where it is and what must change. Names in [square brackets] are gaps on purpose. When the page is good, give an empty list."}]
@@ -381,13 +380,34 @@ def _go(work_, done):
         log(f"WORKSHOP {work_.name} refused: {why}")
         return f"I had to stop with {work_.name}, sir: {str(why)[:200]}."
     finally:
+        making.clear()
         _now.update(at="", left=0, step=None)
 
 
 # ---- the orders ----
-def _free():
+_after = []  # what he asked for while a job was going on
+
+
+def _free(again=None):
+    """One job at a time. again = (action, what): it is kept, and he is asked about it when the job is done."""
     if "build" in busy:
-        raise No(f"I'm still {busy['build']}, sir. One thing at a time.")
+        if again:
+            _after[:] = [(files.heard["text"] or again[1], *again)]
+        raise No(f"I'm still {busy['build']}, sir. {'I will come back to this when that is done.' if again else 'One thing at a time.'}")
+
+
+def next_order():
+    """Said by the main loop when nothing is being built any more: what he had asked for in the meantime."""
+    if not _after or "build" in busy:
+        return
+    said, action, what = _after.pop()
+    files.heard["text"] = said
+    try:
+        question = QUESTION[action](what)
+    except No as why:
+        later(str(why))
+        return
+    later(f"You asked for one more thing, sir. {question}", lambda: DO[action](what))
 
 
 def _planned(what):
@@ -400,7 +420,7 @@ def _planned(what):
 
 @asks("build.site")
 def ask_site(what):
-    _free()
+    _free(("build.site", what))
     said, asked = _planned(what)
     if asked["ask"] and not asked.get("was asked"):
         asked["was asked"] = True
@@ -421,6 +441,7 @@ def build_site(what):
 
 def _start(him):
     him.open()
+    making[:] = [him.asked["name"]]
 
     def finished():
         text = him.report()
@@ -486,7 +507,7 @@ def _about(folder):
 
 @asks("build.add", "build.form", "build.crud")
 def ask_change(what):
-    _free()
+    _free(("build.add", what))
     name, folder = _project(what)
     parts = _parts(folder)
     said = files.heard["text"] or what
@@ -652,7 +673,7 @@ def _note(plan):
 # ---- a back end of its own beside a site ----
 @asks("build.backend")
 def ask_backend(what):
-    _free()
+    _free(("build.backend", what))
     name, folder = _project(what)
     if "back" in projects.parts(folder):
         raise No(f"{name} has a back end already, sir. Say what it should do more.")

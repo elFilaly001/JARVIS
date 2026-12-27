@@ -204,6 +204,40 @@ class Brain(unittest.TestCase):
         page[265:285, 1300:1530] = 255  # its words
         self.assertEqual(chessplay.buttons(page), [(1200, 250, 1630, 299)])
 
+    def test_what_he_calls_wrong_is_not_done_again_nor_learned(self):
+        """27 December: "No, I said open the garage" opened another project twice, and that became a lesson."""
+        self.him.said = ["He: is dor running?"]
+        self.order(("project.open", "Dor"))
+        self.him.hear("open dor in VS Code")
+        for _ in range(2):
+            self.order(("project.open", "Dor"), wrong=True)
+        self.assertIn("Which one", self.him.hear("No, I said open the garage."))
+        self.assertEqual(self.hands.did, [("project.open", "Dor")])
+        self.assertFalse(os.path.exists(self.file) and "garage" in open(self.file).read())
+
+    def test_a_site_that_is_being_built_has_a_name(self):
+        from body import common, projects
+        common.making[:] = ["bakery"]
+        self.addCleanup(common.making.clear)
+        with self.assertRaises(common.No) as why:
+            projects.pick("bakery")
+        self.assertIn("isn't finished yet", str(why.exception))
+
+    def test_an_order_during_a_job_is_kept(self):
+        from body import common
+        from workshop import build
+        common.busy["build"] = "building the bakery website"
+        self.addCleanup(common.waiting.clear)
+        build.files.heard["text"] = "use docker for its database"
+        with self.assertRaises(common.No):
+            build.ask_backend("bakery")
+        build.next_order()
+        self.assertEqual(common.waiting, [])  # still building
+        del common.busy["build"]
+        with unittest.mock.patch.dict(common.QUESTION, {"build.backend": lambda what: f"A back end for {what}. Shall I, sir?"}):
+            build.next_order()
+        self.assertEqual(common.waiting[0][0], "You asked for one more thing, sir. A back end for bakery. Shall I, sir?")
+
     def test_no_is_no(self):
         self.yes = False
         for action in ("pc.shutdown", "docker.stop"):
@@ -234,7 +268,7 @@ class Brain(unittest.TestCase):
 
     def test_a_name_nobody_said_is_asked_first(self):
         self.order(("app.open", "steam"))
-        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Did you mean: open an app, or start it (steam), sir?", []))
+        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Did you mean: open an app, or start it, steam, sir?", []))
         self.order(("app.open", "steam"))
         self.him.hear("Yes.")
         self.assertEqual(self.hands.did, [("app.open", "steam")])

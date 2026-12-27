@@ -297,6 +297,7 @@ class Jarvis:
                 asleep = ""
             self.status.set("waiting")
             try:
+                build.next_order()
                 self.tell_news()
                 text = self.ears.wait(self.must_stop, lambda: bool(waiting), seen=lambda: self.status.set("hearing"), unsure=lambda heard: self._keep("(not for me?)", heard))
                 if text is None:

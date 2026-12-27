@@ -6,7 +6,7 @@ import re
 import time
 
 from . import apps, chessgames, chessplay, clock, disk, files, look, memory, music, news, papers, pc, phone, projects, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
-from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, offers
+from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, offers
 from .common import projects as project_folders
 
 _QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look"}  # what stands in "what" is his own business
@@ -22,7 +22,7 @@ class Hands:
         kept = self._names.get(what)
         if kept and time.time() - kept[0] < (2 if what == "windows" else 60):
             return kept[1]
-        got = {"apps": lambda: NAMES["apps"], "sites": lambda: list(SETTINGS["sites"]), "projects": lambda: list(project_folders()), "games": lambda: sorted(steam.games()), "windows": windows.names}[what]()
+        got = {"apps": lambda: NAMES["apps"], "sites": lambda: list(SETTINGS["sites"]), "projects": lambda: list(dict.fromkeys([*project_folders(), *making])), "games": lambda: sorted(steam.games()), "windows": windows.names}[what]()
         self._names[what] = (time.time(), got)
         return got
 
