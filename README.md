@@ -75,6 +75,9 @@ only your yes brings it over. "Undo it" puts everything back.
 | What | File |
 |---|---|
 | Settings: which model, how long, how much memory | `workshop/settings.yaml` |
+| his ears (Parakeet) and his voice (Kokoro). Not in git, so don't delete it | `models/` |
+| the docs he looks things up in, on this PC only. Not in git either | `knowledge/docs.db` |
+| your note about your projects, and an old `test-website` that existed nowhere else | `state/my-projects.md`, `state/kept/` |
 | Qwen4 itself: 28 GB of files, and `download.sh` to get them again | `~/Models/qwen4/` |
 | What Pi knows of each subject, one page each | `workshop/skills/` |
 | The attempts to break out, which must all fail | `test/cage_test.py` |
