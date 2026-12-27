@@ -24,6 +24,12 @@ class Habits:
         except (OSError, TypeError, ValueError, KeyError, AttributeError):
             pass  # none yet
 
+    def only(self, actions):
+        """What he can't do any more is no habit: "chess.mode @3", "chess.mode > chess.play"."""
+        for kept in (self.often, self.after):
+            for key in [k for k in kept if any(part.split()[0] not in actions for part in k.split(" > "))]:
+                del kept[key]
+
     def score(self, habit):
         """What a [score, day] is worth today."""
         away = (time.time() - time.mktime(time.strptime(habit[1], "%Y-%m-%d"))) // 86400

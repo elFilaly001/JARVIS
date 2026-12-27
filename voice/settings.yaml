@@ -17,11 +17,10 @@ first_wait: 1.0                       # after "Jarvis": how long he waits for th
 stay_awake: 30                        # seconds he goes on listening after an answer, without his name
 word_after: 1.2                       # seconds he may think before he says "One moment, sir.", so that you know he heard you
 same_voice: 0.3                       # from here on it is your voice (0 to 1); lower = he lets more strangers in, higher = he may refuse you
-chess_quiet: 20                       # minutes without a move after which the chess mode ends by itself
 voice_seconds: 0.8                    # less speech than this can't be judged and is always let in ("yes")
 voice_lines: ["Open YouTube and play some music.", "Start the garage project, please.", "What takes the space on my disk?", "Close this window and open Chrome.", "Remind me in twenty minutes to call my brother."]   # what you say after him when he learns your voice
 mic_volume: 46                        # percent; other programs turn the microphone down
-hear: [Jarvis, VS Code, NestJS, Next.js, React, React Native, Node.js, TypeScript, JavaScript, Prisma, Prisma Studio, Docker, Docker container, docker compose, Postgres, MongoDB, SQLite, GitHub, pnpm, npm, JWT, API, DTO, CRUD, Tailwind, shadcn, localhost, YouTube, CS2, teach yourself, update yourself, restart yourself, activate chess mode, leave chess mode, start a new game, knight to f3, bishop, rook, castle, back end, front end]   # words he should expect
+hear: [Jarvis, VS Code, NestJS, Next.js, React, React Native, Node.js, TypeScript, JavaScript, Prisma, Prisma Studio, Docker, Docker container, docker compose, Postgres, MongoDB, SQLite, GitHub, pnpm, npm, JWT, API, DTO, CRUD, Tailwind, shadcn, localhost, YouTube, CS2, teach yourself, update yourself, restart yourself, start a new game, knight to f3, bishop, rook, castle, back end, front end]   # words he should expect
 
 # ---- what you see ----
 popup: true                           # the small moving circle at the right of the screen while you talk with him; false = only the icon in the top bar

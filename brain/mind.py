@@ -168,6 +168,8 @@ class Mind:
     def __init__(self, hands, ask, learned=examples.LEARNED, tell=lambda what: None, speak=None, habits=None):
         """speak(sentences) says an answer while it is still being written and gives the whole text back; without it the answer is only returned."""
         self.hands, self.ask, self.tell, self.speak, self.habits = hands, ask, tell, speak, habits
+        if habits:
+            habits.only(ACTIONS)
         self.examples = examples.Examples(learned)
         self.known = known.Known(os.path.join(os.path.dirname(learned), "known.json") if learned else None)
         self.did = []  # the steps of the last order

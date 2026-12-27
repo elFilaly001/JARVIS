@@ -272,7 +272,7 @@ class Ears:
         return self._record(stop, wait)
 
     _known, _over, _after = None, (), None
-    whole = staticmethod(lambda text: False)  # one more test for "that is all of it": the chess mode puts its moves here
+    whole = staticmethod(lambda text: False)  # one more test for "that is all of it"
 
     def _record(self, stop, wait, most=15):
         """One sentence. It ends after a second of quiet, or sooner when it is a complete short order."""

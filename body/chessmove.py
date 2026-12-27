@@ -12,7 +12,7 @@ import numpy as np
 from brain import llm
 
 from . import click, keys, look, windows
-from .common import No, SETTINGS, STATE, does, launch, log, until
+from .common import No, SETTINGS, STATE, does, log, until
 
 _EIGHT = np.arange(8)
 _LIGHT = np.add.outer(_EIGHT, _EIGHT) % 2 == 0
@@ -62,26 +62,9 @@ def said(move):
     return " ".join(w for w in (move["piece"], move["at"], "to", move["to"]) if w)
 
 
-def mode(text):
-    """"on", "off", "how" or "": does he ask for the chess mode? It has a name of its own, so code can tell."""
-    text = re.split(r"\bjarvis\b[,.!]*", text, flags=re.I)[-1].strip() or text  # "Uh starts chess mo... Jarvis, activate chess mode": the last try counts
-    named = re.search(r"\b(?:ch?ess|chest|jess|just)[ -]?(?:mode|mod|mood|mold|moat|made|mo)\b", text, re.I) or re.search(r"\b(?:activate|start|enable) (?:the )?ch?ess\W*$", text, re.I)
-    if not named or re.search(r"\b(?:what|how|why|does|is|was)\b", text, re.I):
-        return ""
-    if re.search(r"\bswitch (?:back )?to\b", text, re.I):
-        return "how"  # taken out by the user: it sounds like "switch to the ... tab". He says the right words, so that nobody goes looking for a tab
-    return "off" if re.search(r"\b(?:(?:leav|exit|end|stop|quit|clos|deactivat|disabl|finish)(?:e|es|s|ed|d|ing)?|left|live|off|out of|done|over|no more)\b", text, re.I) else "on"
-
-
 def fresh(text):
     """Does he ask for a new game, and for nothing else?"""
     return bool(re.fullmatch(r"\W*(?:please |can you |now |okay |ok |and |i said |jarvis |lets )*(?:(?:start|play|begin|open)(?:s|ed)? )?(?:a |the |an )?(?:n )?(?:new|another|next)(?: chess)? game(?: please| now| of chess| not)*\W*", re.sub(r"[,.']", "", text), re.I))
-
-
-def whole(text):
-    """Is this surely all of a move? "e2" can still become "e2 to e4", so there he waits for the usual second of quiet."""
-    move = parse(text)
-    return fresh(text) or bool(move) and (move["piece"] not in ("pawn", "castle") or bool(move["at"]))
 
 
 def heard(text):
@@ -294,17 +277,6 @@ def find(board, move):
     if len(fits) > 1:
         raise No(f"Which {move['piece']}, sir: {' or '.join(board.name(s) for s in fits)}?")
     return fits[0], to
-
-
-def show():
-    """Chess.com to the front, for the chess mode: the tab that is open, or his page to play."""
-    from . import chessplay  # noqa: PLC0415
-    here = lambda w: click._page(w) == "chess.com"  # noqa: E731
-    if here(windows.front() or {"app": "", "title": ""}) or windows.bring(here) or chessplay._behind():
-        return
-    launch(*SETTINGS["apps"]["chrome"]["open"].split(), chessplay.PAGE)
-    if not until(lambda: (now := windows.front()) and here(now), 12, 0.3):
-        raise No("Chess.com didn't open, sir.")
 
 
 @does("chess.move")

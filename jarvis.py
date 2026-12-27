@@ -20,7 +20,7 @@ import time
 import traceback
 
 import popup
-from body import chessmove, clock, common, music, watch
+from body import clock, common, music, watch
 from body.common import DO, No, ROOT, STATE, busy, log, offers, waiting
 from body.hands import Hands
 from body.memory import _NEVER as PRIVATE
@@ -64,11 +64,7 @@ class Status:
             time.sleep(2)
 
 
-CHESS_SAID = ((re.compile(r"^\W*(?:i )?resign\W*$", re.I), "click resign"), (re.compile(r"^\W*(?:offer (?:a )?)?draw\W*$", re.I), "click draw"), (re.compile(r"^\W*rematch\W*$", re.I), "click rematch"))  # with "new game" the few words besides a move that count in chess mode
-
-
 class Jarvis:
-    chess = False
     unheard, sure, order = None, "", ""  # (when, sentence, question) that got no answer; the question a late yes was for; the sentence he is busy with
 
     def __init__(self, typing):
@@ -78,7 +74,7 @@ class Jarvis:
         self.last, self.hushed, self.stay = time.time(), False, True
         self.first = None  # when the first word of this answer was spoken
         self.ears = self.voice = None
-        DO.update({"self.quiet": self.be_quiet, "self.sleep": self.sleep, "self.restart": self.restart, "self.status": self.report, "self.voice": self.sound_like, "self.accept": self.accept, "self.myvoice": self.my_voice, "chess.mode": self.chess_mode})
+        DO.update({"self.quiet": self.be_quiet, "self.sleep": self.sleep, "self.restart": self.restart, "self.status": self.report, "self.voice": self.sound_like, "self.accept": self.accept, "self.myvoice": self.my_voice})
         if not typing:
             from voice import listen, speak
             self.settings = listen.SETTINGS
@@ -154,41 +150,6 @@ class Jarvis:
             self.ears.who.voice = before
             self.voice.keep_low(False)
 
-    def chess_mode(self, what):
-        """From now on only his moves count, without the name, until he ends it."""
-        if re.search(r"\boff\b", what, re.I):
-            was, self.chess = self.chess, False
-            return "Chess mode is off, sir." if was else "It wasn't on, sir."
-        if what == "how":
-            return "Say: activate chess mode, sir."
-        chessmove.show()
-        self.chess = True
-        return "Chess mode, sir. Just say your moves. To end it, say: leave chess mode."
-
-    def _moves(self):
-        """The chess mode. Everything that is no move and doesn't begin with his name is left alone, without a word: people think aloud."""
-        last, self.ears.whole = time.time(), chessmove.whole
-        try:
-            while self.chess and not self.must_stop():
-                self.tell_news()
-                self.status.set("waiting")
-                heard = self.ears.phrase(lambda: self.must_stop() or bool(waiting), 60)
-                rest = name.after(heard, near=True)
-                text = name.without(heard) if rest is None else rest
-                known = "start a new game" if chessmove.fresh(text) else next((order for rx, order in CHESS_SAID if rx.match(text)), "")
-                if chessmove.mode(text) == "off":
-                    self._keep("You", text)
-                    self.say(self.chess_mode("off"))
-                elif text and (known or rest is not None or chessmove.heard(text)):
-                    last = time.time()
-                    self.handle(known or text)
-                elif text:
-                    self._keep("(no move?)", text)
-                if time.time() - last > self.settings["chess_quiet"] * 60:
-                    self.say(self.chess_mode("off"))
-        finally:
-            self.chess, self.ears.whole = False, lambda text: False
-
     def accept(self, _=""):
         if not offers:
             raise No("I have nothing open to say yes to, sir.")
@@ -252,7 +213,7 @@ class Jarvis:
 
     def _heard_you(self, named):
         """A word while he thinks, so that you know he heard you. Quick orders are done before it; without his name he waits longer, it may have been talk in the room."""
-        if not self.voice or self.chess:  # a move takes two seconds: no "One moment, sir." with the clock running
+        if not self.voice:
             return []
 
         def word(text):
@@ -437,8 +398,6 @@ class Jarvis:
                 well = self.handle(text, named)
                 noise = bool(self.mind.form) and self.mind.form["kind"] == "noise"
                 noises = noises + 1 if noise else 0
-                if self.chess:
-                    return self._moves()
                 if not well or noises > 1 or self.must_stop():  # one thing he can't make out is no reason to stop listening, two are: people talk in the room
                     break
             named = False

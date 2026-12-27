@@ -153,6 +153,14 @@ class Brain(unittest.TestCase):
         self.him.hear("could you put on another tune for me")
         self.assertEqual(len(there), 1)
 
+    def test_what_he_cannot_do_any_more_is_no_habit(self):
+        his = habits.Habits(os.path.join(tempfile.mkdtemp(), "h.json"))
+        for step in ("chess.play", "gone.away", "app.open spotify", "chess.play"):
+            his.add(step)
+        mind.Mind(self.hands, lambda q: True, learned=self.file, habits=his)
+        self.assertEqual({k.split(" @")[0] for k in his.often}, {"chess.play", "app.open spotify"})
+        self.assertEqual(list(his.after), ["app.open spotify > chess.play"])
+
     def test_vram_is_the_memory_of_the_card(self):
         """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""
         self.assertTrue(mind.sounds_like("pc.health", "", "how much v ram is free"))
@@ -499,35 +507,12 @@ class Brain(unittest.TestCase):
         self.assertTrue(chessmove.fresh("Okay, start a new game, please."))
         self.assertFalse(chessmove.fresh("is this a new game?"))
 
-    def test_chess_mode_hears_only_moves(self):
-        import jarvis
-        from body import chessmove
-        him, said, told, kept = object.__new__(jarvis.Jarvis), [], [], []
-        him.settings, him.chess, him.must_stop, him.tell_news = {"chess_quiet": 20}, False, lambda: False, lambda: None
-        him.status = unittest.mock.Mock()
-        him.say, him._keep, him.handle = told.append, lambda who, text: kept.append((who, text)), lambda text, named=True: said.append(text) or True
-        words = ["Knight to F three.", "hmm, what if he takes my queen", "is dinner ready?", "E two to E four", "Jarvis, what time is it?", "resign", "", "Leave the chess mode, please."]
-        him.ears = unittest.mock.Mock(phrase=lambda stop, wait: words.pop(0))
-        with unittest.mock.patch.object(chessmove, "show", lambda: None), unittest.mock.patch.object(chessmove, "heard", lambda text: "x" if chessmove.parse(text) else ""):
-            self.assertIn("Chess mode", him.chess_mode(""))
-            him._moves()
-        self.assertEqual(said, ["Knight to F three.", "E two to E four", "what time is it?", "click resign"])
-        self.assertEqual(told, ["Chess mode is off, sir."])
-        self.assertEqual(him.chess_mode("how"), "Say: activate chess mode, sir.")
-        self.assertFalse(him.chess)
-        self.assertEqual(len(kept), 3)
-        self.assertFalse(him.chess)
-        self.assertEqual([chessmove.whole(t) for t in ("knight to f3", "e2 to e4", "e two", "castle", "hello")], [True, True, False, False, False])
-        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("leaves the chess mode.", "off"), ("activate chess mod.", "on"), ("Uh starts with uh chess mo starts chess mode. Jarvis, activate chess mode.", "on"), ("activate chess", "on"), ("open chess", ""), ("activate chest mood", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
-            self.assertEqual(chessmove.mode(text), right, text)
-
     def test_he_hears_of_clicking_only_where_he_may_click(self):
         seen = lambda text: self.him._messages(text, [], "")[1]["content"] + str(self.him._form(text))
         self.assertNotIn("screen.click", self.him._fixed() + seen("open the first result"))
         self.assertIn("screen.click", seen("click the first result"))
         self.hands.front = "youtube"
         self.assertIn("screen.click", seen("open the first result"))
-        self.assertNotIn("chess.mode", seen("open the first result"))
         self.hands.front = "chrome"
         text = "switch to the first tab"
         best = self.him.examples.like(text, mind.SETTINGS["examples_shown"])

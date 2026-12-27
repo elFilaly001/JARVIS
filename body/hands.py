@@ -76,9 +76,7 @@ class Hands:
 
     @staticmethod
     def direct(text):
-        """What code can tell for certain: the chess mode, or his move when the whole sentence is one and Chess.com is in front."""
-        if mode := chessmove.mode(text):
-            return [("chess.mode", mode)]
+        """What code can tell for certain with Chess.com in front: a new game, or his move when the whole sentence is one."""
         if chessmove.fresh(text) and (now := windows.front()) and click._page(now) == "chess.com":
             return [("chess.play", "")]
         return [("chess.move", move)] if (move := chessmove.heard(text)) else []
