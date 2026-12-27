@@ -134,5 +134,5 @@ Right answers. "Open" sentences are also his examples (never the one that is bei
 | **all** | **173 of 181** | 164 | **60 of 70** | 60 |
 | did something wrong | 5 | 3 | 2 | 2 |
 
-The fresh wordings: practice 67 of 69 (56 before he was taught), check 54 of 60 (53 before).
+The fresh wordings: practice 67 of 69 (56 before he was taught; measured just before the last small change), check 54 of 60 (53 before).
 Half of the answers come within 1.6 seconds.
