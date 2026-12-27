@@ -213,9 +213,9 @@ def review(who=""):
     return f"{end} against {other}, sir. {'One moment is' if len(top) == 1 else f'{len(top)} moments are'} worth a look. Move {first['number']}: you played {first['played']}. What was your idea there?"
 
 
-def talk():
-    """The facts of the last game or scan, for half an hour."""
-    live = any("chess" in w["title"].lower() for w in windows.every())
+def talk(now=None):
+    """The facts of the last game or scan, for half an hour. now = the windows, when they were just looked at."""
+    live = any("chess" in w["title"].lower() for w in (windows.every() if now is None else now))
     return "\n".join(filter(None, (_talk["text"] if time.time() - _talk["at"] < 1800 else "", "A chess site is open: never say what to play or who stands better in a game that is going on, that would be cheating. General ideas are fine, and so is everything about the finished game above." if live else "")))
 
 

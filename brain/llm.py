@@ -2,9 +2,11 @@
 
     form(messages, schema)   the answer as a filled-in form (a dict): it can only hold what the schema allows
     words(messages)          the answer in pieces, as they are written
+    read(system)             starts the model and lets it know this beginning, so that the next question needs only its own end
     he_first()               while he waits for an answer: what the background asked is cut off, and asked again afterwards
 """
 import contextlib
+import hashlib
 import http.client
 import json
 import os
@@ -14,8 +16,9 @@ import time
 from workshop import model
 
 BEHIND = {"learn", "build", "alone"}  # the names of the threads that step aside
-_free, _lock, _lines = threading.Event(), threading.Lock(), set()
+_free, _lock, _lines, _reading = threading.Event(), threading.Lock(), set(), threading.RLock()
 _free.set()
+spent = {"loading": 0.0, "model": 0.0}  # seconds of the sentence he is busy with, for the log
 FIRST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state", "first")  # stands there while he answers: another program with a job (a test) steps aside too
 
 
@@ -26,6 +29,7 @@ class Cut(Exception):
 @contextlib.contextmanager
 def he_first():
     _free.clear()
+    spent.update(loading=0.0, model=0.0)
     with _lock:
         for wire in _lines:
             with contextlib.suppress(OSError):
@@ -55,7 +59,14 @@ def _asked(messages, tell, more):
     behind = threading.current_thread().name in BEHIND
     if behind:
         _free.wait()
+    while _free.is_set() and elsewhere():  # this is a test or a job in a program of its own, and he is asked something
+        time.sleep(0.1)
+    began = time.time()
+    if not behind:
+        with _reading:  # a model that was just started gets his instructions first
+            pass
     model.ready(tell=tell)
+    loaded = time.time()
     body = {"model": model.SETTINGS["model"], "messages": messages, "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}, **more}
     line, wire = http.client.HTTPConnection(model.SETTINGS["address"], timeout=600 if behind else 120), None
     try:
@@ -68,6 +79,9 @@ def _asked(messages, tell, more):
                 raise Cut
         line.request("POST", "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         answer = line.getresponse()
+        if not behind:
+            spent["loading"] += loaded - began
+            spent["model"] += time.time() - loaded  # a form is complete now, of an answer in words this is the first one
         if answer.status != 200:
             raise RuntimeError(f"the model said {answer.status}: {answer.read(300).decode('utf-8', 'replace')}")
         yield answer
@@ -88,6 +102,42 @@ def form(messages, schema, tokens=500, tell=lambda what: None):
                 return json.loads(json.loads(answer.read())["choices"][0]["message"]["content"])
         except Cut:
             continue
+
+
+def _told(path, body):
+    """One plain question to the server, {} when it says no."""
+    line = http.client.HTTPConnection(model.SETTINGS["address"], timeout=60)
+    try:
+        line.request("POST", path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        answer = line.getresponse()
+        got = json.loads(answer.read())
+        return got if answer.status == 200 else {}
+    except (OSError, http.client.HTTPException, ValueError):
+        return {}
+    finally:
+        line.close()
+
+
+def read(system, closed=lambda: False):
+    """Starts the model if needed. A new one gets from the disk what an earlier one had read (0.1 s, not 5.5); the first time, or when the text has changed, it is read and kept."""
+    with _reading:
+        new = not model.up()
+        model.ready(closed=closed)
+        if not new:
+            with _asked([{"role": "system", "content": system}, {"role": "user", "content": "."}], lambda what: None, {"max_tokens": 1}) as answer:
+                answer.read()
+            return
+        begins = [_told("/apply-template", {"messages": [{"role": "system", "content": system}, {"role": "user", "content": end}], "chat_template_kwargs": {"enable_thinking": False}}).get("prompt", "") for end in "ab"]
+        begin = os.path.commonprefix(begins)  # everything before his own words
+        file = os.path.expanduser(model.SETTINGS["file"])
+        name = hashlib.sha256(repr((begin, model.line(), os.path.getmtime(file))).encode()).hexdigest()[:20] + ".bin"  # another text or another model: another file
+        if not begin or os.path.exists(f"{model.READ}/{name}") and _told("/slots/0?action=restore", {"filename": name}).get("n_restored"):
+            return
+        size = _told("/completion", {"prompt": begin, "n_predict": 0, "cache_prompt": True}).get("tokens_evaluated")
+        kept = _told("/slots/0?action=save", {"filename": name}).get("n_saved")
+        for old in os.listdir(model.READ):
+            if old.endswith(".bin") and (old != name or not size or kept != size):  # another question came in between: that is not what may be kept
+                os.remove(f"{model.READ}/{old}")
 
 
 def words(messages, tokens=350, tell=lambda what: None):

@@ -149,13 +149,14 @@ def sounds_like(action, what, text, talk=""):
         return True  # he said the name itself, word for word ("put on some Tame Impala")
     if action == "calc":
         return any(c.isdigit() for c in what)
-    cues = [w for w in examples.plain(f"{action} {ACTIONS[action][1]}").split() if len(w) > 2 and w not in LITTLE]
+    cues = [w for w in examples.plain(f"{action} {ACTIONS[action][1]} {ALSO.get(action, '')}").split() if len(w) > 2 and w not in LITTLE]
     return bool(LITTLE_ONES & set(words)) and bool(talk) or max(_alike(c, heard) for c in cues) >= 0.7
 
 
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
 SAID = {"screen.click": re.compile(r"\b(?:click|press|hit|tap|push|choose|select|pick|open)\w*\b", re.I), "screen.scroll": re.compile(r"\b(?:scroll\w*|down|up|top|bottom|further)\b", re.I),
         "chess.move": re.compile(r"\b[a-h]\W?(?:[1-8]|one|two|three|four|five|six|seven|eight)\b|\bcastl", re.I)}
+ALSO = {"pc.health": "vram"}  # other words for an order; not in actions.yaml, because that is part of the prompt
 LITTLE = {"the", "make", "and", "his", "him", "out", "that", "say", "what", "which", "them", "for", "one", "there", "are", "was", "with", "from", "how", "has", "you", "back", "right", "now", "this"}
 NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), 1)} | {"thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
 LITTLE_ONES = {"more", "less", "it", "that", "again", "them", "one", "first", "second", "third", "this", "there", "yes", "yeah", "sure", "okay"}
@@ -182,17 +183,22 @@ class Mind:
                  f"games: {', '.join(self.hands.names('games'))}", f"saved playlists: {', '.join(SETTINGS['music'])}"]
         return f"{RULES}\nACTIONS (name: what it does; what stands in \"what\")\n" + "\n".join(f"{a}: {row[1]}" + (f"; {row[2]}" if len(row) > 2 else "") for a, row in ACTIONS.items() if row[0] != "blocked" and len(row) < 4) + "\n\nNAMES\n" + "\n".join(names)
 
+    def warm(self, closed=lambda: False):
+        """Starts the model and gives it the part that never changes, while he is still talking."""
+        llm.read(self._fixed(), closed)
+
     def _hidden(self, text):
         """The actions he doesn't hear of now."""
         there = bool(_HAND.search(text)) or self.hands.there()
         return {a for a, row in ACTIONS.items() if len(row) > 3 and not (row[3] == "there" and there)}
 
-    def _now(self, text, done, problem, alike=True):
-        """What is different every time stands behind it."""
+    def _now(self, text, done, problem, alike=True, hidden=None):
+        """What is different every time stands behind it. hidden = what _hidden(text) said just now: it looks at the windows."""
         part = ["THE COMPUTER NOW\n" + self.hands.facts()]
         if alike and self.habits and (usual := self.habits.words()):
             part.append("HIS HABITS (a hint when a word was heard badly, never a reason to do more than he says)\n" + usual)
-        hidden = self._hidden(text)
+        if alike and hidden is None:
+            hidden = self._hidden(text)
         if alike and (more := [a for a, row in ACTIONS.items() if len(row) > 3 and a not in hidden]):
             part.append("MORE ACTIONS, ONLY FOR THE WINDOW IN FRONT\n" + "\n".join(f"{a}: {ACTIONS[a][1]}; {ACTIONS[a][2]}" for a in more))
         if alike and (rows := [r for r in self.examples.like(text, SETTINGS["examples_shown"] + 8, self.never) if not any(s.split()[0] in hidden for s in r["right"])][-SETTINGS["examples_shown"]:]):  # the best stand last
@@ -206,8 +212,8 @@ class Mind:
             part.append(f"YOUR LAST ANSWER CAN'T BE USED: {problem}. Decide again. If you can't know what he means, kind is unclear.")
         return "\n\n".join(part + ["FORM:"] * alike)
 
-    def _form(self, text):
-        form, hidden = copy.deepcopy(FORM), self._hidden(text)
+    def _form(self, text, hidden=None):
+        form, hidden = copy.deepcopy(FORM), self._hidden(text) if hidden is None else hidden
         do = form["properties"]["steps"]["items"]["properties"]["do"]
         do["enum"] = [a for a in do["enum"] if a not in hidden]
         return form
@@ -330,7 +336,8 @@ class Mind:
     def _understand(self, text, done):
         problem, tries, thought = "", 0, False
         for _ in range(SETTINGS["rounds"]):
-            got = self.form = {**EMPTY, **llm.form(self._messages(text, done, problem), self._form(text), tell=self.tell)}
+            hidden = self._hidden(text)
+            got = self.form = {**EMPTY, **llm.form(self._messages(text, done, problem, hidden=hidden), self._form(text, hidden), tell=self.tell)}
             if got["kind"] == "noise" and not done:
                 return ""
             if got["kind"] == "unclear" and not done:

@@ -132,6 +132,102 @@ class Brain(unittest.TestCase):
         server.shutdown()
         self.assertEqual((got, len(served)), ([{"a": 1}], 3))
 
+    def test_the_computer_is_looked_at_once_for_a_thought(self):
+        """27 December: "which programs listen?" was asked once for every project, and the windows were read four times: a second before each thought."""
+        from body import chessgames, hands, projects
+        asked = []
+        folders = {"One": "/t/one", "Two": "/t/two", "Three": "/t/three"}
+        with unittest.mock.patch.object(projects, "projects", lambda: folders), unittest.mock.patch.object(projects, "listeners", lambda: asked.append(1) or [(3000, "/t/two/web", "next"), (80, "/t/one", "x"), (4000, "/t/twofold", "y")]):
+            self.assertEqual(projects.running(), {"Two": [3000]})
+            self.assertEqual(len(asked), 1)
+        looked, window = [], {"app": "google-chrome", "title": "Play Chess Online - Chess.com", "active": True, "minimized": False}
+        with unittest.mock.patch.object(hands.windows, "every", lambda: looked.append(1) or [window]), unittest.mock.patch.object(projects, "running", lambda: {"Two": [3000]}), unittest.mock.patch.object(hands.music, "playing", lambda: None):
+            facts = hands.Hands().facts()
+            self.assertIn("Projects that run: Two.", facts)
+            self.assertIn("A chess site is open", facts)
+            self.assertEqual(len(looked), 1)
+            self.assertIn("A chess site is open", chessgames.talk())
+        there = []
+        self.hands.there = lambda: there.append(1) or False
+        self.order(("music.next", ""))
+        self.him.hear("could you put on another tune for me")
+        self.assertEqual(len(there), 1)
+
+    def test_vram_is_the_memory_of_the_card(self):
+        """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""
+        self.assertTrue(mind.sounds_like("pc.health", "", "how much v ram is free"))
+        self.assertFalse(mind.sounds_like("pc.health", "", "what am I to do from here"))
+        from body import files, pc
+        with unittest.mock.patch.object(pc, "_card", lambda: [17 * 10**9, 16 * 10**9, 5]), unittest.mock.patch.object(pc.time, "sleep"), unittest.mock.patch.dict(files.heard):
+            for text, card, memory in (("How much VRAM is used?", True, False), ("how much V RAM is free", True, False), ("the V-RAM, please", True, False), ("the V. RAM", True, False), ("video memory", True, False), ("how much RAM is free", False, True), ("how much memory is used", False, True), ("VRAM and RAM", True, True)):
+                files.heard["text"] = text
+                said = pc.health()
+                self.assertEqual(("graphics card" in said and "in use" in said, "of memory" in said), (card, memory), f"{text}: {said}")
+
+    def test_a_new_model_gets_his_instructions_from_the_disk(self):
+        """Read once and kept; from the disk the next time; read anew when they change; and never kept when another question came in between."""
+        at, asked, saved = tempfile.mkdtemp(), [], [7]
+
+        def told(path, body):
+            asked.append(path.split("=")[-1].strip("/"))
+            if "template" in path:
+                return {"prompt": f"<{body['messages'][0]['content']}>{body['messages'][1]['content']}"}
+            if "save" in path:
+                open(f"{at}/{body['filename']}", "w").close()
+                return {"n_saved": saved[0]}
+            return {"n_restored": 7} if "restore" in path else {"tokens_evaluated": 7}
+        with unittest.mock.patch.multiple(llm.model, READ=at, up=lambda: False, ready=lambda **k: None, line=lambda: ["x"]), unittest.mock.patch.dict(llm.model.SETTINGS, file=__file__), unittest.mock.patch.object(llm, "_told", told):
+            for text, right, files in (("one", ["completion", "save"], 1), ("one", ["restore"], 1), ("two", ["completion", "save"], 1), ("two", ["restore"], 1)):
+                asked.clear()
+                llm.read(text)
+                self.assertEqual((asked[2:], len(os.listdir(at))), (right, files), text)
+            saved[0] = 9
+            llm.read("three")
+            self.assertEqual(os.listdir(at), [])
+
+    def test_a_question_waits_for_the_instructions(self):
+        order = []
+
+        def slow(**_):
+            time.sleep(0.2)
+            order.append("read")
+            raise llm.model.NoModel("enough")
+
+        def reading():
+            with self.assertRaises(llm.model.NoModel):
+                llm.read("x")
+        with unittest.mock.patch.multiple(llm.model, up=lambda: False, ready=slow):
+            first = threading.Thread(target=reading)
+            first.start()
+            time.sleep(0.05)
+            with unittest.mock.patch.object(llm.model, "ready", lambda **k: order.append("question") or (_ for _ in ()).throw(llm.model.NoModel("x"))):
+                with self.assertRaises(llm.model.NoModel), llm._asked([], None, {}):
+                    pass
+            first.join()
+        self.assertEqual(order, ["read", "question"])
+
+    def test_another_program_waits_while_he_answers(self):
+        """A test in a program of its own asked the model in between, and he stood in the queue behind it."""
+        first = os.path.join(tempfile.mkdtemp(), "first")
+        with unittest.mock.patch.object(llm, "FIRST", first), unittest.mock.patch.object(llm.model, "ready", side_effect=llm.model.NoModel("reached")) as ready:
+            with open(first, "w", encoding="utf-8") as f:
+                f.write("1")  # another program
+            ended = []
+
+            def ask():
+                try:
+                    with llm._asked([], None, {}):
+                        pass
+                except llm.model.NoModel:
+                    ended.append(1)
+            thread = threading.Thread(target=ask, daemon=True)
+            thread.start()
+            time.sleep(0.3)
+            self.assertFalse(ready.called)
+            os.remove(first)
+            thread.join(3)
+            self.assertEqual(ended, [1])
+
     def test_uh_is_no_reason_to_stop_listening(self):
         """27 December: after "Uh" he stopped listening, and the next three sentences were lost."""
         import jarvis
@@ -492,6 +588,9 @@ class Brain(unittest.TestCase):
     def test_another_voice_is_left_alone(self):
         import numpy as np
         from voice import listen, who
+        quiet = unittest.mock.patch.object(who, "log")  # the made-up voices don't belong in his real log
+        quiet.start()
+        self.addCleanup(quiet.stop)
         him = who.Who(os.path.join(tempfile.mkdtemp(), "v.json"))
         him._numbers = lambda sound: np.eye(3, dtype=np.float32)[0 if sound[0] > 0 else 1]
         mine, his, short = np.full(32000, 0.2, np.float32), np.full(32000, -0.2, np.float32), np.full(6400, -0.2, np.float32)

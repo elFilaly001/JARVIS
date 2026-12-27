@@ -101,6 +101,11 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - Only the open sentences of the test are examples. NEVER put one that is kept aside in there, and never read them: `test/new.py aside` is for the numbers only.
 - The beginning of the prompt (rules, actions, names) never changes between two sentences: the server then reads only the end of it.
 
+- Where the time goes (user, 27 December: "see what makes hime take soo long to answer"): the line TOOK in `state/actions.log` says it: first word, loading the model, thinking; the rest is the action, his own yes and the speaking. Rests because of heat stand in `journalctl --user -u jarvis-qwen4`. Measure before you change anything.
+  Ask the desktop and `ss` once for a thought and hand the result on (`projects.running`, `talk(now)`, `hidden`): once per project it cost 0.4 to 0.7 s. Never keep windows for later: keys and clicks count on what is there now.
+  The model still leaves after 5 minutes (user: "keep it at 5 is there a way to remember without using Vram ?", then "yes build the faster reload"). What makes the start short: `model.remember` reads its file into spare memory a minute before it leaves and after a game;
+  `llm.read` keeps what it had read of the fixed part of the prompt in `state/model` (263 MB, only his instructions, never a conversation) and gives it back in 0.1 s. Other text or another model = a new file, the old one goes. `Jarvis._warm` starts all this when he hears his name, and a question waits for it (`_reading`).
+  Measured, start to ready with instructions: 8 s, 14 s when the file had to come from the SSD; before that about 24. Every question from another program waits while he answers (`llm._asked`).
 - `llm.he_first()`: while he waits, every question of a thread named in `llm.BEHIND` is cut off and asked again. New background work with the model needs its thread name there.
 - `habits.py`: names only, a hint only; the score fades (user: "things change for a period of time"). `workshop/alone.py`: learning in quiet moments, only from the docs on this PC; the internet always asks.
 
@@ -111,6 +116,6 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - The checks must refuse the untouched project and accept the right answer (`--answers`) before anything is measured.
 
 ## Tests
-`test/brain_test.py` (1 s, no model) after every change to `brain/`, then `test/new.py` (5 minutes, run it in the background) and `test/score.py results/new-open.json results/old.json`: no group may get worse. Also `new.py aside`, `practice` and `check` (`wordings.yaml`). Even a nicer word in `actions.yaml` is part of the prompt: ten reworded descriptions made him act on nonsense, and were taken back.
+`test/brain_test.py` (8 s, no model) after every change to `brain/`, then `test/new.py` (5 minutes, run it in the background) and `test/score.py results/new-open.json results/old.json`: no group may get worse. Also `new.py aside`, `practice` and `check` (`wordings.yaml`). Even a nicer word in `actions.yaml` is part of the prompt: ten reworded descriptions made him act on nonsense, and were taken back.
 The model waits while a game runs, and so do these tests.
 `test/build_test.py` (3 minutes, no model) after every change to `build.py`, `site.py`, the trial or a base. `test/cage_test.py` after every change to the cage, `test/limits_test.py` after one to `pi.py` or `gate.py`, `test/model_test.py` after one to `model.py`, `test/repair.py` and `test/skills.py` for quality.

@@ -15,7 +15,7 @@ import numpy as np
 from brain import llm
 
 from . import keys, windows
-from .common import No, SETTINGS, does, launch, projects, until
+from .common import No, SETTINGS, does, launch, until
 from .wayland import Client, read_text, read_uint, uint
 
 _LIST, _SOURCES, _CAPTURES = "ext_foreign_toplevel_list_v1", "ext_foreign_toplevel_image_capture_source_manager_v1", "ext_image_copy_capture_manager_v1"
@@ -38,11 +38,11 @@ def _title_of(port, path="/"):
 
 def is_local(title):
     """Is this a page one of his own running projects serves? The desktop tells no address, so the titles are compared. In doubt: no."""
-    from .projects import ports_of
+    from .projects import running
     shown = re.sub(r"(?: - Google Chrome)+$", "", title).strip().casefold()
     if re.fullmatch(r"(?:https?://)?(?:localhost|127\.0\.0\.1):\d{2,5}(?:/\S*)?", shown):
         return True
-    for port in {p for folder in projects().values() for p in ports_of(folder)} if shown else ():
+    for port in {p for ports in running().values() for p in ports} if shown else ():
         first, text = _title_of(port)
         links = [p for p in dict.fromkeys(re.findall(r'<a\b[^>]*\shref="(/[^"#?]*)', text)) if not re.search(r"^//|log-?_?out|sign-?_?out|delete|remove|download|/api/|\.\w{2,5}$", p, re.I)][:10]
         if shown == first or any(_title_of(port, p)[0] == shown for p in links):

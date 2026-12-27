@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from . import apps, vscode
-from .common import No, SETTINGS, asks, does, flat, listed, projects, read_json, run, until, write_json, STATE, making
+from .common import No, SETTINGS, asks, does, listed, projects, read_json, run, until, write_json, STATE, making
 
 LINES = {"back": "pnpm run start:dev", "front": "pnpm run dev", "install": "pnpm install", "studio": "pnpm exec prisma studio", "migrate": "pnpm exec prisma migrate dev --name update"}
 _COMPOSE = ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml")
@@ -51,9 +51,16 @@ def listeners():
     return out
 
 
-def ports_of(folder):
+def ports_of(folder, now=None):
+    """The ports a project listens on. now = what listeners() said, for who asks about many projects."""
     folder = os.path.realpath(folder)
-    return sorted({port for port, at, _ in listeners() if (at + "/").startswith(folder + "/") and port > 1023})
+    return sorted({port for port, at, _ in (listeners() if now is None else now) if (at + "/").startswith(folder + "/") and port > 1023})
+
+
+def running():
+    """{name: its ports} of the projects that run. The system is asked once for all of them."""
+    now = listeners()
+    return {name: ports for name, folder in projects().items() if (ports := ports_of(folder, now))}
 
 
 def address(folder):
@@ -89,7 +96,7 @@ def list_projects(_=""):
 
 @does("project.running")
 def running_projects(_=""):
-    found = [f"{name} on port {listed(ports)}" for name, folder in projects().items() if (ports := ports_of(folder))]
+    found = [f"{name} on port {listed(ports)}" for name, ports in running().items()]
     return f"{'; '.join(found)}, sir." if found else "None of your projects is running, sir."
 
 

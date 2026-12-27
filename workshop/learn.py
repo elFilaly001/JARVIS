@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from body.common import HOME, ROOT, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
+from body.common import ROOT, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
 from brain import llm
 
 from . import alone, build, docs

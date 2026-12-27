@@ -1,6 +1,5 @@
 """Games and downloads of Steam, from Steam's own files: only names and numbers are used, never a command that stands there."""
 import glob
-import os
 import re
 
 from .common import HOME, No, does, launch, listed, read

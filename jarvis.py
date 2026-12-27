@@ -76,6 +76,7 @@ class Jarvis:
         self.mind = mind.Mind(self.hands, ask=self.ask, speak=self.speak, habits=habits.Habits(f"{STATE}/habits.json", mind.SETTINGS["habit_days"]))
         self.mouth, self.silent, self.spoke, self.words = threading.Lock(), False, False, itertools.cycle(("One moment, sir.", "Let me see, sir.", "Yes, sir."))
         self.last, self.hushed, self.stay = time.time(), False, True
+        self.first = None  # when the first word of this answer was spoken
         self.ears = self.voice = None
         DO.update({"self.quiet": self.be_quiet, "self.sleep": self.sleep, "self.restart": self.restart, "self.status": self.report, "self.voice": self.sound_like, "self.accept": self.accept, "self.myvoice": self.my_voice, "chess.mode": self.chess_mode})
         if not typing:
@@ -217,6 +218,7 @@ class Jarvis:
         self._aloud(text)
 
     def _aloud(self, text):
+        self.first = self.first or time.time()
         if self.voice and not self.hushed:
             with self.mouth, self.status.during("speaking"):
                 if not self.voice.say(text, self.must_stop, self.ears.listen_over):
@@ -328,6 +330,7 @@ class Jarvis:
             self.say(f"Good {'morning' if 4 < (hour := time.localtime().tm_hour) < 12 else 'afternoon' if hour < 18 else 'evening'}, sir.")
         if named and (told := alone.news()):
             waiting.append((told, None))  # after this answer
+        self.first = None
         timers, began = self._heard_you(named), time.time()
         try:
             with self.status.during("thinking"), build.paused(), llm.he_first():  # he goes first: a job in the workshop waits
@@ -347,7 +350,8 @@ class Jarvis:
                 self.unheard = open_one  # a noise in between is no answer
             for t in timers:
                 t.cancel()
-            log(f"TOOK {time.time() - began:.1f} s")  # from the last word to done, or to the end of the spoken answer
+            first = f", first word after {self.first - began:.1f}" if self.first else ""
+            log(f"TOOK {time.time() - began:.1f} s{first}, loading the model {llm.spent['loading']:.1f}, thinking {llm.spent['model']:.1f}")  # from the last word to done, or to the end of the spoken answer
         self.last = time.time()
         if not self.spoke:
             self.say(answer)
@@ -399,6 +403,7 @@ class Jarvis:
                 continue
             if asleep:
                 log("AWAKE")
+                threading.Thread(target=model.remember, daemon=True).start()  # a game needed the memory
                 self.say("I'm back, sir.")
                 asleep = ""
             self.status.set("waiting")
@@ -441,9 +446,9 @@ class Jarvis:
             text = name.without(self.ears.phrase(lambda: self.must_stop() or bool(waiting), self.settings["stay_awake"]))
 
     def _warm(self):
-        """Wakes the model while he is still talking."""
-        with contextlib.suppress(model.NoModel):
-            model.ready(closed=self.must_stop)
+        """Wakes the model while he is still talking, and gives it what never changes."""
+        with contextlib.suppress(model.NoModel, OSError, RuntimeError):
+            self.mind.warm(self.must_stop)
 
 
 def only_one():
@@ -475,6 +480,8 @@ def main():
         threading.Thread(target=alone.watch, args=(lambda: time.time() - him.last, free), daemon=True).start()
     build.unfinished()
     try:
+        if not typing:
+            threading.Thread(target=him._warm, daemon=True).start()
         him.say("Ready when you are, sir.")
         him.typed() if typing else him.heard()
     except (KeyboardInterrupt, EOFError):

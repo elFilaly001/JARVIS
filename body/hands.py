@@ -34,13 +34,13 @@ class Hands:
         rows = [f"It is {time.strftime('%A %d %B %Y, %H:%M')}.",
                 f"In front: {self._window(front) if front else 'nothing'}. Also open: {', '.join(dict.fromkeys(self._window(w) for w in now if w is not front)) or 'nothing'}.",
                 f"Music: {song['title']} by {song['artist']}, {'playing' if song['on'] else 'paused'}." if song else ""]
-        if running := [n for n, f in project_folders().items() if projects.ports_of(f)]:
+        if running := projects.running():
             rows.append(f"Projects that run: {', '.join(running)}.")
         rows += [f"In the background you are {what}." for what in busy.values()] + [f"Timer: {t}." for t in clock.timers()]
         if titles := news.recent():
             rows.append("Headlines you just read to him: " + "; ".join(f"{n} {t}" for n, t in enumerate(titles, 1)))
         rows += [f"You offered this and he has not said yes yet: {text}" for text, _ in offers[-1:]]
-        rows.append(chessgames.talk())
+        rows.append(chessgames.talk(now))
         if self.recent:
             rows.append("Last done: " + "; ".join(f"{a} {w} ({round((time.time() - at) / 60)} min ago{'' if well else ', did not work'})" for at, a, w, well in self.recent[-5:]))
         if own := routines.every():

@@ -6,7 +6,7 @@ import shutil
 import time
 
 from .common import later, log, read, size
-from .pc import _card, _heat
+from .pc import _heat
 
 _said = {}
 

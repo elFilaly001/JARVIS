@@ -112,7 +112,8 @@ cd ~/Documents/JARVIS && .venv/bin/python test/build_test.py
 `test/repair.py` lets Pi repair three small bugs while you watch (about a minute and a half).
 
 Qwen4 takes almost the whole graphics card (16 of 17 GB). It loads by itself when a job starts, and leaves after 5 quiet minutes or at once when a game
-starts. To free the card yourself:
+starts. The first sentence after that has to wait until it is loaded again (about 8 s, 15 when the PC needed its memory for something else). What each sentence took stands in `state/actions.log`, in the lines with TOOK.
+To free the card yourself:
 
 ```bash
 cd ~/Documents/JARVIS && python3 -m workshop.model stop

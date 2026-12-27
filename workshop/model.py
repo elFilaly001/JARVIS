@@ -2,6 +2,7 @@
 
     ready()     the model answers when this returns (18 s from the disk). While a game runs it waits: the card is the game's.
     stop()      frees the card now
+    remember()  the model's file into spare normal memory: the next start takes 7 s and not about 20
 
 By hand:  python3 -m workshop.model start | stop | status
 
@@ -15,6 +16,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -25,6 +27,7 @@ from .game import game_running
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = "jarvis-qwen4"
+READ = os.path.join(os.path.dirname(HERE), "state", "model")  # what the model has read of his instructions (llm.read), so that a new start needn't read them again
 with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
     SETTINGS = yaml.safe_load(_f)
 
@@ -65,11 +68,20 @@ def ready(seconds=120, tell=lambda what: None, closed=lambda: False):
                                 sys.executable, "-m", "workshop.model", "serve"], capture_output=True)  # two at once: the second is refused, and waits with us
         elif time.time() - began > seconds or not _runs():
             raise NoModel(f"Qwen4 did not start: journalctl --user -u {UNIT} says why")
-        time.sleep(0.5)
+        time.sleep(0.2)
 
 
 def stop():
     subprocess.run(["systemctl", "--user", "stop", UNIT], capture_output=True)
+
+
+def remember():
+    """Reads the model's file once, so that it stays in memory nobody else needs. Linux gives that away at once when a program asks for it; nothing is held. Takes 3 to 16 s, behind everything else. Twice: when the lookup table fills the memory, one time leaves 2 of its 15 GB out."""
+    file, free = os.path.expanduser(SETTINGS["file"]), 0
+    with open("/proc/meminfo", encoding="ascii") as f:
+        free = next((int(row.split()[1]) * 1024 for row in f if row.startswith("MemAvailable")), 0)
+    if os.path.isfile(file) and free > os.path.getsize(file) * 1.1:
+        subprocess.run(["nice", "-n", "19", "ionice", "-c", "3", "cat", file, file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def heat():
@@ -95,21 +107,23 @@ def line():
             # guesses ahead from words that stand there already and only checks them: the same text, 152 instead of 67 pieces a second when he changes a file (64 instead of 68 for a new one)
             "--spec-type", "ngram-mod", "--spec-ngram-mod-n-min", "8", "--spec-ngram-mod-n-max", "24",
             "-b", "512", "--cache-ram", "4096",  # small bites: he can take the model from a job within half a second
-             "--jinja", "--temp", "0.3", "--top-p", "0.9", "--offline"]
+            "--slot-save-path", READ, "--jinja", "--temp", "0.3", "--top-p", "0.9", "--offline"]
 
 
 def serve():
     """Runs until nobody needs it. Ends with its child, whatever happens."""
     if game_running():
         return
+    os.makedirs(READ, mode=0o700, exist_ok=True)
     server = subprocess.Popen(line())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    used, resting, tick = time.time(), False, 0
+    used, resting, tick, kept = time.time(), False, 0, False
     try:
         while server.poll() is None:
             time.sleep(0.5)
             if resting != (hot := heat() >= SETTINGS["go_on_at" if resting else "rest_at"]):
                 resting = hot
+                print(f"{'too hot, resting' if hot else 'cool again'}: {heat()} degrees", flush=True)
                 server.send_signal(signal.SIGSTOP if resting else signal.SIGCONT)
             if resting:
                 used = time.time()
@@ -117,10 +131,13 @@ def serve():
                 continue  # the rest every two seconds
             slots = None if resting else _ask("/slots")
             if slots is None or any(s.get("is_processing") for s in slots):
-                used = time.time()  # loading counts as busy
+                used, kept = time.time(), False  # loading counts as busy
             if game := game_running():
                 print(f"a game started: {game}", flush=True)
                 break
+            if not kept and time.time() - used > (SETTINGS["free_after_minutes"] - 1) * 60:
+                kept = True  # it leaves in a minute: its file is made ready for the next start
+                threading.Thread(target=remember, daemon=True).start()
             if time.time() - used > SETTINGS["free_after_minutes"] * 60:
                 print("nobody needs me", flush=True)
                 break

@@ -4,13 +4,12 @@ import glob
 import os
 import re
 import shutil
-import subprocess
 import threading
 import time
 
 from . import updates
 from . import files
-from .common import HOME, No, asks, behind, busy, does, listed, log, read, run, size
+from .common import HOME, No, asks, busy, does, listed, log, read, run, size
 
 _POWER = {"sleep": "suspend", "restart": "reboot", "shutdown": "poweroff"}
 _NAMES = {"code": "VS Code", "claude-desktop": "Claude", "llama-server": "my own model", "ollama": "Ollama", "steamwebhelper": "Steam", "cosmic-comp": "the desktop", "chrome": "Chrome", "node": "Node", "java": "Java"}
@@ -119,8 +118,8 @@ def health(_=""):
     cpu, gpu, disk = _heat("k10temp", "coretemp"), _heat("amdgpu"), shutil.disk_usage("/")
     top = [(n, round(100 * t / passed)) for n, t in by.most_common(2) if t / passed > 0.04]
     parts = {r"processor|\bc ?p ?u\b|usage": f"the processor is {f'at {cpu} degrees and ' if cpu else ''}{round(100 * (1 - (idle1 - idle0) / passed))} percent busy",
-             r"graphic|\bg ?p ?u\b|video card|usage": f"the graphics card is {f'at {gpu} degrees and ' if gpu else ''}{load} percent busy, with {size(used)} of {size(vram)} in use" if vram else "I see no graphics card I can read",
-             r"memory|\bram\b": f"{size(whole - free)} of {size(whole)} of memory are used", r"disk|storage|space": f"{size(disk.free)} of the disk are free"}
+             r"graphic|\bg ?p ?u\b|video (?:card|memory)|\bv\W*ram\b|usage": f"the graphics card is {f'at {gpu} degrees and ' if gpu else ''}{load} percent busy, with {size(used)} of {size(vram)} in use" if vram else "I see no graphics card I can read",
+             r"(?<!video )memory|(?<!\bv)(?<!\bv\W)(?<!\bv\W\W)\bram\b": f"{size(whole - free)} of {size(whole)} of memory are used", r"disk|storage|space": f"{size(disk.free)} of the disk are free"}
     said = [text for words, text in parts.items() if re.search(words, asked)]
     if not said:
         said = [f"the processor is at {cpu} degrees" + (f" and the graphics card at {gpu}" if gpu else "")]
