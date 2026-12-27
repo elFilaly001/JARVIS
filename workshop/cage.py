@@ -21,7 +21,6 @@ import yaml
 from .gate import Gate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OLD = os.path.expanduser("~/Documents/JARVIS")  # the docs are read where they are
 PORT = 11434
 with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
     SETTINGS = yaml.safe_load(_f)
@@ -60,7 +59,7 @@ class Cage:
         """(the line that runs `program`, a list, inside; what bwrap must know). The second part goes through a pipe:
         in the line itself the names of folders outside could be read from inside."""
         see = [("/usr", "/usr"), (os.path.join(self.own, "hosts"), "/etc/hosts"), (_node(), "/opt/node"), (os.path.join(HERE, "pi"), "/opt/pi"),
-               (os.path.join(HERE, "docs.py"), "/opt/bin/docs"), (os.path.join(HERE, "trial"), "/opt/trial"), (os.path.join(OLD, "state", "knowledge.db"), "/opt/docs.db")]
+               (os.path.join(HERE, "docs.py"), "/opt/bin/docs"), (os.path.join(HERE, "trial"), "/opt/trial"), (os.path.join(os.path.dirname(HERE), "knowledge", "docs.db"), "/opt/docs.db")]
         see += [(next(p for p in (os.path.join(HERE, "skills", s), os.path.join(HERE, "..", "state", "skills", s)) if os.path.isdir(p)), f"/opt/skills/{s}") for s in self.skills]  # the second: what he learned himself
         if self.browser:
             see.append(("/opt/google/chrome", "/opt/chrome"))

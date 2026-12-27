@@ -1,14 +1,14 @@
-# JARVIS 2
+# JARVIS
 
 Your voice assistant, new from the start. He listens, understands with Qwen4 on your own graphics card, does things on this PC, and builds websites. Nothing leaves the PC.
 
 ## Start him
 ```bash
-cd ~/Documents/JARVIS-2 && ./start.sh
+cd ~/Documents/JARVIS && ./start.sh
 ```
 Only one Jarvis can run: the old one must be off. To type instead of talking:
 ```bash
-cd ~/Documents/JARVIS-2 && .venv/bin/python jarvis.py --text
+cd ~/Documents/JARVIS && .venv/bin/python jarvis.py --text
 ```
 The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes, wake up, show what was said.
 
@@ -80,22 +80,22 @@ only your yes brings it over. "Undo it" puts everything back.
 | The attempts to break out, which must all fail | `test/cage_test.py` |
 
 ```bash
-cd ~/Documents/JARVIS-2 && python3 test/cage_test.py
+cd ~/Documents/JARVIS && python3 test/cage_test.py
 ```
 ```bash
-cd ~/Documents/JARVIS-2 && python3 test/repair.py --show
+cd ~/Documents/JARVIS && python3 test/repair.py --show
 ```
 The building line without the model (3 minutes): a new site, a change, undo, and three broken sites the judge must find:
 ```bash
-cd ~/Documents/JARVIS-2 && .venv/bin/python test/build_test.py
+cd ~/Documents/JARVIS && .venv/bin/python test/build_test.py
 ```
-`test/repair.py` lets Pi repair three small bugs while you watch (about a minute and a half; the old Jarvis should sleep meanwhile).
+`test/repair.py` lets Pi repair three small bugs while you watch (about a minute and a half).
 
 Qwen4 takes almost the whole graphics card (16 of 17 GB). It loads by itself when a job starts, and leaves after 5 quiet minutes or at once when a game
 starts. To free the card yourself:
 
 ```bash
-cd ~/Documents/JARVIS-2 && python3 -m workshop.model stop
+cd ~/Documents/JARVIS && python3 -m workshop.model stop
 ```
 
 It also pauses by itself when the card gets warm (75 degrees) and goes on at 65. Both numbers are in `workshop/settings.yaml`.
@@ -106,10 +106,10 @@ Say it: "no, I meant ...". He remembers it, in `state/examples.yaml`. You can re
 ## The test
 - `test/sentences.yaml`: 227 sentences you really said and 24 new ones, each with the right action. You can read and change it.
 - `test/score.py`: judges any Jarvis. 50 real and 20 new sentences are kept aside: it shows only their numbers.
-- `test/old.sh`: lets the old Jarvis answer them, on a throwaway copy without screen, sound or internet. Nothing is run for real.
+- `test/new.py`: lets him answer them. Nothing is run for real. The answers of the first Jarvis are kept in `test/results/old.json`, to compare with.
 
 ```bash
-cd ~/Documents/JARVIS-2/test && ./old.sh && python3 score.py results/old.json
+cd ~/Documents/JARVIS/test && ../.venv/bin/python new.py && python3 score.py results/new-open.json results/old.json
 ```
 
 ## The score (27 December 2026)

@@ -26,7 +26,6 @@ from brain import habits, llm, mind
 from voice import name, quiet
 from workshop import alone, build, learn, model  # noqa: F401  (learn brings its own actions)
 
-OLD_LOCK = os.path.expanduser("~/Documents/JARVIS/state/jarvis.lock")  # the old Jarvis: only one of the two may use the microphone
 TALK = f"{STATE}/talk.txt"  # what was said, for the icon's "Show what was said". The last 400 lines, only for his eyes
 QUIET_TALK = 7200  # seconds without a word: the conversation is over
 
@@ -364,27 +363,22 @@ class Jarvis:
 
 
 def only_one():
-    """Two would answer twice. The lock of the old Jarvis is only looked at and held, nothing in his folder is changed."""
+    """Two would answer twice."""
     os.makedirs(STATE, exist_ok=True)
-    held = []
-    for path in (f"{STATE}/jarvis.lock", OLD_LOCK):
-        if path == OLD_LOCK and not os.path.exists(path):
-            continue
-        lock = open(path, "a" if path != OLD_LOCK else "r")  # noqa: SIM115  (held as long as he runs)
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            print("The old Jarvis is running. Only one of the two may use the microphone." if path == OLD_LOCK else "Jarvis is running already.")
-            sys.exit(3)
-        held.append(lock)
-    return held
+    lock = open(f"{STATE}/jarvis.lock", "a")  # noqa: SIM115  (held as long as he runs)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("Jarvis is running already.")
+        sys.exit(3)
+    return lock
 
 
 def main():
     parser = argparse.ArgumentParser(description="Jarvis")
     parser.add_argument("--text", action="store_true", help="type instead of talking")
     typing = parser.parse_args().text
-    locks = [] if typing else only_one()  # noqa: F841
+    lock = None if typing else only_one()  # noqa: F841
     him = Jarvis(typing)
     log(f"STARTED {'typed' if typing else 'with voice'}")
     signal.signal(signal.SIGUSR1, lambda *_: him.restart())  # the icon's "Restart Jarvis"

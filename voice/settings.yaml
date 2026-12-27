@@ -1,5 +1,5 @@
 # Everything that can be set about how Jarvis hears and speaks.
-models: ~/Documents/JARVIS/models     # the speech models that are on this computer already (read only)
+models: models     # the folder with his ears (Parakeet) and his voice (Kokoro)
 
 # ---- his voice ----
 voice: {bm_lewis: 6, bm_daniel: 4}    # "Captain", your choice of 27 December 2026: shares of two British voices, no radio filter

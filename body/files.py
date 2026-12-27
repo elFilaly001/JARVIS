@@ -21,7 +21,7 @@ from . import clipboard, vscode, windows
 from .common import HERE, NAMES, No, ROOT, STATE, asks, does, flat, listed, projects, read_json, run, write_json
 
 DOCUMENTS = os.path.realpath(os.path.expanduser(NAMES["projects"]))
-MINE = (os.path.realpath(ROOT), os.path.realpath(os.path.expanduser("~/Documents/JARVIS")))
+MINE = (os.path.realpath(ROOT),)
 _SKIP = {"node_modules", "dist", "build", "generated", "coverage", "__pycache__", "venv", "out"}
 _TEXT = re.compile(r"\.(?:[cm]?[jt]sx?|vue|svelte|py|rs|go|java|kt|cs|c|h|cpp|hpp|php|rb|lua|css|scss|html?|json|jsonc|ya?ml|toml|ini|conf|md|mdx|txt|csv|prisma|sql|graphql|xml|svg|sh)$|^(?:Dockerfile|Makefile)", re.I)
 _CODE = re.compile(r"\.(?:[cm]?[jt]sx?|vue|svelte|py|rs|go|java|kt|cs|c|h|cpp|php|rb|prisma)$", re.I)

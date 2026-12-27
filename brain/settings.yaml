@@ -10,7 +10,7 @@ apps: [chrome, spotify, vscode, bruno, steam, files, terminal, claude, discord, 
 sites: [youtube, github, gmail, google, maps, chatgpt, claude, reddit, twitter, netflix, chess.com]
 music: [iris war iris, it is what it is, zho pro max, mahla zhou, liked songs]   # saved playlists
 projects: ~/Documents    # every folder in here is a project ...
-not_projects: [JARVIS, JARVIS-2, files]   # ... except these
+not_projects: [JARVIS, files]   # ... except these
 other_names:             # what he also calls them, and what speech-to-text makes of it
   vscode: [vs code, code, visual studio code, visual studio, v s code, us code, v escort]
   claude: [cloud, clawed, clouds]

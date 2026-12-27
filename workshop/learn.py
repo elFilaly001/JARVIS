@@ -17,12 +17,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from body.common import HOME, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
+from body.common import HOME, ROOT, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
 from brain import llm
 
 from . import alone, build, docs
 
-DB = f"{HOME}/Documents/JARVIS/state/knowledge.db"  # read where they are
+DB = f"{ROOT}/knowledge/docs.db"  # only read
 SKILLS, PAGES, KNOWN = f"{STATE}/skills", f"{STATE}/lessons", f"{STATE}/studied.json"
 HOSTS = ("api.github.com", "raw.githubusercontent.com")
 CALLED = {"next js": "nextjs", "next": "nextjs", "nest js": "nestjs", "nest": "nestjs", "node js": "nodejs", "node": "nodejs", "tailwind css": "tailwind", "shad cn": "shadcn", "javascript": "mdn-js", "js": "mdn-js", "ts": "typescript",

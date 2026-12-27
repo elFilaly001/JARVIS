@@ -24,7 +24,7 @@ from . import name
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
     SETTINGS = yaml.safe_load(_f)
-MODELS = os.path.expanduser(SETTINGS["models"])
+MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), SETTINGS["models"])
 os.environ.update(HF_HOME=os.path.join(MODELS, "hf"), HF_HUB_OFFLINE="1")  # before huggingface_hub is loaded: everything is on the disk
 
 RATE, FRAME = 16000, 1280  # 80 ms, what the wake word model expects

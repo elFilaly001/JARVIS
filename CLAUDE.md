@@ -1,7 +1,7 @@
-# JARVIS 2: for agents
+# JARVIS: for agents
 
-A voice assistant for one person on this PC. The whole order is in `~/Documents/JARVIS/REBUILD_PROMPT.md`. Everything is written since 27 December 2026 (user: "stop testing build everything 1st then test").
-The old Jarvis in that folder is READ ONLY. He is off since then, and only the user turns him on.
+A voice assistant for one person on this PC. The whole order is in `REBUILD_PROMPT.md`. Everything is written since 27 December 2026 (user: "stop testing build everything 1st then test").
+The first Jarvis was removed on 27 December 2026 (user: "everything that the new Jarvis doesn't use remove it and unify the folders"). What was still used of him is in `models/` (ears and voice), `knowledge/docs.db` (the docs, only read) and `state/my-projects.md`. None of it is in git: don't delete it, there is no other copy.
 
 One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/mind.py` -> `body/hands.py` (`do`) -> an action in `body/` or `workshop/` -> what to say -> `voice/speak.py`.
 
@@ -35,7 +35,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - "I'll ..." with nothing done is never spoken (`mind.PROMISE`; he said "I'll kill whatever's holding those ports" and did nothing).
 - "Uh" and "okay" (`name.NOTHING`) never go to the model and never end the talk; two noises in a row do. What sounded a little like his name and wasn't stands in `state/talk.txt` as "(not for me?)".
 - "One moment, sir." after `word_after` seconds (user: "add something to say while thinking soo i know that he heard me"); never before a reflex.
-- Parakeet and Kokoro on the processor, with the models of the old Jarvis (read only). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
+- Parakeet and Kokoro on the processor, with the models in `models/` (only read). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
 - No beeps (user, 27 December: "remove the beeping"): the icon in the top bar shows when he listens.
 - To test his ears without the user: a pretend microphone (`module-null-sink`, linked with `pw-link`; `pactl move-source-output` is remembered by the system and once left him on the real one).
 - `quiet.why()`: game, call or sleep = the microphone is really closed. `.venv` was copied from the old one, nothing was downloaded.
@@ -71,7 +71,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
   and lets it go on at `go_on_at`, in the middle of an answer; nothing gets lost. `test/heat.py` measures it. Long tests run in batches. Never take the guard out.
 
 ## The brain (`brain/`)
-- Built before the garage (user: "no shut down jarvis until u build a new brain", "Brain first"). The old Jarvis is off since 27 December 2026 and does not start at login (`Hidden=true` in its autostart file).
+- Built before the garage (user: "no shut down jarvis until u build a new brain", "Brain first"). He does not start at login: only with the user's yes.
 - `mind.py`: a reflex, or facts + similar sentences -> the model fills in a form -> code checks -> does -> looks again. `actions.yaml`: all he can do, with permissions. `settings.yaml`: names, reflexes.
   `examples.py` + `examples.yaml`: his sentences with what was right. `llm.py`: the one door to the model. `chat.py`: typing without doing. The body (`hands`) comes from outside.
 - A new wording is an example, never a rule. A correction ("no, I meant ...") is learned by itself: `state/examples.yaml` (private, not in git).
