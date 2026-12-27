@@ -1,0 +1,147 @@
+"""Starts Pi in the cage for ONE step of a job, and watches it. Pi knows no limits of its own, so they are here.
+
+    step = Step(cage, role="coder", tell=print)
+    result = step.do("Repair the bug that makes `node --test` fail.")
+    step.stop()     from another thread: "stop that"
+    step.doing      what he does right now: "How is it going?"
+"""
+import collections
+import json
+import os
+import queue
+import re
+import subprocess
+import threading
+import time
+
+from .cage import SETTINGS
+
+PI = "/opt/pi/node_modules/@earendil-works/pi-coding-agent/dist/cli.js"
+RULES = """You work in the current folder. Write paths from there: app/page.tsx, never /app/page.tsx.
+There is no internet and nothing can be installed. Use only the packages in package.json.
+The official docs are on this computer: `docs nextjs params in a page` gives the best page (also react, typescript, tailwind, nodejs...). When you are not sure how something is written, or an error comes back twice, look there instead of guessing or searching in node_modules.
+Data that is there stays: never empty or overwrite a file you did not make yourself, also not to try something.
+Leave functions that exist as they are, unless you are asked to change them: call them.
+Before you say you are done, read the order once more, point by point, and run the checks. Say plainly what does not work."""
+Result = collections.namedtuple("Result", "well why said turns seconds tools")
+
+
+def _text(content):
+    return content if isinstance(content, str) else "\n".join(p.get("text", "") for p in content or [] if isinstance(p, dict))
+
+
+def _size(folder):
+    """How many bytes a job wrote, its packages left out."""
+    total = 0
+    for base, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if d != "node_modules"]
+        for name in names:
+            try:
+                total += os.lstat(os.path.join(base, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _same(error):
+    """An error without what is different every time: numbers, times, folders."""
+    return re.sub(r"\d+", "0", re.sub(r"\s+", " ", error))[-300:]
+
+
+class Step:
+    def __init__(self, cage, role="", tools="read,bash,edit,write,grep,find,ls", tell=lambda what: None, minutes=None, turns=None):
+        self.cage, self.tell = cage, tell
+        self.minutes, self.turns = minutes or SETTINGS["step_minutes"], turns or SETTINGS["step_turns"]
+        self.doing, self.why = "starting", ""
+        self.line = ["node", PI, "--mode", "rpc", "--no-session", "--agent-dir", "/tmp/agent", "--offline", "--provider", "ollama", "--model", "jarvis-qwen", "--tools", tools,
+                     "--no-skills", "--no-extensions", "--no-mcp", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-approve", "--append-system-prompt", RULES]
+        for skill in cage.skills:
+            self.line += ["--skill", f"/opt/skills/{skill}"]
+        self.role, self.process, self._stop = role, None, threading.Event()
+
+    def stop(self, why="you said stop"):
+        self.why = self.why or why
+        self._stop.set()
+
+    def _send(self, **command):
+        try:
+            self.process.stdin.write(json.dumps(command).encode() + b"\n")
+            self.process.stdin.flush()
+        except (OSError, ValueError):
+            pass
+
+    def do(self, order):
+        """One order in a fresh session, until he is done or a limit is reached."""
+        began, records, tools, errors, turns, said = time.time(), queue.Queue(), [], collections.Counter(), 0, ""
+        self.process = self.cage.start(self.line, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        noise = collections.deque(maxlen=20)
+        threading.Thread(target=lambda: [noise.append(line) for line in self.process.stderr], daemon=True).start()
+        threading.Thread(target=self._listen, args=(records,), daemon=True).start()
+        # A model may overlook a skill, so the one of the role is called by its name.
+        self._send(type="prompt", message=(f"/skill:{self.role} " if self.role in self.cage.skills else "") + order)
+        well, broken, looked = False, "", began
+        try:
+            while True:
+                if self._stop.is_set():
+                    break
+                if time.time() - began > self.minutes * 60:
+                    self.stop(f"it took longer than {self.minutes} minutes")
+                    break
+                if time.time() - looked > 3:
+                    looked = time.time()
+                    if _size(self.cage.job) > SETTINGS["disk_gb"] * 1e9:
+                        self.stop("it wrote too much to the disk")
+                        break
+                try:
+                    record = records.get(timeout=0.3)
+                except queue.Empty:
+                    continue
+                kind = record.get("type")
+                if kind == "closed":
+                    self.why = self.why or "Pi ended by itself: " + b" ".join(noise).decode("utf-8", "replace")[-300:]
+                    break
+                if kind == "response" and not record.get("success"):
+                    self.stop(f"Pi refused the order: {record.get('error')}")
+                elif kind == "tool_execution_start":
+                    args = record.get("args") or {}
+                    what = str(args.get("command") or args.get("path") or args.get("pattern") or "")
+                    tools.append((record["toolName"], what))
+                    self.doing = f"{record['toolName']} {what}"[:160]
+                    self.tell(self.doing)
+                elif kind == "tool_execution_end" and record.get("isError"):
+                    error = _same(_text((record.get("result") or {}).get("content")))
+                    errors[error] += 1
+                    if errors[error] >= SETTINGS["same_error"]:
+                        self.stop("the same error came back three times")
+                elif kind == "message_end" and (message := record.get("message") or {}).get("role") == "assistant":
+                    said = _text(message.get("content")) or said
+                    broken = message.get("errorMessage") or "" if message.get("stopReason") == "error" else ""
+                elif kind == "turn_end":
+                    turns += 1
+                    if turns >= self.turns and record.get("toolResults"):
+                        self.stop(f"he needed more than {self.turns} answers")
+                elif kind == "agent_settled":
+                    well, self.why = not broken, broken
+                    break
+        finally:
+            self._end()
+        return Result(well, self.why, said.strip(), turns, round(time.time() - began, 1), tools)
+
+    def _listen(self, records):
+        for line in self.process.stdout:
+            try:
+                records.put(json.loads(line))
+            except ValueError:
+                pass
+        records.put({"type": "closed"})
+
+    def _end(self):
+        """The whole cage goes with its first program (--die-with-parent, its own process space)."""
+        self._send(type="abort")
+        try:
+            self.process.stdin.close()
+            self.process.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            self.process.kill()
+            self.process.wait()
+        self.doing = "nothing"

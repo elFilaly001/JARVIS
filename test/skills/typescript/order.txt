@@ -1,0 +1,4 @@
+Write lib/import.ts. It exports `importCars(text: string): Result`. `text` is JSON that somebody else sends us: a list of cars like {"plate": "A-1", "owner": "Amina", "year": 2019, "status": "ready"}; `year` may be missing, `status` is waiting, repairing or ready.
+- Is the text no JSON or no list: { ok: false, error: <a short sentence> }.
+- Otherwise { ok: true, cars, refused }: `cars` are the good ones ({ plate, owner, year, status }, year is null when it was missing), `refused` are the places (0, 1, 2...) of the ones that are not good: plate or owner missing, empty or no text, a year that is no whole number, another status.
+Also export the type Result. Use strict types: no `any`, no `as`, no `!` to silence the compiler.

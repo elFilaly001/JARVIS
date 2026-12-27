@@ -1,0 +1,1 @@
+[{ "id": 1, "plate": "A-1234", "owner": "Amina", "status": "ready" }, { "id": 2, "plate": "B-5678", "owner": "Bilal", "status": "repairing" }, { "id": 3, "plate": "C-9012", "owner": "Chadi", "status": "waiting" }]

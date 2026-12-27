@@ -1,0 +1,6 @@
+{
+  "name": "jarvis-pi",
+  "private": true,
+  "description": "The coding agent, in one fixed version. Install: pnpm install --ignore-scripts",
+  "dependencies": { "@earendil-works/pi-coding-agent": "1.12.0" }
+}

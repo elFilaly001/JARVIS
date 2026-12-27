@@ -1,0 +1,3 @@
+Make a page /board that shows all cars of lib/cars.ts as cards: the plate, the owner and a badge with the status. The badge is a component components/Badge.tsx with the props status and size ("small" or "large"); use the large one on the board, and show one small badge of each status in a legend above the cards.
+Each status has its own background colour: waiting amber, repairing blue, ready green. The page title and the links use the garage's own colour, #0f766e, set once as a named colour called brand and used as a class.
+On a phone the cards stand below each other, from the md width on three in a row. The cards have a thin light grey border.

@@ -1,0 +1,14 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { assert, get } from './site.mjs';
+const all = await get('/cars');
+for (const text of ['A-1234', 'Bilal', 'href="/cars/2"']) assert.ok(all.html.includes(text), `/cars does not show ${text}`);
+const some = await get('/cars?q=AMI');
+assert.ok(some.html.includes('Amina') && !some.html.includes('Bilal'), '/cars?q=AMI does not filter');
+const one = await get('/cars/2');
+assert.ok(one.html.includes('B-5678') && one.html.includes('repairing'), '/cars/2 does not show the car');
+assert.equal((await get('/cars/99')).status, 404, '/cars/99 is no 404');
+const cars = JSON.parse(readFileSync('data/cars.json', 'utf8'));
+writeFileSync('data/cars.json', JSON.stringify([...cars, { id: 4, plate: 'D-3456', owner: 'Dina', status: 'waiting' }]));
+assert.ok((await get('/cars')).html.includes('Dina'), 'a car added later is not on /cars');
+assert.ok((await get('/cars/4')).html.includes('D-3456'), 'a car added later has no page');
+process.exit(0);

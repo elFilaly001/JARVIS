@@ -1,0 +1,4 @@
+Add two pages to this garage website, with the functions that are in lib/cars.ts:
+1. /cars lists the plate and owner of every car. With /cars?q=ami it lists only cars whose plate or owner contains that text, whatever the capitals. Each car links to its own page.
+2. /cars/[id] shows the plate, owner and status of one car. A car that doesn't exist gives a 404.
+Other programs write new cars into the file at any moment: whoever opens a page must see the cars as they are then.

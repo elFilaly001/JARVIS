@@ -1,0 +1,10 @@
+model: jarvis-qwen          # the model of the workshop, made by Modelfile. Another local one may take its place; an online one never without a yes
+ollama: 127.0.0.1:11434     # where it runs. Nothing else can be reached from the cage
+think: false                # true = he reasons before every answer: slower
+memory_gb: 6                # what one job may use of the PC's memory
+disk_gb: 3                  # what it may write in its folder
+programs: 400               # how many programs one job may run at once
+step_minutes: 10            # one step of a job is stopped after this long
+step_turns: 40              # ... or after this many answers of the model
+same_error: 3               # ... or when the same error comes back this often
+rounds: 3                   # how often a job that fails its checks goes back to him

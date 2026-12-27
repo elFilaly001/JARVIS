@@ -1,0 +1,48 @@
+"""One piece of work for Pi, checked by Jarvis: never by what Pi says about it.
+
+    done = work(job, "coder", "Repair ...", [["node", "--test"]], keep=["test/slots.test.ts"])
+
+After every step the files in `keep` are put back (nobody may change the test he is judged by) and the checks run in a cage of
+their own, without the model. What fails goes back to him, `rounds` times at most.
+"""
+import collections
+import os
+import shutil
+
+from .cage import SETTINGS, Cage
+from .pi import Step
+
+Done = collections.namedtuple("Done", "well why rounds seconds tools said")
+
+
+def check(job, checks, browser=False):
+    """What went wrong, "" when all is well. Built from nothing: what he left in .next was made by him too."""
+    shutil.rmtree(os.path.join(job.folder, ".next"), ignore_errors=True)
+    with Cage(job.folder, browser=browser) as cage:
+        for line in checks:
+            well, out = cage.run(line)
+            if not well:
+                return f"$ {' '.join(line)}\n{out[-3000:]}"
+    return ""
+
+
+def put_back(job, keep):
+    for rel in keep:
+        shutil.copyfile(os.path.join(job.project, rel), os.path.join(job.folder, rel))
+
+
+def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None):
+    seconds, tools, said, wrong = 0, [], "", ""
+    for number in range(1, (rounds or SETTINGS["rounds"]) + 1):
+        with Cage(job.folder, gate=True, skills=[role] if skills is None and role else skills or []) as cage:
+            step = Step(cage, role, tell=tell)
+            watch(step)
+            result = step.do(order if not wrong else f"{order}\n\nThis was tried already, the files are as that attempt left them. It still fails:\n\n{wrong}")
+        seconds, said = seconds + result.seconds, result.said
+        tools += result.tools
+        put_back(job, keep)
+        if result.why == "you said stop":
+            return Done(False, result.why, number, seconds, tools, said)
+        if not (wrong := check(job, checks)):
+            return Done(True, "", number, seconds, tools, said)
+    return Done(False, result.why or wrong, number, seconds, tools, said)
