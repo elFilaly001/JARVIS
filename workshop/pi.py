@@ -82,16 +82,18 @@ class Step:
         threading.Thread(target=self._listen, args=(records,), daemon=True).start()
         # A model may overlook a skill, so the one of the role is called by its name.
         self._send(type="prompt", message=(f"/skill:{self.role} " if self.role in self.cage.skills else "") + order)
-        well, broken, looked = False, "", began
+        well, broken, looked, waited = False, "", began, 0
         try:
             while True:
                 if self._stop.is_set():
                     break
-                if time.time() - began > self.minutes * 60:
+                if time.time() - began - waited > self.minutes * 60:
                     self.stop(f"it took longer than {self.minutes} minutes")
                     break
-                if time.time() - looked > 3:
+                if (since := time.time() - looked) > 3:
                     looked = time.time()
+                    if self.cage.gate and self.cage.gate.waiting():
+                        waited += since  # a hot card or a game is not his fault
                     if _size(self.cage.job) > SETTINGS["disk_gb"] * 1e9:
                         self.stop("it wrote too much to the disk")
                         break
@@ -128,7 +130,7 @@ class Step:
                     break
         finally:
             self._end()
-        return Result(well, self.why, said.strip(), turns, round(time.time() - began, 1), tools)
+        return Result(well, self.why, said.strip(), turns, round(time.time() - began - waited, 1), tools)
 
     def _listen(self, records):
         for line in self.process.stdout:

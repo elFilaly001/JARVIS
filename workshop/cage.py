@@ -7,7 +7,7 @@
 
 `packages=True` only when Jarvis himself put node_modules there: a job could make one of its own, with a false `tsc` in it.
 
-Inside: /job (writable; its node_modules read only), /opt (Node, Pi, the docs, the skills: read only) and an empty /tmp.
+Inside: /job (writable; its node_modules read only), /opt (Node, Pi, the docs, the skills, the trial of a site: read only) and an empty /tmp.
 Not inside: the home folder, other projects, .env files, keys, the screen, sound, other programs.
 What comes out of a job was made by a model. Never run it outside, and copy it only with job.py, which refuses links.
 """
@@ -60,8 +60,8 @@ class Cage:
         """(the line that runs `program`, a list, inside; what bwrap must know). The second part goes through a pipe:
         in the line itself the names of folders outside could be read from inside."""
         see = [("/usr", "/usr"), (os.path.join(self.own, "hosts"), "/etc/hosts"), (_node(), "/opt/node"), (os.path.join(HERE, "pi"), "/opt/pi"),
-               (os.path.join(HERE, "docs.py"), "/opt/bin/docs"), (os.path.join(OLD, "state", "knowledge.db"), "/opt/docs.db")]
-        see += [(os.path.join(HERE, "skills", s), f"/opt/skills/{s}") for s in self.skills]
+               (os.path.join(HERE, "docs.py"), "/opt/bin/docs"), (os.path.join(HERE, "trial"), "/opt/trial"), (os.path.join(OLD, "state", "knowledge.db"), "/opt/docs.db")]
+        see += [(next(p for p in (os.path.join(HERE, "skills", s), os.path.join(HERE, "..", "state", "skills", s)) if os.path.isdir(p)), f"/opt/skills/{s}") for s in self.skills]  # the second: what he learned himself
         if self.browser:
             see.append(("/opt/google/chrome", "/opt/chrome"))
         if self.gate:

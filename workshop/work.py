@@ -9,6 +9,7 @@ import collections
 import os
 import shutil
 
+from . import repairs
 from .cage import SETTINGS, Cage
 from .job import Refused
 from .pi import Step
@@ -21,7 +22,11 @@ def check(job, checks, browser=False):
     shutil.rmtree(os.path.join(job.folder, ".next"), ignore_errors=True)
     with Cage(job.folder, browser=browser, packages=job.has_packages) as cage:
         for line in checks:
-            well, out = cage.run(line)
+            if callable(line):  # a check of Jarvis's own, on the files: gives "" or what is wrong
+                if problem := line(job.folder):
+                    return problem
+                continue
+            well, out = cage.run(line, 300)
             if not well:
                 return f"$ {' '.join(line)}\n{out[-3000:]}"
     return ""
@@ -33,21 +38,25 @@ def put_back(job, keep):
 
 
 def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None):
+    """`checks`: lines to run in the cage, or functions of the folder. What held the last time the same error came is shown with it."""
     seconds, tools, said, wrong = 0, [], "", ""
     for number in range(1, (rounds or SETTINGS["rounds"]) + 1):
         with Cage(job.folder, gate=True, packages=job.has_packages, skills=[role] if skills is None and role else skills or []) as cage:
             step = Step(cage, role, tell=tell)
             watch(step)
-            result = step.do(order if not wrong else f"{order}\n\nThis was tried already, the files are as that attempt left them. It still fails:\n\n{wrong}")
+            result = step.do(order if not wrong else f"{order}\n\nThis was tried already, the files are as that attempt left them. It still fails:\n\n{wrong}{repairs.known(wrong)}")
         seconds, said = seconds + result.seconds, result.said
         tools += result.tools
         if result.why == "you said stop":
             return Done(False, result.why, number, seconds, tools, said)
+        before = wrong
         try:
             put_back(job, keep)
             wrong = check(job, checks)
         except (Refused, OSError) as exc:
             wrong = f"{exc}. Put plain files and folders there."
-        if not wrong:
-            return Done(True, "", number, seconds, tools, said)
+        if before and repairs.key(before) != repairs.key(wrong):  # that error is gone: worth remembering how
+            repairs.keep(before, said)
+        if not wrong:  # without checks there is only what happened to him
+            return Done(bool(checks) or result.well, "" if checks else result.why, number, seconds, tools, said)
     return Done(False, result.why or wrong, number, seconds, tools, said)

@@ -1,0 +1,9 @@
+{
+  "site": { "name": "Nouveau site", "description": "", "menu": "Menu", "language": "Langue", "home": "Retour à l'accueil", "missing": "Cette page n'existe pas", "saving": "Enregistrement" },
+  "account": {
+    "login": "Se connecter", "register": "Créer un compte", "logout": "Se déconnecter", "name": "Nom", "email": "Adresse e-mail", "password": "Mot de passe", "passwordHint": "8 caractères au minimum",
+    "noAccount": "Pas encore de compte ?", "haveAccount": "Vous avez déjà un compte ?",
+    "nameMissing": "Écrivez votre nom.", "emailWrong": "Écrivez une adresse e-mail, comme anna@example.com.", "emailTaken": "Cette adresse e-mail a déjà un compte.",
+    "passwordShort": "Utilisez au moins 8 caractères.", "loginWrong": "Cette adresse e-mail et ce mot de passe ne vont pas ensemble. Après dix essais, attendez un quart d'heure."
+  }
+}

@@ -52,7 +52,7 @@ def files(root):
                 continue
             if not stat.S_ISREG(mode):
                 raise Refused(f"{rel} is a link or something else that is no plain file")
-            if os.path.getsize(path) <= BIGGEST:
+            if os.path.getsize(path) <= BIGGEST and not name.endswith(".tsbuildinfo"):  # that one is only the memory of the compiler
                 found.append(rel)
             if len(found) > MOST:
                 raise Refused("there are too many files")
@@ -61,9 +61,14 @@ def files(root):
 
 class Job:
     def __init__(self, project, folder=None):
+        """A `folder` that is there already is a job that goes on: nothing is copied over it."""
         self.project = os.path.realpath(project)
+        goes_on = bool(folder) and os.path.isdir(folder)
         self.folder = folder or tempfile.mkdtemp(prefix="jarvis-job-")
-        self.undo_folder, self.brought, self.has_packages = "", {}, False
+        self.undo_folder, self.brought, self.has_packages = "", {}, os.path.isdir(os.path.join(self.folder, "node_modules"))
+        if goes_on:
+            self.before = {rel: _digest(os.path.join(self.project, rel)) for rel in files(self.project) if not SECRET.search(rel)}
+            return
         for base, dirs, names in os.walk(self.project):
             dirs[:] = [d for d in dirs if d not in LEFT_OUT and not os.path.islink(os.path.join(base, d))]
             for name in names:

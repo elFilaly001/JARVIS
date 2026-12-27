@@ -1,0 +1,675 @@
+"""Building by voice: a new site, a back end, or a change in a project that is there. One job at a time, in the background.
+
+A new site          plan (he says yes) -> fixed base -> writer -> designer -> coder, one part at a time -> trial in a real browser -> pictures looked at -> his folder
+A project of his    worked on in a COPY, checked, and only his yes brings it over; "undo it" works for both
+
+What is done and what is next stands in state/jobs/<name>/steps.json, so a job goes on after a restart.
+"""
+import base64
+import contextlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+
+from body import files, projects
+from body.common import STATE, No, asks, behind, busy, does, later, launch, listed, log, read, read_json, write, write_json
+from body.common import projects as folders
+from body.memory import TASTE
+from brain import llm
+
+from . import job as jobs
+from . import site
+from .cage import SETTINGS, Cage
+from .job import Job, Refused
+from .work import check, put_back, work
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+JOBS, DOCUMENTS = f"{STATE}/jobs", os.path.expanduser("~/Documents")
+CODER = ["coder", "nextjs", "react", "tailwind", "typescript"]
+_now = {"step": None, "held": 0, "stopped": False, "at": "", "left": 0}
+_asked = {}  # what was asked for: {the sentence: its plan}, from the question to the yes
+
+
+class Stopped(Exception):
+    pass
+
+
+# ---- he goes first, and he can stop it ----
+@contextlib.contextmanager
+def paused():
+    """While Jarvis answers, the workshop leaves him the model."""
+    step, _now["held"] = _now["step"], _now["held"] + 1
+    if step and step.cage.gate:
+        step.cage.gate.hold()
+    try:
+        yield
+    finally:
+        _now["held"] -= 1
+        if not _now["held"] and (step := _now["step"]) and step.cage.gate:
+            step.cage.gate.release()
+
+
+def _watch(step):
+    _now["step"] = step
+    if _now["held"]:
+        step.cage.gate.hold()
+    if _now["stopped"]:
+        step.stop()
+
+
+def progress():
+    if not _now["at"]:
+        return ""
+    return f"Now: {_now['at']}." + (f" {_now['left']} steps to go." if _now["left"] > 1 else "")
+
+
+@does("build.stop")
+def stop(_=""):
+    if not any(n in busy for n in ("build", "learn")):
+        raise No("I'm not building anything, sir.")
+    _now["stopped"] = True
+    if _now["step"]:
+        _now["step"].stop()
+    return "I'll stop there, sir."
+
+
+class Work:
+    """One job on disk: base/ (what may not change), work/ (where it is made), steps.json (what is done and what is next)."""
+
+    def __init__(self, name, said, kind):
+        self.name, self.said, self.kind = name, said, kind
+        self.home = f"{JOBS}/{name}"
+        self.base, self.folder, self.list = f"{self.home}/base", f"{self.home}/work", f"{self.home}/steps.json"
+        self.steps, self.began, self.notes, self.job = [], time.time(), [], None
+
+    def save(self):
+        write_json(self.list, {"said": self.said, "kind": self.kind, "steps": self.steps, "notes": self.notes, "spent": round(time.time() - self.began)})
+
+    def load(self):
+        was = read_json(self.list, {})
+        self.steps, self.notes, self.began = was.get("steps", []), was.get("notes", []), time.time() - was.get("spent", 0)
+
+    def in_time(self):
+        return time.time() - self.began < SETTINGS["hours"] * 3600
+
+    def do(self, role, order, checks, skills=None, rounds=None):
+        """One order for one role. The files that are fixed are put back after it, whatever he did to them."""
+        if _now["stopped"]:
+            raise Stopped
+        done = work(self.job, role, order, checks, keep=self.keep(), skills=skills, rounds=rounds, watch=_watch, tell=lambda what: None)
+        _now["step"] = None
+        log(f"WORKSHOP {self.name}: {role} {'done' if done.well else 'NOT done'} in {done.rounds} rounds, {done.seconds:.0f} s{'' if done.well else ': ' + ' '.join(done.why.split())[:300]}")
+        if _now["stopped"] or done.why == "you said stop":
+            raise Stopped
+        return done
+
+    def keep(self):
+        return [r for r in jobs.files(self.base) if r in self.fixed]
+
+    fixed = ()
+
+    def share(self, *names):
+        """These files are agreed from here on: nobody changes them any more."""
+        for rel in names:
+            os.makedirs(os.path.dirname(f"{self.base}/{rel}"), exist_ok=True)
+            shutil.copyfile(f"{self.folder}/{rel}", f"{self.base}/{rel}")
+        self.fixed = (*self.fixed, *names)
+
+    def run(self):
+        """Every step that is not done yet. A step that fails is noted, and the next one goes on: the trial at the end tells what it broke."""
+        for number, step in enumerate(self.steps):
+            if step.get("done"):
+                continue
+            if not self.in_time() and step["do"] not in ("trial", "hand over"):
+                self.notes.append(f"no time left for: {step['say']}")
+                step["done"] = "no time"
+                continue
+            _now.update(at=step["say"], left=len(self.steps) - number)
+            began = time.time()
+            why = getattr(self, "_" + step["do"].replace(" ", "_"))(step)
+            step.update(done="well" if not why else "not right", seconds=round(time.time() - began))
+            if why:
+                self.notes.append(f"{step['say']}: {' '.join(str(why).split())[:200]}")
+            self.save()
+
+
+def try_out(folder, asked):
+    """Opens the site in a real browser, inside the cage. What was found: {"problems", "tested", "untested", "pictures"}."""
+    shutil.rmtree(f"{folder}/.trial", ignore_errors=True)
+    write(f"{folder}/.trial/plan.json", json.dumps({"login": asked["login"], "pages": asked["pages"], "languages": asked["languages"], "rules": [{"say": r["say"], "table": r["table"], "fields": r["once"]} for r in asked["rules"]]}))
+    with Cage(folder, browser=True, packages=True) as cage:
+        well, out = cage.run(["node", "/opt/trial/trial.mjs"], 900)
+    return read_json(f"{folder}/.trial/found.json", {}) or {"problems": [f"the trial broke off: {out.strip()[-600:]}"], "tested": [], "untested": [], "pictures": []}
+
+
+# ---- a new site ----
+class Site(Work):
+    fixed = tuple(site.fixed())
+
+    def plan(self, asked):
+        parts = [p for p in asked["pages"] if p["path"] not in ("/", "/login", "/register")]
+        self.steps = [{"do": "set up", "say": "setting up the project"}, {"do": "brief", "say": "writing the texts"}, {"do": "design", "say": "designing the pages"},
+                      *([{"do": "data", "say": "making the database"}, {"do": "rules", "say": "testing the rules"}] if asked["things"] else []), {"do": "frame", "say": "building the home page"},
+                      *([{"do": "accounts", "say": "building the login"}] if asked["login"] else []), *({"do": "page", "say": f"building the page {p['path']}", "path": p["path"]} for p in parts),
+                      {"do": "words", "say": "translating"}, {"do": "trial", "say": "trying every page and form"}, {"do": "hand over", "say": "bringing it to your projects"}]
+        shutil.rmtree(self.home, ignore_errors=True)
+        os.makedirs(self.home)
+        write_json(f"{self.home}/plan.json", asked)
+        self.save()
+
+    def open(self):
+        self.asked = read_json(f"{self.home}/plan.json", {})
+        if os.path.isdir(self.base):
+            self.job = Job(self.base, self.folder)
+            self.fixed = (*self.fixed, "app/globals.css", "app/fonts.ts", *(r for r in ("plan.json", "taste.md", "brief.md", "design.md", "design.json") if os.path.exists(f"{self.base}/{r}")))
+
+    def _set_up(self, step):
+        shutil.rmtree(self.base, ignore_errors=True)
+        shutil.rmtree(self.folder, ignore_errors=True)
+        site.set_up(self.asked, self.base)
+        taste = read(TASTE)
+        with open(f"{self.base}/taste.md", "w", encoding="utf-8") as f:
+            f.write((taste or "# What the owner likes and hates\n\nNothing special said yet.\n") + "\n## Used already, take something else\n" + (site.used() or "nothing yet") + "\n")
+        self.job = Job(self.base, self.folder)
+        self.job.packages()
+        self.fixed = (*self.fixed, "app/globals.css", "app/fonts.ts", "plan.json", "taste.md")
+
+    def _brief(self, step):
+        done = self.do("writer", "Read plan.json. Write brief.md, then all texts of the site into messages/en.json (it holds some already: keep those, change site.name and site.description). Touch no other file.",
+                       [lambda folder: site.brief_problem(folder, self.said)])
+        self.share("brief.md")
+        return "" if done.well else done.why
+
+    def _design(self, step):
+        done = self.do("designer", "Read plan.json, brief.md, messages/en.json and taste.md. Write design.json and design.md. Touch no other file.", [site.design_problem])
+        if site.design_problem(self.folder, taste=False):
+            raise Refused(f"the design did not work out: {done.why[:200]}")  # without colours nothing can be built
+        self.share("design.md", "design.json")
+        site.dress(self.folder)
+        for rel in ("app/globals.css", "app/fonts.ts"):
+            shutil.copyfile(f"{self.folder}/{rel}", f"{self.base}/{rel}")
+        return "" if done.well else done.why
+
+    _code = [["tsc", "--noEmit"], site.code_problem]
+    _rule_tests = ["bash", "-c", "DATABASE_FILE=:memory: node --test lib/data/*.test.ts"]  # an empty database every time
+
+    def _coder(self, order, checks=None, rounds=None):
+        done = self.do("coder", order, checks or self._tests(), CODER, rounds)
+        return "" if done.well else done.why
+
+    def _tests(self):
+        return [*self._code, *([self._rule_tests] if self.job and any(n.endswith(".test.ts") for n in jobs.files(self.folder)) else [])]
+
+    def _data(self, step):
+        return self._coder("Build only the data of this site: one file lib/data/<table>.ts for every entry of `things` in plan.json, with exactly those tables and columns, and the functions the pages of brief.md will need "
+                           "(add, list, change, remove, and which choices are still free). Every rule of plan.json with `once` is held by a UNIQUE index on exactly those columns. No pages yet.")
+
+    def _rules(self, step):
+        rules = "\n".join(f"- {r['say']}" for r in self.asked["rules"]) or "- what is saved can be read again"
+        return self._coder(f"Write tests for the data of this site in lib/data/rules.test.ts, with node:test and node:assert/strict. The first line that is no import sets nothing: the tests run with DATABASE_FILE=:memory:. Import the functions from './<table>.ts'. "
+                           f"One test for each of these rules, and one for a value that is wrong:\n{rules}\nWhen the code breaks a rule, repair the code in lib/data, never bend the test. Touch nothing else.",
+                           [*self._code, self._rule_tests])
+
+    def _frame(self, step):
+        return self._coder("Build the frame and the first page, exactly as design.md says: components/ui.tsx (the buttons, fields and headings every page will use), components/site/header.tsx (the name, <Menu> with the links to the pages everyone may see, <Languages>"
+                           + (", and at the end log in, or the name and log out from currentAccount(), and the owner's page for an admin" if self.asked["login"] else "") + "), components/site/footer.tsx, and app/[locale]/page.tsx. Links to pages that come later are fine. Touch no other page.")
+
+    def _accounts(self, step):
+        return self._coder("Build app/[locale]/login/page.tsx and app/[locale]/register/page.tsx with their forms in components/site/account-forms.tsx, as design.md says and in the same look as the rest. "
+                           "The actions are ready: login, register and logout from '@/lib/account-actions', noErrors from '@/lib/account-state', texts in the group `account`. Touch no other page.")
+
+    def _page(self, step):
+        page = next(p for p in self.asked["pages"] if p["path"] == step["path"])
+        who = {"everyone": "Everybody may open it.", "account": "Only who is logged in: requireAccount() first, in the page and in every action, and only his own rows.", "admin": "Only the owner of the site: requireAdmin() first, in the page and in every action."}[page["who"]]
+        return self._coder(f"Build the page {page['path']}: app/[locale]{page['path']}/page.tsx with what belongs to it (actions.ts, its form), as brief.md and design.md say. {page['does']}. {who} "
+                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.")
+
+    def _words(self, step):
+        left = site.translate(self.folder, lambda what: None)
+        return f"these texts stayed in English: {', '.join(left[:5])}" if left else ""
+
+    # ---- trying it ----
+    def _tried(self):
+        shutil.rmtree(f"{self.folder}/.next", ignore_errors=True)
+        put_back(self.job, self.keep())
+        return try_out(self.folder, self.asked)
+
+    def _looked(self, pictures):
+        """The designer looks at the pictures of his pages."""
+        design, found = read(f"{self.folder}/design.md"), []
+        form = {"type": "object", "additionalProperties": False, "required": ["problems"], "properties": {"problems": {"type": "array", "maxItems": 3, "items": {"type": "object", "additionalProperties": False, "required": ["where", "what"], "properties": {
+            "where": {"type": "string", "maxLength": 120}, "what": {"type": "string", "maxLength": 300}}}}}}
+        for path in dict.fromkeys(p["path"] for p in pictures):
+            shots = [p for p in pictures if p["path"] == path][:3]
+            parts = [{"type": "text", "text": f"These are pictures of the page {path} of a website, just built: " + ", ".join(f"{p['width']} px wide in {site.NAMES[p['language']]}" for p in shots) + f".\n\nWhat was designed:\n{design[:6000]}\n\n{read(TASTE)[:1500]}\n\n"
+                      "Name only what a visitor would call broken or ugly: words over each other or cut off, words hard to read on the picture, an empty hole, parts that touch, something far too big or small, a part of the design that is missing, a centred hero, equal boxes in a row. "
+                      "Say where it is and what must change. Names in [square brackets] are gaps on purpose. When the page is good, give an empty list."}]
+            for p in shots:
+                try:
+                    with open(f"{self.folder}/{p['file']}", "rb") as f:
+                        parts.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()}})
+                except OSError:
+                    pass
+            if _now["stopped"]:
+                raise Stopped
+            found += [f"{path}, {p['where']}: {p['what']}" for p in llm.form([{"role": "user", "content": parts}], form, 700)["problems"]]
+        return found
+
+    def _trial(self, step):
+        best = None
+        for number in range(1, SETTINGS["looks"] + 1):
+            found = self._tried()
+            looks = self._looked(found["pictures"]) if found["pictures"] and self.in_time() and number < SETTINGS["looks"] else []
+            log(f"TRIAL {self.name} {number}: {len(found['problems'])} problems, {len(looks)} of the look, {len(found['tested'])} things tested. " + " | ".join(" ".join(p.split())[:160] for p in found["problems"][:6]))
+            score = len(found["problems"])
+            if best is None or score <= best[0]:
+                best = (score, found, looks)
+                shutil.rmtree(f"{self.home}/best", ignore_errors=True)
+                for rel in jobs.files(self.folder):
+                    if not rel.startswith((".trial", "data/")):
+                        write(f"{self.home}/best/{rel}", "")
+                        shutil.copyfile(f"{self.folder}/{rel}", f"{self.home}/best/{rel}")
+                shutil.rmtree(f"{self.home}/pictures", ignore_errors=True)
+                if os.path.isdir(f"{self.folder}/.trial/pictures"):
+                    shutil.copytree(f"{self.folder}/.trial/pictures", f"{self.home}/pictures")
+            if not found["problems"] and not looks or number == SETTINGS["looks"] or not self.in_time():
+                break
+            problems = found["problems"] + looks
+            for i in range(0, min(len(problems), 16), 8):  # a few at a time
+                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)), rounds=2)
+            site.translate(self.folder)
+        self._take_best()
+        step["found"] = {"problems": best[1]["problems"], "tested": best[1]["tested"], "untested": best[1]["untested"]}
+        return "; ".join(best[1]["problems"][:3])
+
+    def _take_best(self):
+        """A repair that made it worse doesn't count."""
+        for rel in jobs.files(self.folder):
+            if not rel.startswith((".trial", "data/")):
+                os.remove(f"{self.folder}/{rel}")
+        for rel in jobs.files(f"{self.home}/best"):
+            os.makedirs(os.path.dirname(f"{self.folder}/{rel}"), exist_ok=True)
+            shutil.copyfile(f"{self.home}/best/{rel}", f"{self.folder}/{rel}")
+
+    # ---- into his folder ----
+    def _hand_over(self, step):
+        target = f"{DOCUMENTS}/{self.asked['name']}"
+        if os.path.lexists(target):
+            raise Refused(f"there is a folder {self.asked['name']} already")
+        found = next((s.setdefault("found", {"problems": ["it was not tried"], "tested": [], "untested": []}) for s in self.steps if s["do"] == "trial"))
+        put_back(self.job, self.keep())
+        if wrong := check(self.job, self._tests()):  # the very files he gets
+            found["problems"].append(f"the finished site does not compile: {' '.join(wrong.split())[:300]}")
+        made = [r for r in jobs.files(self.folder) if not r.startswith((".trial/", "data/", "taste.md")) and not jobs.SECRET.search(r) and (not jobs.UNTOUCHED.search(r) or os.path.exists(f"{self.base}/{r}"))]
+        aside = {"brief.md", "design.md", "design.json", "plan.json"}
+        for rel in made:
+            to = f"{target}/{'docs/' if rel in aside else ''}{rel}"
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copyfile(f"{self.folder}/{rel}", to)
+        with open(f"{target}/jarvis.md", "x", encoding="utf-8") as f:
+            f.write(self.about(found))
+        site.install(target)
+        subprocess.run(["git", "init", "-q"], cwd=target, capture_output=True, timeout=20)
+        files.keep(f"the new project {self.asked['name']}", target, {}, new_folder=True)
+        done = subprocess.run(["pnpm", "exec", "tsc", "--noEmit"], cwd=target, capture_output=True, text=True, timeout=120)  # his own copy, with its own packages
+        if done.returncode and not wrong:
+            found["problems"].append(f"the finished folder does not compile: {done.stdout.strip()[:300]}")
+        site.remember(self.folder)
+
+    def about(self, found):
+        """jarvis.md: the memory of the project, one screen, in plain words."""
+        a, design = self.asked, read_json(f"{self.folder}/design.json", {})
+        who = {"everyone": "", "account": " (only who is logged in)", "admin": " (only you)"}
+        gaps = sorted(set(re.findall(r"\[[^\]\n]{3,60}\]", read(f"{self.folder}/messages/en.json").split("{", 1)[-1])))[:12]
+        brief_open = re.search(r"## Open\b[^\n]*\n(.*?)(?=\n#|\Z)", read(f"{self.folder}/brief.md"), re.S)
+        rows = [f"# {a['name']}", "", a["business"], "", "## Pages", *(f"- `{p['path']}` {p['does']}{who[p['who']]}" for p in a["pages"]), "",
+                *(["## What it keeps", *(f"- {t['table']}: {', '.join(t['fields'])}" for t in a["things"]), ""] if a["things"] else []),
+                *(["## Rules", *(f"- {r['say']}" + (f" (held by the database: {', '.join(r['once'])} only once)" if r["once"] else "") for r in a["rules"]), ""] if a["rules"] else []),
+                "## Design", f"- {design.get('look', '')}", f"- The idea: {design.get('idea', '')}", "- Colours and letters: `docs/design.json`. Pages: `docs/design.md`.", "",
+                "## How to start", "- `pnpm dev`, then http://localhost:3000. The database is the file `data/app.db`, it makes itself.",
+                *(["- To see what comes in, you must be the owner: register on the site, then `node scripts/make-admin.mjs your@email`"] if a["login"] else []), "",
+                "## How it is built", "- Next.js, Tailwind classes, SQLite of Node. Texts in `messages/en.json`; the other languages are made from it.", "- Fixed code, not to be changed: `lib/db.ts`" + (", `lib/accounts.ts`" if a["login"] else "") + ", `components/site/menu.tsx`.", "",
+                "## Still open", *(f"- Fill in: {g}" for g in gaps), *(line for line in (brief_open[1].strip().splitlines() if brief_open else []) if line.startswith("- ")),
+                *(f"- Not right yet: {' '.join(p.split())[:220]}" for p in found["problems"][:6]), *(f"- Not tried: {u}" for u in found["untested"])]
+        return "\n".join(rows) + "\n"
+
+    def report(self):
+        found = next((s.get("found") for s in self.steps if s["do"] == "trial"), None) or {"problems": ["it was not tried"], "tested": [], "untested": []}
+        name = self.asked["name"].replace("-", " ")
+        if found["problems"]:
+            n = len(found["problems"])
+            return f"The {name} website is there, sir, but {'one thing is' if n == 1 else f'{n} things are'} not right yet. The first: {_plain(found['problems'][0])}. The rest is in its jarvis.md. Shall I start it?"
+        rule = next((r["say"] for r in self.asked["rules"] if any(t.startswith(r["say"]) for t in found["tested"])), "")
+        return f"The {name} website is ready, sir. Every page opens and every form saves{f'; {rule[0].lower() + rule[1:]}' if rule else ''}. Shall I start it?"
+
+
+def _plain(problem):
+    return re.sub(r"\s+", " ", re.sub(r"\(.*?\)|\{.*?\}|[\"`]", "", problem)).split(". ")[0][:160].strip(" .:")
+
+
+def _go(work_, done):
+    """The background part of every job."""
+    _now.update(stopped=False, step=None)
+    try:
+        work_.run()
+        return done()
+    except Stopped:
+        work_.save()
+        return f"I've stopped working on {work_.name}, sir. What is done so far is kept."
+    except Refused as why:
+        work_.save()
+        log(f"WORKSHOP {work_.name} refused: {why}")
+        return f"I had to stop with {work_.name}, sir: {str(why)[:200]}."
+    finally:
+        _now.update(at="", left=0, step=None)
+
+
+# ---- the orders ----
+def _free():
+    if "build" in busy:
+        raise No(f"I'm still {busy['build']}, sir. One thing at a time.")
+
+
+def _planned(what):
+    said = " / ".join(dict.fromkeys(filter(None, (files.heard["text"], what))))
+    if said not in _asked:
+        _asked.clear()
+        _asked[said] = site.plan(said)
+    return said, _asked[said]
+
+
+@asks("build.site")
+def ask_site(what):
+    _free()
+    said, asked = _planned(what)
+    if asked["ask"] and not asked.get("was asked"):
+        asked["was asked"] = True
+        raise No(" ".join(asked["ask"]))
+    if os.path.lexists(f"{DOCUMENTS}/{asked['name']}"):
+        raise No(f"There is a project called {asked['name']} already, sir. What shall I call the new one?")
+    return f"{asked['say'].rstrip(' .')}. It takes me up to {SETTINGS['hours']} hours. Shall I, sir?"
+
+
+@does("build.site")
+def build_site(what):
+    _free()
+    said, asked = _planned(what)
+    him = Site(asked["name"], said, "site")
+    him.plan(asked)
+    return _start(him)
+
+
+def _start(him):
+    him.open()
+
+    def finished():
+        text = him.report()
+        later(text, lambda: projects.start(him.asked["name"]))
+    behind("build", f"building the {him.name.replace('-', ' ')} website", lambda: _go(him, finished))
+    return "I'm on it, sir."
+
+
+def unfinished():
+    """After a restart: a job that was in the middle. He is asked whether it shall go on."""
+    for name in sorted(os.listdir(JOBS)) if os.path.isdir(JOBS) else ():
+        was = read_json(f"{JOBS}/{name}/steps.json", {})
+        if was.get("kind") == "site" and any(not s.get("done") for s in was["steps"]) and time.time() - os.path.getmtime(f"{JOBS}/{name}/steps.json") < 3 * 86400:
+            him = Site(name, was["said"], "site")
+            him.load()
+            later(f"The {name.replace('-', ' ')} website is half done, sir. Shall I go on with it?", lambda him=him: _start(him))
+            return
+
+
+# ---- a project that is there ----
+_CHANGE = {"type": "object", "additionalProperties": False, "required": ["part", "steps", "say", "ask"], "properties": {
+    "part": {"type": "string"}, "say": {"type": "string", "maxLength": 260}, "ask": {"type": "string", "maxLength": 160},
+    "steps": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["part", "do"], "properties": {"part": {"type": "string"}, "do": {"type": "string", "maxLength": 500}}}}}}
+_ORDER = """You plan a change in a project that is there. Fill in the form; a coder who knows nothing of this talk does each step.
+part = the part of the project it is mostly about. steps = what has to be made, in order, at most six and as few as possible, each complete by itself: what, where, with which fields, who may use it. Back end before front end.
+Only what he asked for. A route or page is only for who is logged in, unless he says that everybody may use it. Never payments.
+say = for his ear, one or two short sentences: what you will make, with every field, and who can see it. ask = one question, only when it can't be done without the answer; else empty."""
+
+
+def _words(text):
+    return " ".join(re.findall(r"[a-z0-9]+", str(text).lower()))
+
+
+def _project(what):
+    """The project he means: named in the order, or open in VS Code."""
+    text = f" {_words(files.heard['text'])} {_words(what)} "
+    named = [n for n in folders() if f" {_words(n)} " in text]
+    return projects.pick(max(named, key=len) if named else "")
+
+
+def _parts(folder):
+    found = projects.parts(folder)
+    if not found and os.path.isfile(f"{folder}/package.json"):
+        found = {"front": folder}
+    if not found:
+        raise No("I see no website or back end in that project, sir.")
+    return found
+
+
+def _about(folder):
+    """What the coder reads first: the project's own notes."""
+    return "\n\n".join(f"--- {n} ---\n{t[:5000]}" for n in ("jarvis.md", "CLAUDE.md", "AGENTS.md") if (t := read(f"{folder}/{n}")))
+
+
+@asks("build.add", "build.form", "build.crud")
+def ask_change(what):
+    _free()
+    name, folder = _project(what)
+    parts = _parts(folder)
+    said = files.heard["text"] or what
+    form = json.loads(json.dumps(_CHANGE))
+    form["properties"]["part"] = form["properties"]["steps"]["items"]["properties"]["part"] = {"enum": list(parts)}
+    listing = "\n".join(f"{part}: {', '.join(r for r in jobs.files(at) if re.search(r'(?:page|controller|module|service|schema)[.]|^(?:app|src)/[^/]+$', r))[:3000]}" for part, at in parts.items())
+    got = llm.form([{"role": "system", "content": _ORDER}, {"role": "user", "content": f'He said: "{said}" ({what})\n\nThe project {name}\n{_about(folder)[:5000]}\n\nIts files\n{listing}'}], form, 1500)
+    if got["ask"].strip().endswith("?"):
+        raise No(got["ask"])
+    _asked.clear()
+    _asked[what] = {"name": name, "folder": folder, "parts": parts, "said": said, **got}
+    return f"{got['say'].rstrip(' .')}. I'll make it in a copy of {name} and show you before it goes in. Shall I, sir?"
+
+
+@does("build.add", "build.form", "build.crud")
+def build_change(what):
+    _free()
+    if what not in _asked:
+        ask_change(what)
+    plan = _asked.pop(what)
+    behind("build", f"working on {plan['name']}", lambda: _change(plan))
+    return "I'm on it, sir."
+
+
+def _skills(folder, said=""):
+    pack = read_json(f"{folder}/package.json", {})
+    needs = {**pack.get("dependencies", {}), **pack.get("devDependencies", {})}
+    if "@nestjs/core" in needs:
+        return ["nestjs", *(["prisma"] if "prisma" in needs or "@prisma/client" in needs else []), "typescript", *_learned(said)]
+    own = os.path.exists(f"{folder}/docs/plan.json")
+    return [*(["coder"] if own else []), *(["nextjs"] if "next" in needs else []), "react", *(["tailwind"] if "tailwindcss" in needs else []), "typescript", *_learned(said)]
+
+
+def _learned(said):
+    from . import learn  # noqa: PLC0415  (learn needs this file first)
+    return [s for s in learn.skills_for(said) if not os.path.isdir(f"{HERE}/skills/{s}")]
+
+
+def _guarded(folder, before):
+    """A new controller without a guard, in a back end that has guards, is open to everybody."""
+    old = "\n".join(read(f"{folder}/{r}") for r in before if r.endswith(".controller.ts"))
+    if "UseGuards(" not in old:
+        return ""
+    for rel in jobs.files(folder):
+        if rel.endswith(".controller.ts") and rel not in before and "UseGuards(" not in (text := read(f"{folder}/{rel}")) and "@Public" not in text:
+            return f"{rel} has no @UseGuards: everybody could use it. Put the guards of the other controllers on it, or @Public() with the reason when he asked for that"
+    return ""
+
+
+def _change(plan):
+    """Works on a copy of every part. Gives back nothing: what was made is offered with a question."""
+    _now.update(stopped=False, step=None)
+    made, notes = [], []
+    try:
+        for part in [p for p in ("back", "front", *plan["parts"]) if p in plan["parts"] and any(s["part"] == p for s in plan["steps"])]:
+            if part in [m[0] for m in made]:
+                continue
+            folder = plan["parts"][part]
+            job = Job(folder)
+            job.packages()
+            if not job.has_packages:
+                raise Refused(f"the packages of {os.path.basename(folder)} aren't installed")
+            before, protected = list(job.before), [r for r in job.before if jobs.UNTOUCHED.search(r)]
+            own = os.path.exists(f"{folder}/docs/plan.json")
+            protected += [r for r in site.fixed() if own and r in job.before]
+            clean = [line for line in (["tsc", "--noEmit"],) if os.path.exists(f"{job.folder}/tsconfig.json") and not check(job, [line])]  # a check that failed before says nothing about his work
+            if not clean:
+                notes.append(f"{os.path.basename(folder)} had errors of the compiler before I began, so I could not check my work with it")
+            tests = [*clean, lambda where, old=before: _guarded(where, old), *([site.code_problem] if own else [])]
+            steps, him = [s for s in plan["steps"] if s["part"] == part], Work(plan["name"], plan["said"], "change")
+            him.job, him.keep = job, lambda protected=protected: protected
+            for number, step in enumerate(steps):
+                _now.update(at=step["do"][:70].rstrip(" .").lower(), left=len(steps) - number)
+                role = "coder" if own else ""
+                order = (f"{_about(plan['folder'])[:6000]}\n\n" if _about(plan["folder"]) else "") + ("In the back end this was made just now:\n" + "\n".join(made[-1][2][:12]) + "\n\n" if made else "") \
+                    + f"The order: {step['do']}\n\nFirst look how the project does things like this and do it the same way: names, folders, style, texts. Change nothing that has nothing to do with it."
+                done = him.do(role, order, tests, _skills(job.folder, plan["said"]))
+                if not done.well:
+                    notes.append(f"{step['do'][:80]}: {' '.join(done.why.split())[:160]}")
+            for rel, what in job.changes().items():  # package lists, tasks and the like are not his to write
+                if jobs.UNTOUCHED.search(rel) or jobs.SECRET.search(rel):
+                    os.remove(f"{job.folder}/{rel}") if what == "new" else job.place(rel, f"{folder}/{rel}")
+            if own:
+                site.translate(job.folder)
+                asked = read_json(f"{folder}/docs/plan.json", {})
+                _now.update(at="trying the pages", left=1)
+                if (found := try_out(job.folder, asked))["problems"]:
+                    him.do("coder", "The site was opened in a real browser and every form was sent. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"- {p}" for p in found["problems"][:8]), tests, _skills(job.folder))
+                    found = try_out(job.folder, asked)
+                notes += [" ".join(p.split())[:200] for p in found["problems"]]
+                shutil.rmtree(f"{job.folder}/.trial", ignore_errors=True)
+            made.append((part, job, [f"{rel} ({what})" for rel, what in job.changes().items()]))
+    except Stopped:
+        return "I've stopped, sir. Nothing of it went into your project."
+    except Refused as why:
+        return f"I had to stop, sir: {str(why)[:200]}. Your project is as it was."
+    finally:
+        _now.update(at="", left=0, step=None)
+    if not any(changes for _, _, changes in made):
+        return f"I made no change in {plan['name']}, sir. {notes[0] if notes else ''}".strip()
+    path = f"{STATE}/changes/{plan['name']}.diff"
+    write(path, "\n\n".join(f"### {rel}\n{job.difference(rel)}" for _, job, _ in made for rel in job.changes()) + "\n")
+    _offer.update(plan=plan, made=made, path=path)
+    count = [w for _, job, _ in made for w in job.changes().values()]
+    said = listed(f"{count.count(k)} {'file' if count.count(k) == 1 else 'files'} {v}" for k, v in (("new", "new"), ("changed", "changed"), ("gone", "taken away")) if count.count(k))
+    wrong = f" It is not right yet: {notes[0]}." if notes else " It compiles, and every page and form works." if own else " It compiles."
+    later(f"The work on {plan['name']} is done, sir: {said}.{wrong} Shall I bring it into your project?", bring)
+    return ""
+
+
+_offer = {}
+
+
+@does("build.show")
+def show(_=""):
+    if not _offer:
+        raise No("There is no finished change waiting, sir.")
+    launch("code", "-r", "-g", _offer["path"])
+    return ""
+
+
+def bring():
+    """After his yes: all of it, or nothing."""
+    if not _offer:
+        raise No("There is no finished change waiting, sir.")
+    plan, made = _offer["plan"], _offer["made"]
+    kept = {}
+    try:
+        for _, job, _ in made:
+            for rel, what in job.changes().items():
+                path = f"{job.project}/{rel}"
+                kept[os.path.relpath(path, plan["folder"])] = None if what == "new" else open(path, "rb").read()
+        done = []
+        for _, job, _ in made:
+            try:
+                job.bring_over()
+                done.append(job)
+            except (Refused, OSError):
+                for old in reversed(done):
+                    old.undo()
+                raise
+    except (Refused, OSError) as why:
+        raise No(f"I left your project as it is, sir: {why}.") from None
+    files.keep(f"what I made in {plan['name']}", plan["folder"], kept)
+    schema = any("schema.prisma" in rel for rel in kept)
+    _note(plan)
+    for _, job, _ in made:
+        job.close()
+    _offer.clear()
+    return "It's in, sir. You can say undo it." + (" The database needs a migration before it works: say run the migration." if schema else "")
+
+
+def _note(plan):
+    """One line in the project's jarvis.md, when it has one. What he wrote himself stays."""
+    path = f"{plan['folder']}/jarvis.md"
+    if text := read(path):
+        head = "## Changes"
+        line = f"- {time.strftime('%d %B %Y')}: {' '.join(plan['say'].split())[:220]}"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.rstrip() + ("\n" if head in text else f"\n\n{head}\n") + line + "\n")
+
+
+# ---- a back end of its own beside a site ----
+@asks("build.backend")
+def ask_backend(what):
+    _free()
+    name, folder = _project(what)
+    if "back" in projects.parts(folder):
+        raise No(f"{name} has a back end already, sir. Say what it should do more.")
+    return f"A back end for {name}, in a new folder {name}-back: NestJS, with a PostgreSQL database in Docker, a login, and an admin role. Shall I, sir?"
+
+
+@does("build.backend")
+def build_backend(what):
+    _free()
+    name, folder = _project(what)
+    target = f"{folder}-back"
+    if os.path.lexists(target):
+        raise No(f"There is a folder {name}-back already, sir.")
+
+    def make():
+        start = f"{HERE}/start/nest"
+        base = f"{JOBS}/{name}-back/base"
+        shutil.rmtree(os.path.dirname(base), ignore_errors=True)
+        shutil.copytree(start, base)
+        db, password = re.sub(r"\W", "_", name.lower()), secrets.token_hex(16)
+        for rel in jobs.files(base):
+            text = read(f"{base}/{rel}")
+            with open(f"{base}/{rel}", "w", encoding="utf-8") as f:
+                f.write(text.replace("new-back", f"{name.lower()}-back").replace("new_back", db))
+        try:
+            site.install(base)
+            job = Job(base, f"{JOBS}/{name}-back/work")
+            job.packages()
+            if wrong := check(job, [["prisma", "generate"], ["tsc", "--noEmit"]]):
+                raise Refused(wrong[-300:])
+            shutil.copytree(base, target, ignore=shutil.ignore_patterns("node_modules"))
+            shutil.copytree(f"{job.folder}/src/generated", f"{target}/src/generated", dirs_exist_ok=True)
+            fd = os.open(f"{target}/.env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # made here, shown to nobody
+            with os.fdopen(fd, "w") as f:
+                f.write(f"PORT=3001\nFRONTEND_URL=http://localhost:3000\nPOSTGRES_PASSWORD={password}\nDATABASE_URL=postgresql://{db}:{password}@localhost:5433/{db}\n")
+            site.install(target)
+        except Refused as why:
+            return f"The back end did not work out, sir: {str(why)[:200]}"
+        subprocess.run(["git", "init", "-q"], cwd=target, capture_output=True, timeout=20)
+        files.keep(f"the back end {name}-back", target, {}, new_folder=True)
+        shutil.rmtree(os.path.dirname(base), ignore_errors=True)
+        return f"The back end of {name} is there, sir, with a login. Add its folder to docker in body/settings.yaml, start its database, and say run the migration. Then tell me what it should keep."
+    behind("build", f"making the back end of {name}", make)
+    return "I'm on it, sir."

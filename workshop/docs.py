@@ -10,13 +10,13 @@ import sqlite3
 import sys
 
 DB, SHOW = "/opt/docs.db", 6000  # letters of one answer
-OLD = re.compile(r"/v6/|/02-pages/|release-notes|/blog/|previous-versions|legacy|/community/", re.I)
+OLD = re.compile(r"/v6/|/migrating/|/02-pages/|release-notes|/blog/|previous-versions|legacy|/community/", re.I)
 SMALL = set("a an the in on of to for and or is are how do i with my after when what from it be by use using can you".split())
 
 
 def pages(db, subject, words):
     """[(source, page title, points)] that fit best, first the best."""
-    query = " OR ".join(f'"{w}"' for w in words)
+    query = " OR ".join(f'"{w}"' if len(w) < 6 else f'"{w[:6]}"*' for w in words)  # "validate" also finds "validation"
     found, points = {}, {}
     for source, page, heading, body, rank in db.execute("select source, page, heading, body, bm25(docs, 1.0, 6.0, 10.0) from docs where docs match ? and source like ? order by 5 limit 400", (query, f"{subject}/%")):
         text = f"{page} {page} {heading} {heading} {body}".lower()

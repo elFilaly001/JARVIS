@@ -1,0 +1,14 @@
+pmOnFail: ignore
+
+minimumReleaseAgeExclude:
+  - '@next/*'
+  - next
+
+allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true
+
+# Patched versions for published advisories, within the same major.
+overrides:
+  'semver@>=6.0.0 <6.3.2': ^6.3.2
+  'semver@>=7.0.0 <7.8.6': ^7.8.6

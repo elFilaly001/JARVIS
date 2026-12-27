@@ -1,7 +1,9 @@
 # JARVIS 2: for agents
 
-A voice assistant for one person on this PC. Built in phases (PLAN.md); stop after each phase and wait for a yes.
-The whole order is in `~/Documents/JARVIS/REBUILD_PROMPT.md`. The old Jarvis in that folder is READ ONLY and keeps running.
+A voice assistant for one person on this PC. The whole order is in `~/Documents/JARVIS/REBUILD_PROMPT.md`. Everything is written since 27 December 2026 (user: "stop testing build everything 1st then test").
+The old Jarvis in that folder is READ ONLY. He is off since then, and only the user turns him on.
+
+One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/mind.py` -> `body/hands.py` (`do`) -> an action in `body/` or `workshop/` -> what to say -> `voice/speak.py`.
 
 ## Rules that never bend
 - No online model, no code sent anywhere. Ask before any download (name, source, size) and before a principle changes.
@@ -10,7 +12,25 @@ The whole order is in `~/Documents/JARVIS/REBUILD_PROMPT.md`. The old Jarvis in 
 - "It works" is said only of what was run. Quality is a number, not an impression.
 - Under 8,000 lines in all, one subject per file, settings in one file with a comment on each line.
 
+- **Never test with VS Code or a terminal while the user plays or types.** On 27 December a key press for his game landed in `package.json` of a project, and VS Code saves by itself. Open sites and windows only when he agreed.
+
+## The body (`body/`)
+- An action = `@does("name")` in the module of its subject + one line in `brain/actions.yaml`. `@asks("name")` gives its question, or raises `No` with why it can't be. `No` is what he says when something doesn't work.
+- "" as an answer means: it is done and you can see it. So look before you return it: another window may take the keyboard at that moment (terminals, videos and closing look since 27 December).
+- `behind(name, saying, work)` = in the background; `later(text, yes)` = say it when he is free, and what a yes to it does.
+- `keys.py`: only the shortcuts in its list, only in the window they belong to. `vscode.type_line`: only the constants in `projects.LINES`. No other typing, no clicks but in Spotify, Steam and YouTube.
+
+## The voice (`voice/`)
+- Parakeet and Kokoro on the processor, with the models of the old Jarvis (read only). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
+- `quiet.why()`: game, call or sleep = the microphone is really closed. `.venv` was copied from the old one, nothing was downloaded.
+
 ## The workshop (`workshop/`)
+- `build.py`: the jobs. `site.py`: what code decides (plan, base, colours, texts, rules of style). `trial/trial.mjs`: the judge, runs inside the cage. `learn.py`, `repairs.py`: what he learns.
+  `start/next`, `start/nest`: the fixed base; `site.fixed()` names the files no model may change, `work.put_back` restores them after every step.
+- A base may only use packages that lie in the pnpm store of this PC (`--offline`): look before you change a version.
+- The judge must find a planted mistake before it is trusted: a new check = a new line in `BROKEN` in `test/build_test.py`. The sample site in `test/judge` must stay without a remark.
+- The database holds a rule ("once") by a UNIQUE index. Looking first and then saving let six bookings through.
+- A folder is only called ready after the finished folder itself compiled: once `lib/data` was left behind.
 - `cage.py`: the cage (bwrap). `gate.py`: the only way out, a chat with one model. `job.py`: the copy, what changed, bring over, undo.
   `model.py`: Qwen4 comes and goes. `pi.py`: one step of Pi with its limits. `work.py`: steps, checks and rounds. `docs.py`: the docs search, called `docs` inside.
 - Pi's version is pinned in `workshop/pi/package.json`. Install: `pnpm install --ignore-scripts` in that folder. A new version = run all tests again.
@@ -26,6 +46,19 @@ The whole order is in `~/Documents/JARVIS/REBUILD_PROMPT.md`. The old Jarvis in 
   Jarvis's own brain must ask the same server: a second model doesn't fit beside it.
 - `gate.hold()` / `release()`: Jarvis takes the model; Pi's answer is dropped and asked again. Pi notices nothing.
 
+- The card stays cool (user, 27 December: "add a way to reduce usage like separate long tasks to small ones 89C is a lot"): `model.serve` stops the model at `rest_at` degrees of the hottest sensor
+  and lets it go on at `go_on_at`, in the middle of an answer; nothing gets lost. `test/heat.py` measures it. Long tests run in batches. Never take the guard out.
+
+## The brain (`brain/`)
+- Built before the garage (user: "no shut down jarvis until u build a new brain", "Brain first"). The old Jarvis is off since 27 December 2026 and does not start at login (`Hidden=true` in its autostart file).
+- `mind.py`: a reflex, or facts + similar sentences -> the model fills in a form -> code checks -> does -> looks again. `actions.yaml`: all he can do, with permissions. `settings.yaml`: names, reflexes.
+  `examples.py` + `examples.yaml`: his sentences with what was right. `llm.py`: the one door to the model. `chat.py`: typing without doing. The body (`hands`) comes from outside.
+- A new wording is an example, never a rule. A correction ("no, I meant ...") is learned by itself: `state/examples.yaml` (private, not in git).
+- `sounds_like`: an action or a name must sound like something he said, else "Did you mean ...?". Without it the model finds orders in noise. `CLAIM`: with nothing done, "I did it" is never spoken.
+- `steps` stays required in the form: made optional to save 0.2 s, he left them out in corrections and then said it was done.
+- Only the open sentences of the test are examples. NEVER put one that is kept aside in there, and never read them: `test/new.py aside` is for the numbers only.
+- The beginning of the prompt (rules, actions, names) never changes between two sentences: the server then reads only the end of it.
+
 ## Skills (`workshop/skills/`)
 - One screen each. Written by hand from the lessons of the old Jarvis (too mixed to copy) and checked against the docs on this PC.
 - A skill stays only when `test/skills.py` shows that it helps. Its examples are never about the things in the test jobs.
@@ -33,4 +66,5 @@ The whole order is in `~/Documents/JARVIS/REBUILD_PROMPT.md`. The old Jarvis in 
 - The checks must refuse the untouched project and accept the right answer (`--answers`) before anything is measured.
 
 ## Tests
-`test/cage_test.py` after every change to the cage, `test/limits_test.py` after one to `pi.py` or `gate.py`, `test/model_test.py` after one to `model.py`, `test/repair.py` and `test/skills.py` for quality.
+`test/brain_test.py` (1 s, no model) after every change to `brain/`, then `test/new.py` (5 minutes, run it in the background) and `test/score.py results/new-open.json results/old.json`: no group may get worse.
+`test/build_test.py` (3 minutes, no model) after every change to `build.py`, `site.py`, the trial or a base. `test/cage_test.py` after every change to the cage, `test/limits_test.py` after one to `pi.py` or `gate.py`, `test/model_test.py` after one to `model.py`, `test/repair.py` and `test/skills.py` for quality.

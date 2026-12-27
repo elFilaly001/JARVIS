@@ -17,6 +17,12 @@ Look things up: `docs typescript <words>`, for example `docs typescript narrowin
   const data: unknown = JSON.parse(text);
   const books = Array.isArray(data) ? data.filter(isBook) : [];
   ```
+- Is a text one of a fixed list? Compare, don't cast the list:
+  ```ts
+  const KINDS = ['novel', 'comic'] as const;
+  type Kind = (typeof KINDS)[number];
+  const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value);
+  ```
 - Something that is one of several kinds gets a field that says which, and the compiler does the rest:
   ```ts
   type Result = { ok: true; book: Book } | { ok: false; error: string };

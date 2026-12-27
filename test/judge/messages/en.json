@@ -1,0 +1,55 @@
+{
+  "site": {
+    "name": "Trial garage",
+    "description": "A garage where you book repairs.",
+    "menu": "Menu",
+    "language": "Language",
+    "home": "Back to the home page",
+    "missing": "This page isn't here",
+    "saving": "Saving"
+  },
+  "account": {
+    "login": "Log in",
+    "register": "Create an account",
+    "logout": "Log out",
+    "name": "Name",
+    "email": "Email address",
+    "password": "Password",
+    "passwordHint": "At least 8 characters",
+    "noAccount": "No account yet?",
+    "haveAccount": "Already have an account?",
+    "nameMissing": "Write your name.",
+    "emailWrong": "Write an email address, like anna@example.com.",
+    "emailTaken": "This email address already has an account.",
+    "passwordShort": "Use at least 8 characters.",
+    "loginWrong": "This email address and password don't belong together. After ten tries, wait a quarter of an hour."
+  },
+  "menu": {
+    "name": "Trial garage",
+    "book": "Book a repair",
+    "bookings": "Bookings",
+    "login": "Log in",
+    "logout": "Log out"
+  },
+  "home": {
+    "title": "Your car back the same day",
+    "lead": "Tell us what is wrong and choose a time.",
+    "go": "Choose a time"
+  },
+  "book": {
+    "title": "Book a repair",
+    "day": "Day",
+    "show": "Show free times",
+    "time": "Time",
+    "name": "Your name",
+    "phone": "Phone number",
+    "send": "Book this time",
+    "done": "It is booked.",
+    "taken": "This time was just taken.",
+    "wrong": "Something is missing."
+  },
+  "bookings": {
+    "title": "What came in",
+    "cancel": "Cancel"
+  }
+}

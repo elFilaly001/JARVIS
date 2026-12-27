@@ -1,3 +1,3 @@
-Make a page /new with a form to add a car: the fields are called plate and owner. Save it with addCar of lib/cars.ts, in a server action.
+Make a page /new with a form to add a car: the fields are `name="plate"` and `name="owner"`. Save it with addCar of lib/cars.ts, in a server action.
 Both are needed. An empty plate shows "Enter a plate", an empty owner shows "Enter an owner", below the field. What the visitor had typed in the other field must still stand there after such an error.
 After saving, the page shows "Saved <plate>" and the fields are empty. The button can't be pressed twice while it saves.

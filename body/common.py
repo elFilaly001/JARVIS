@@ -1,0 +1,179 @@
+"""What every part of the body shares: the list of actions, the settings, the log, and a few small helpers.
+
+    @does("music.next")          this function does that action; it gets what stands in "what" (a text, often empty)
+    def next_song(what): ...     it returns what to say, "" when he can see or hear it himself
+    raise No("why not")          it was not done, and this is what is said
+    later("...")                 something to say when he is free: a timer, a build that is finished
+    later("Shall I ...?", yes)   the same with a question: yes() is done after his yes, now or later ("yes, bring it over")
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+
+import yaml
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+STATE = os.path.join(ROOT, "state")
+HOME = os.path.expanduser("~")
+with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
+    SETTINGS = yaml.safe_load(_f)
+with open(os.path.join(ROOT, "brain", "settings.yaml"), encoding="utf-8") as _f:
+    NAMES = yaml.safe_load(_f)
+
+DO, QUESTION = {}, {}
+waiting = []  # what `later` keeps: (text, what a yes does or None)
+offers = []  # questions of `later` that got no yes yet: the newest one can still be accepted
+busy = {}  # what runs in the background: {name: what he says about it}
+
+
+class No(Exception):
+    """It didn't happen; the text is what he says."""
+
+
+def does(*actions):
+    def keep(function):
+        DO.update(dict.fromkeys(actions, function))
+        return function
+    return keep
+
+
+def asks(*actions):
+    """The question before an action, better than the general one. It may raise No: then it isn't asked and not done."""
+    def keep(function):
+        QUESTION.update(dict.fromkeys(actions, function))
+        return function
+    return keep
+
+
+def later(text, yes=None):
+    waiting.append((text, yes))
+
+
+def behind(name, saying, work):
+    """Run work() in the background. `saying`: "measuring the disk", the answer to "what are you doing?"."""
+    if name in busy:
+        raise No(f"I'm still {busy[name]}, sir.")
+    busy[name] = saying
+
+    def run():
+        try:
+            if said := work():
+                later(said)
+        except No as why:
+            later(str(why))
+        except Exception as problem:
+            log(f"FAILED {name}: {type(problem).__name__}: {str(problem)[:200]}")
+            later(f"I had to stop {saying}, sir. Something went wrong, it is in my log.")
+        finally:
+            busy.pop(name, None)
+    threading.Thread(target=run, name=name, daemon=True).start()
+
+
+def log(line):
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "actions.log"), "a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}\n")
+
+
+# ---- files ----
+def read(path, default="", most=None):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read(most) if most else f.read()
+    except OSError:
+        return default
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return default
+    return got if isinstance(got, type(default)) else default
+
+
+def write(path, text):
+    """In one step: never half a file. What is in state/ can only be read by him."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if path.startswith(STATE) else 0o666)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    if os.path.exists(path) and not path.startswith(STATE):
+        shutil.copymode(path, path + ".new")
+    os.replace(path + ".new", path)
+
+
+def write_json(path, data):
+    write(path, json.dumps(data, ensure_ascii=False, indent=1))
+
+
+# ---- programs ----
+def run(*parts, seconds=10, **more):
+    """(worked?, what it printed). A list of words, never a shell."""
+    try:
+        done = subprocess.run(parts, capture_output=True, text=True, errors="replace", timeout=seconds, **more)
+    except (OSError, subprocess.SubprocessError) as problem:
+        return False, str(problem)
+    return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
+
+
+def launch(*parts):
+    """Start a program that lives on its own."""
+    if not shutil.which(parts[0]):
+        raise No(f"{os.path.basename(parts[0])} is not installed, sir.")
+    subprocess.Popen(parts, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=HOME)
+
+
+def until(test, seconds, every=0.1):
+    """What test() gave, as soon as it is something, or its last answer."""
+    end = time.monotonic() + seconds
+    while not (got := test()) and time.monotonic() < end:
+        time.sleep(every)
+    return got
+
+
+# ---- words ----
+def flat(text):
+    """"VS Code" -> "vscode": how names are compared."""
+    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+
+
+def listed(items):
+    items = [str(i) for i in items]
+    return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else "".join(items)
+
+
+_NUMBER = {w: n for n, words in enumerate(("zero", "one first a an", "two second", "three third", "four fourth", "five fifth", "six sixth", "seven seventh", "eight eighth", "nine ninth", "ten tenth"))
+           for w in words.split()}
+
+
+def number(text, default=None):
+    """The first number in a text: "3", "the third", "tab 3" -> 3. "last" -> -1."""
+    for word in re.findall(r"\d+|[a-z]+", str(text).lower()):
+        if word.isdigit() or word in _NUMBER and word not in ("a", "an"):
+            return int(word) if word.isdigit() else _NUMBER[word]
+        if word == "last":
+            return -1
+        if m := re.fullmatch(r"(\d+)(?:st|nd|rd|th)", word):
+            return int(m[1])
+    return default
+
+
+def size(n):
+    """Bytes for the ear."""
+    for unit, name in ((10 ** 12, "terabytes"), (10 ** 9, "gigabytes")):
+        if n >= unit:
+            return f"{n / unit:.1f}".removesuffix(".0") + f" {name}" if n < 10 * unit else f"{n / unit:.0f} {name}"
+    return f"{n / 10 ** 6:.0f} megabytes"
+
+
+def projects():
+    """{name: folder} of his projects: every folder directly in Documents that isn't left out."""
+    root = os.path.expanduser(NAMES["projects"])
+    return {d: os.path.join(root, d) for d in sorted(os.listdir(root)) if not d.startswith(".") and d not in NAMES["not_projects"] and os.path.isdir(os.path.join(root, d))}

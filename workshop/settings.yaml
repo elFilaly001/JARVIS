@@ -6,6 +6,8 @@ table: ~/Models/qwen4/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf      # its lo
 eyes: ~/Models/qwen4/mmproj-Qwen4-35B-A3B-BF16.gguf                     # for pictures (normal memory)
 context: 65536              # how many tokens it can hold at once; also in models.json
 layers_in_ram: 4            # more = room on the card for other programs, but slower
+rest_at: 75                 # degrees at the hottest spot of the graphics card: Qwen4 pauses in the middle of its work ...
+go_on_at: 65                # ... and goes on where it was when the card is this cool. Lower = cooler and slower
 free_after_minutes: 5       # nobody asked for this long: the card is free again. A game frees it at once
 think: false                # true = he reasons before every answer: slower
 memory_gb: 6                # what one job may use of the PC's memory
@@ -15,3 +17,11 @@ step_minutes: 10            # one step of a job is stopped after this long
 step_turns: 40              # ... or after this many answers of the model
 same_error: 3               # ... or when the same error comes back this often
 rounds: 3                   # how often a job that fails its checks goes back to him
+hours: 2                    # the longest time one website may take
+looks: 3                    # how often the pictures and the trial of a site may go back for repair
+packages:                   # libraries a site may get beside its base. All of them lie on this computer already. Another one only after your yes
+  charts: {recharts: ^3.11.3}
+  tables: {"@tanstack/react-table": ^9.3.8}
+  calendar: {"@fullcalendar/react": ^7.2.0, temporal-polyfill: ^1.0.7}
+  day picker: {"@daypicker/react": ^10.0.3}
+  gallery: {embla-carousel-react: ^8.6.0}

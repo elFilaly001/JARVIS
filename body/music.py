@@ -1,0 +1,311 @@
+"""Spotify (through playerctl, no account needed), YouTube, and the volume of the computer."""
+import difflib
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from . import apps, clipboard, keys, windows
+from .common import No, SETTINGS, STATE, behind, does, flat, launch, log, number, read_json, run, until, write_json
+
+SONGS = f"{STATE}/songs.json"  # the songs Spotify has played here: {id: {title, artist, at}}
+_FORMAT = "{{status}}\t{{mpris:trackid}}\t{{xesam:title}}\t{{xesam:artist}}"
+_lock = threading.Lock()
+
+
+def _player(*words):
+    """(is Spotify there?, its answer)."""
+    return run("playerctl", "-p", "spotify", *words, seconds=5)
+
+
+def playing():
+    """{"id", "title", "artist", "on"}, or None."""
+    there, line = _player("metadata", "--format", _FORMAT)
+    status, track, title, artist = ((line if there else "").split("\t") + [""] * 4)[:4]
+    if not there or not title or title.lower().startswith("loading"):
+        return None
+    m = re.search(r"track[:/]([A-Za-z0-9]{22})$", track)
+    return {"id": m[1] if m else "", "title": title, "artist": artist, "on": status == "Playing"}
+
+
+def _start():
+    if not _player("status")[0]:
+        launch("spotify")
+        if not until(lambda: _player("status")[0], 15, 0.7):
+            raise No("Spotify didn't start, sir.")
+        time.sleep(2)
+
+
+def _words(text):
+    return " ".join(re.findall(r"\w+", re.sub(r"['’]", "", str(text).lower())))
+
+
+def _find(said):
+    """(name, address) of the saved playlist or the song heard before that he means, or None."""
+    want = flat(re.sub(r"\b(?:my|the|playlist|album)\b", " ", said, flags=re.I))
+    saved = {flat(n): (n, u) for n, u in SETTINGS["music"].items()}
+    if want in saved:
+        return saved[want]
+    best, score = None, (0, 0)
+    for key, song in read_json(SONGS, {}).items():
+        title, artist = _words(re.sub(r"\s*[(\[].*?[)\]]|\s+-\s+.*$", "", song["title"])), _words(song["artist"])
+        fits = 2 if _words(said) in (title, f"{title} {artist}", f"{title} by {artist}") else difflib.SequenceMatcher(None, _words(said), title).ratio()
+        if fits >= 0.86 and (fits, song["at"]) > score:
+            best, score = (song["title"], f"spotify:track:{key}"), (fits, song["at"])
+    if best:
+        return best
+    near = difflib.get_close_matches(want, saved, 1, 0.8) or [k for k in saved if len(want) > 4 and want in k]
+    return saved[near[0]] if near else None
+
+
+@does("music.play")
+def play(what):
+    _start()
+    if not what:
+        if (now := playing()) and now["on"]:
+            return ""
+        _player("play")
+        if not until(lambda: (playing() or {}).get("on"), 4, 0.3):
+            raise No("Spotify is open, but nothing is lined up, sir. Pick something first.")
+        return ""
+    if flat(what) in ("likedsongs", "likes", "myliked", "favorites", "favourites"):
+        raise No("Your liked songs have no address I can open, sir. Save them as a playlist and give me its link.")
+    if not (hit := _find(what)):
+        search(what)
+        return f"I haven't heard {what} here yet, sir, so I put the search on your screen."
+    for _ in range(4):
+        if _player("open", hit[1])[0]:
+            break
+        time.sleep(1)
+    if hit[1].startswith("spotify:track:") and not until(lambda: (n := playing()) and n["on"] and n["id"] == hit[1][-22:], 6, 0.3):
+        raise No(f"Spotify didn't start {hit[0]}, sir.")
+    return ""
+
+
+@does("music.pause")
+def pause(_=""):
+    if not (now := playing()) or not now["on"]:
+        raise No("Nothing is playing in Spotify, sir.")
+    _player("pause")
+    return ""
+
+
+def _skip(back):
+    before = playing()
+    if not before:
+        raise No("Spotify isn't playing anything, sir.")
+    if back:  # Spotify only starts the song again when more than 3 seconds of it were played: then once more
+        _, at = _player("position")
+        _player("previous")
+        if not re.match(r"[0-2]\.", at):
+            time.sleep(0.4)
+            _player("previous")
+    else:
+        _player("next")
+    if not until(lambda: (n := playing()) and (n["id"], n["title"]) != (before["id"], before["title"]), 6, 0.3):
+        raise No("There is no earlier song, sir." if back else "There is no next song, sir.")
+    return ""
+
+
+@does("music.next")
+def next_song(_=""):
+    return _skip(False)
+
+
+@does("music.previous")
+def previous_song(_=""):
+    return _skip(True)
+
+
+def _volume(value):
+    if not _player("volume", value)[0]:
+        raise No("Spotify isn't running, sir.")
+    return ""
+
+
+does("music.louder")(lambda _="": _volume("0.1+"))
+does("music.quieter")(lambda _="": _volume("0.1-"))
+
+
+@does("music.volume")
+def music_volume(what):
+    if (n := number(what)) is None:
+        raise No("How loud, sir? Say a percentage.")
+    return _volume(f"{max(0, min(n, 100)) / 100:.2f}")
+
+
+@does("music.now")
+def now_playing(_=""):
+    if not (now := playing()):
+        raise No("Nothing is playing in Spotify, sir.")
+    return f"{now['title']}{' by ' + now['artist'] if now['artist'] else ''}{'' if now['on'] else ', paused'}."
+
+
+@does("music.search")
+def search(what):
+    if not what:
+        raise No("What should I look for, sir?")
+    launch("xdg-open", "spotify:search:" + urllib.parse.quote(what[:200]))
+    return ""
+
+
+def _like(want):
+    from . import look
+    if not (now := playing()):
+        raise No("Nothing is playing in Spotify, sir.")
+    was = windows.front()
+    if not windows.bring(lambda w: windows.is_app(w, "spotify")):
+        raise No("Spotify has no window open, sir.")
+    try:
+        time.sleep(0.4)
+        saved = look.ask_window("At the bottom left of this Spotify window, next to the title of the song that plays, is a small round button: a green circle with a check mark (saved), or a circle with a plus (not saved). Which is it?", ["saved", "not saved"])
+        if saved != ("saved" if want else "not saved"):
+            keys.send("like")
+            time.sleep(0.5)
+            return f"{now['title']} {'is saved' if want else 'is no longer saved'}, sir."
+        return f"{now['title']} {'was saved already' if want else 'was not saved'}, sir."
+    finally:
+        if was and not windows.is_app(was, "spotify"):
+            windows.bring(lambda w: (w["app"], w["title"]) == (was["app"], was["title"]))
+
+
+does("music.like")(lambda _="": _like(True))
+does("music.unlike")(lambda _="": _like(False))
+
+
+# ---- the songs he knows ----
+def note():
+    """Write down the song that plays. Called every few seconds by the main program."""
+    now = playing()
+    if now and now["on"] and now["id"]:
+        with _lock:
+            songs = read_json(SONGS, {})
+            if (songs.get(now["id"]) or {}).get("at", 0) < time.time() - 600:
+                songs[now["id"]] = {"title": now["title"][:150], "artist": now["artist"][:100], "at": int(time.time())}
+                write_json(SONGS, dict(sorted(songs.items(), key=lambda r: r[1]["at"])[-3000:]))
+
+
+def watch():
+    """Runs beside everything else and knows the songs that were heard."""
+    while True:
+        time.sleep(5)
+        try:
+            note()
+        except Exception as problem:  # noqa: BLE001  (a broken look at Spotify may not end it)
+            log(f"SONGS {type(problem).__name__}")
+            time.sleep(60)
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+
+
+def _title(key):
+    """The title of one song from Spotify's public title service: only the id is sent."""
+    ask = urllib.request.Request("https://open.spotify.com/oembed?url=" + urllib.parse.quote(f"https://open.spotify.com/track/{key}", safe=""), headers={"User-Agent": "Jarvis"})
+    try:
+        with urllib.request.build_opener(_Stay).open(ask, timeout=8) as r:
+            return " ".join(str(json.loads(r.read(20_000)).get("title", "")).split())[:150]
+    except urllib.error.HTTPError as problem:
+        if problem.code in (400, 404):
+            return ""
+        raise
+
+
+@does("music.learn")
+def learn(_=""):
+    ids = dict.fromkeys(re.findall(r"open\.spotify\.com/(?:intl-[a-z-]{2,6}/)?track/([A-Za-z0-9]{22})", clipboard.read_text(limit=200_000)))
+    if not ids:
+        raise No("I see no song links, sir. Open the playlist in Spotify, press Control A, then Control C, and say it again.")
+    new = [i for i in ids if i not in read_json(SONGS, {})][:1000]
+    if not new:
+        return "I know all of these already, sir."
+
+    def work():
+        got = 0
+        for key in new:
+            try:
+                title = _title(key)
+            except (OSError, ValueError):
+                return f"I learned {got} songs, sir, then Spotify stopped answering. Say it again later for the other {len(new) - got}."
+            if title:
+                with _lock:
+                    write_json(SONGS, {**read_json(SONGS, {}), key: {"title": title, "artist": "", "at": 0}})
+                got += 1
+            time.sleep(0.2)
+        return f"I learned {got} songs, sir."
+    behind("songs", f"learning {len(new)} songs", work)
+    return f"Learning {len(new)} songs, sir."
+
+
+# ---- YouTube ----
+@does("video.play")
+def video(what):
+    if not what:
+        return video_pause()
+    worked, out = run("yt-dlp", "--flat-playlist", "--no-warnings", "--print", "%(id)s", f"ytsearch1:{what[:200]}", seconds=25)
+    key = out.split("\n")[0].strip()
+    if not worked or not re.fullmatch(r"[\w-]{11}", key):
+        apps._chrome("https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(what[:200]))
+        return "I put the results on your screen, sir."
+    apps._chrome(f"https://www.youtube.com/watch?v={key}")
+    return ""
+
+
+def _chrome_player():
+    """What Chrome plays, as the system knows it: works for a tab behind other windows too. "" = nothing."""
+    ok, names = run("playerctl", "-l")
+    for player in names.split() if ok else ():
+        pid = player.rpartition("instance")[2]
+        if pid.isdigit() and "google" in os.path.realpath(f"/proc/{pid}/exe") and run("playerctl", "-p", player, "status")[1] in ("Playing", "Paused"):
+            return player
+    return ""
+
+
+@does("video.pause")
+def video_pause(_=""):
+    """Pause, or go on. Done is only what the player says afterwards."""
+    if not (player := until(_chrome_player, 3)):  # it may still be loading
+        raise No("No video is open in Chrome, sir.")
+    state = lambda: run("playerctl", "-p", player, "status")[1]
+    before = state()
+    run("playerctl", "-p", player, "play-pause")
+    if not until(lambda: state() != before, 2):
+        raise No("The video didn't react, sir.")
+    return ""
+
+
+@does("video.next")
+def video_next(_=""):
+    if not windows.bring(lambda w: windows.is_app(w, "chrome") and "youtube" in w["title"].lower()):
+        raise No("I see no YouTube video in front of Chrome, sir.")
+    title = lambda: next((w["title"] for w in windows.every() if windows.is_app(w, "chrome")), "")
+    before = title()
+    keys.send("video_next", "youtube")
+    if not until(lambda: title() != before, 5):
+        raise No("YouTube has no next video there, sir.")
+    return ""
+
+
+# ---- the whole computer ----
+@does("volume")
+def volume(what):
+    low = what.lower()
+    if "unmute" in low or "mute" in low:
+        run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0" if "unmute" in low else "1")
+        return ""
+    if (n := number(what)) is not None and n >= 0:
+        value = f"{min(n, 100) / 100:.2f}"
+    elif re.search(r"up|loud|more", low):
+        value = "10%+"
+    elif re.search(r"down|quiet|low|less", low):
+        value = "10%-"
+    else:
+        raise No("How loud, sir? Say a percentage.")
+    run("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", value)
+    return ""

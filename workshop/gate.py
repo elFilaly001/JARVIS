@@ -46,7 +46,7 @@ class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         self.path, self.model, self.address, self.think = path, model, address, think
         self.free = threading.Event()
         self.free.set()
-        self.closed, self.asking, self.lock = False, set(), threading.Lock()
+        self.closed, self.asking, self.lock, self.open = False, set(), threading.Lock(), 0
         self.count = {"answers": 0, "refused": 0, "dropped": 0}
         super().__init__(path, _Door)
         os.chmod(path, 0o600)
@@ -61,6 +61,21 @@ class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
     def release(self):
         self.free.set()
+
+    def waiting(self):
+        """A question is open and the model does not work on it: it loads, cools down, waits for a game, or Jarvis has it."""
+        if not self.open:
+            return False
+        if not self.free.is_set():
+            return True
+        line = http.client.HTTPConnection(self.address, timeout=0.5)
+        try:
+            line.request("GET", "/health")
+            return line.getresponse().status != 200
+        except (OSError, http.client.HTTPException):
+            return True
+        finally:
+            line.close()
 
     def close(self):
         self.closed = True
@@ -139,6 +154,8 @@ class _Door(http.server.BaseHTTPRequestHandler):
     def _fetch(self, body, got, done):
         """The whole answer, asked again as often as Jarvis took the model away."""
         gate, tries = self.server, 0
+        with gate.lock:
+            gate.open += 1
         try:
             while not gate.closed:
                 gate.free.wait()
@@ -174,5 +191,7 @@ class _Door(http.server.BaseHTTPRequestHandler):
                 problem = "closed"
             got["answer"] = b"data: " + json.dumps({"error": {"message": f"The model did not answer: {problem}"}}).encode() + b"\n\n"
         finally:
+            with gate.lock:
+                gate.open -= 1
             got.setdefault("answer", b"")
             done.set()

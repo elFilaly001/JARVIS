@@ -1,0 +1,61 @@
+# Everything that can be set about what Jarvis can do on this computer. Commands stand here and nowhere else: he never makes one up.
+
+# The apps he may open and close. window = how the desktop names its windows. tray = "close" only closes the window; it goes on in the tray.
+# The terminal has no "close": he may be running in it.
+apps:
+  chrome: {open: google-chrome-stable, close: pkill -x chrome, window: chrome}
+  spotify: {open: spotify, close: pkill -x spotify, window: spotify}
+  vscode: {open: code, close: pkill -x code, window: code}
+  bruno: {open: flatpak run com.usebruno.Bruno, close: flatpak kill com.usebruno.Bruno, window: bruno}
+  steam: {open: steam, close: steam -shutdown, window: steam, tray: true}
+  files: {open: cosmic-files, close: pkill -x cosmic-files, window: cosmicfiles}
+  terminal: {open: cosmic-term, window: cosmicterm}
+  claude: {open: claude-desktop, close: pkill -x claude-desktop, window: claude}
+  discord: {open: discord, close: pkill -x Discord, window: discord, tray: true}
+  whatsapp: {open: flatpak run com.ktechpit.whatsie, close: flatpak kill com.ktechpit.whatsie, window: whatsie}
+say: {vscode: VS Code, chrome: Chrome, spotify: Spotify, steam: Steam, claude: Claude, discord: Discord, whatsapp: WhatsApp, bruno: Bruno, files: Files, terminal: the terminal}  # how a name is spoken
+
+sites:
+  youtube: https://www.youtube.com
+  github: https://github.com
+  gmail: https://mail.google.com
+  google: https://www.google.com
+  maps: https://maps.google.com
+  chatgpt: https://chatgpt.com
+  claude: https://claude.ai
+  reddit: https://www.reddit.com
+  twitter: https://x.com
+  netflix: https://www.netflix.com
+  chess.com: https://www.chess.com
+
+# Saved music, played through the Spotify app (Share > Copy link in Spotify gives the address).
+music:
+  iris war iris: spotify:playlist:5i0pFV4TBzdBTgUMYb8lYR
+  it is what it is: spotify:playlist:5i0pFV4TBzdBTgUMYb8lYR
+  zho pro max: spotify:playlist:1l3WUr4oHhG88zEmCSf8OW
+  mahla zhou: spotify:album:3YDrCi5vpaBXDByulpa8dH
+
+screen: [1920, 1080]        # pixels of the monitor, for the clicks
+
+# The folders whose database containers he may start and stop. Nothing else of Docker is touched.
+docker:
+  dor-back: ~/Documents/Dor/dor-back
+  taxi-back: ~/Documents/Taxi/Taxi/taxi-back
+  test-project-back: ~/Documents/test-project-back
+
+# Updates: these fixed lines and no others. pkexec shows the password box of the system; Jarvis never sees the password.
+update_system:
+  - pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update && apt-get -y upgrade"
+  - flatpak update -y
+update_app:
+  claude: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/claude-desktop.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade claude-desktop"]
+  chrome: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/google-chrome.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade google-chrome-stable"]
+  spotify: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/spotify.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade spotify-client"]
+  vscode: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/vscode.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade code"]
+  bruno: [flatpak update --user -y --noninteractive com.usebruno.Bruno]
+  whatsapp: [flatpak update --user -y --noninteractive com.ktechpit.whatsie]
+update_themselves: [steam, discord]
+
+chess: {names: [sno7i001], engine: /usr/games/stockfish, seconds: 0.12}   # his name on Chess.com, and the program that knows chess
+
+learn_songs: true           # remember title and address of the songs Spotify plays, so "play Helicopter" can open them. Only in state/songs.json

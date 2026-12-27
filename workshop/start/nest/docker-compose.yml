@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: new-back-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: new_back
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: new_back
+    ports:
+      - "127.0.0.1:5433:5432" # only this computer
+    volumes:
+      - new_back_pgdata:/var/lib/postgresql/data
+
+volumes:
+  new_back_pgdata:

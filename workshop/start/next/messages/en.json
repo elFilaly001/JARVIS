@@ -1,0 +1,9 @@
+{
+  "site": { "name": "New site", "description": "", "menu": "Menu", "language": "Language", "home": "Back to the home page", "missing": "This page isn't here", "saving": "Saving" },
+  "account": {
+    "login": "Log in", "register": "Create an account", "logout": "Log out", "name": "Name", "email": "Email address", "password": "Password", "passwordHint": "At least 8 characters",
+    "noAccount": "No account yet?", "haveAccount": "Already have an account?",
+    "nameMissing": "Write your name.", "emailWrong": "Write an email address, like anna@example.com.", "emailTaken": "This email address already has an account.",
+    "passwordShort": "Use at least 8 characters.", "loginWrong": "This email address and password don't belong together. After ten tries, wait a quarter of an hour."
+  }
+}

@@ -1,0 +1,180 @@
+"""Apps, websites, searches, Chrome's tabs and profiles. Only names from settings.yaml; an address is never made from what was said, but for a search."""
+import re
+import shlex
+import time
+import urllib.parse
+
+from . import keys, windows
+from .common import HOME, No, SETTINGS, does, flat, launch, number, listed, read_json, run, until
+
+APPS = SETTINGS["apps"]
+
+
+def _chrome(*what):
+    launch(*shlex.split(APPS["chrome"]["open"]), *what)
+
+
+@does("app.open")
+def open_app(name):
+    if windows.bring(lambda w: windows.is_app(w, name)):  # open already: that window
+        return ""
+    launch(*shlex.split(APPS[name]["open"]))
+    return ""
+
+
+@does("app.close")
+def close_app(name):
+    row = APPS[name]
+    if not row.get("close"):
+        raise No("I don't close the terminal, sir. I may be running in it.")
+    if row.get("tray"):
+        if not any(windows.is_app(w, name) for w in windows.every()):
+            raise No(f"{SETTINGS['say'].get(name, name)} has no window open, sir.")
+        return windows.close(name)
+    parts = shlex.split(row["close"])
+    worked, _ = run(*parts)
+    if not worked:
+        raise No(f"{SETTINGS['say'].get(name, name)} wasn't running, sir.")
+    if not until(lambda: not any(windows.is_app(w, name) for w in windows.every()), 5, 0.2):
+        raise No(f"{SETTINGS['say'].get(name, name)} is still open, sir. It may be asking about something unsaved.")
+    return ""
+
+
+@does("site.open")
+def open_site(name):
+    if any(shows(w, name) for w in windows.every()):
+        windows.bring(lambda w: shows(w, name))
+        return ""
+    _chrome(SETTINGS["sites"][name])
+    return ""
+
+
+@does("search")
+def search(what):
+    if not what:
+        raise No("What should I search for, sir?")
+    _chrome("https://www.google.com/search?q=" + urllib.parse.quote_plus(what[:200]))
+    return ""
+
+
+# ---- tabs ----
+_END = re.compile(r"\s+[-\u2013\u2014]\s+Google Chrome(?:\s+[-\u2013\u2014(].*)?$")
+_TITLES = {"twitter": re.compile(r"(?:^|/ )X$"), "google": re.compile(r"^Google$")}  # sites whose title doesn't hold their name
+
+
+def page(window):
+    return _END.sub("", window["title"]).strip()
+
+
+def shows(window, name):
+    """Is this a Chrome window with that page in front?"""
+    if not windows.is_app(window, "chrome"):
+        return False
+    return bool(_TITLES[name].search(page(window))) if name in _TITLES else flat(name).removesuffix("com") in flat(page(window))
+
+
+def _chrome_front():
+    now = windows.front()
+    if not windows.is_app(now, "chrome") and not (now := windows.bring(lambda w: windows.is_app(w, "chrome"))):
+        raise No("Chrome isn't open, sir.")
+    return now
+
+
+def _step(key, before, seconds=0.6):
+    """Press a key that changes the tab; the title that is in front then."""
+    keys.send(key)
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if (now := windows.front()) and now["title"] != before:
+            break
+        time.sleep(0.02)
+    if not windows.is_app(now, "chrome"):
+        raise No("Another window came to the front, sir.")
+    return now["title"]
+
+
+def _go(what):
+    """To the tab with this number or these words in its title, and be sure of it. Chrome does nothing when there is no tab N: only a title that changes proves it."""
+    n = number(what) if re.fullmatch(r"(?:the |tab |number )*\S+(?: tab| one)?", what.lower()) else None
+    if n is None and what:
+        if windows.bring(lambda w: shows(w, what)):
+            return
+        seen = [_chrome_front()["title"]]
+        for _ in range(40):
+            seen.append(_step("next_tab", seen[-1], 0.35))
+            if flat(what) in flat(_END.sub("", seen[-1])):
+                return
+            if len(seen) > 3 and seen[-2:] == seen[:2] and seen[0] != seen[1] or len(seen) > 7 and len(set(seen)) == 1:
+                break
+        raise No(f"I found no tab with {what} in its title, sir.")
+    title = _chrome_front()["title"]
+    n = 9 if n in (-1, 9) else n
+    if not 1 <= (n or 0) <= 9:
+        raise No("I can go to tab one to eight, or the last one, sir.")
+    first = _step("tab_9" if n == 9 else "tab_1", title)
+    if n in (1, 9):
+        return
+    time.sleep(0.15)
+    if _step(f"tab_{n}", first) == first:
+        raise No(f"I can't find a tab {n} for certain, sir.")
+
+
+@does("tab.goto")
+def goto_tab(what):
+    if not what:
+        raise No("Which tab, sir?")
+    with keys.keyboard():
+        _go(what)
+    return ""
+
+
+@does("tab.close")
+def close_tab(what):
+    with keys.keyboard():
+        if what and what != "current":
+            _go(what)
+        else:
+            _chrome_front()
+        keys.send("close_tab")
+    return ""
+
+
+@does("tab.new")
+def new_tab(_=""):
+    if not any(windows.is_app(w, "chrome") for w in windows.every()):
+        _chrome("chrome://newtab")
+        return ""
+    _chrome_front()
+    keys.send("new_tab")
+    return ""
+
+
+def _plain_key(key):
+    def do(_=""):
+        _chrome_front()
+        keys.send(key)
+        return ""
+    return do
+
+
+does("tab.next")(_plain_key("next_tab"))
+does("tab.previous")(_plain_key("previous_tab"))
+does("tab.reopen")(_plain_key("reopen_tab"))
+
+
+@does("chrome.profile")
+def profile(what):
+    """Names only, from Chrome's own list. "First" is the first one he made; the one Chrome began with comes last."""
+    known = read_json(f"{HOME}/.config/google-chrome/Local State", {}).get("profile", {}).get("info_cache", {})
+    rows = sorted(((d, str(v.get("name") or d)) for d, v in known.items()), key=lambda r: (r[0] == "Default", r[0]))
+    if not rows:
+        raise No("I can't read the profiles of Chrome, sir.")
+    if not what:
+        return f"You have {len(rows)} profiles, sir: {listed(n for _, n in rows)}."
+    hit = next((r for r in rows if flat(what) in flat(r[1])), None)
+    if not hit and (n := number(what)) and -1 <= n <= len(rows):
+        hit = rows[n - 1 if n > 0 else -1]
+    if not hit:
+        raise No(f"There is no profile {what}, sir. You have {listed(n for _, n in rows)}.")
+    _chrome(f"--profile-directory={hit[0]}", "chrome://newtab")
+    return ""

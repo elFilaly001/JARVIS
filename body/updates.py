@@ -1,0 +1,84 @@
+"""Updates of the system and of single apps: only the fixed lines of settings.yaml, one after the other, in the background. The password box is the system's own."""
+import os
+import re
+import shlex
+import subprocess
+import time
+
+from .common import No, SETTINGS, STATE, asks, behind, busy, does, read, run
+
+_LOG = f"{STATE}/update.log"
+_last = {"what": "", "said": "", "at": 0}
+_WHY = ((r"Could not get lock|dpkg frontend lock", "another update is using the package system, so wait for it"), (r"Temporary failure resolving|Could not resolve|Failed to fetch|unreachable", "it couldn't reach the download server"),
+        (r"dpkg was interrupted", "an earlier install was interrupted. It needs sudo dpkg --configure -a in a terminal"), (r"No space left", "the disk is full"), (r"Not authorized|Request dismissed|Error executing command as another", "the password box was cancelled"))
+
+
+def _apt():
+    return any(name != "packagekitd" for name in run("pgrep", "-l", "-x", "apt-get|apt|dpkg|unattended-upgr", seconds=3)[1].split()[1::2])
+
+
+def running():
+    return "update" in busy or _apt()
+
+
+def _begin(what, lines):
+    if running():
+        raise No("An update is running already, sir.")
+
+    def work():
+        with open(_LOG, "w", encoding="utf-8") as log:
+            for line in lines:
+                parts = shlex.split(line)
+                log.write(f"$ {line}\n")
+                log.flush()
+                code = subprocess.run(parts, stdout=log, stderr=subprocess.STDOUT, timeout=3600).returncode
+                if code:
+                    text = read(_LOG)
+                    why = "the password box was cancelled" if code in (126, 127) and parts[0] == "pkexec" else next((said for rx, said in _WHY if re.search(rx, text)), "its log says why, in state/update.log")
+                    _last.update(what=what, said=f"failed: {why}", at=time.time())
+                    raise No(f"The update of {what} failed, sir: {why}.")
+        _last.update(what=what, said="went well", at=time.time())
+        return f"The update of {what} is done, sir.{' Restart it to use the new version.' if what != 'the system' else ''}"
+    os.makedirs(STATE, exist_ok=True)
+    behind("update", f"updating {what}", work)
+    return "Your password goes in the box that opens, sir." if any(line.startswith("pkexec") for line in lines) else "I'll tell you when it's done, sir."
+
+
+@asks("update.system")
+def ask_system(_=""):
+    if running():
+        raise No("An update is running already, sir.")
+    out = run("apt-get", "-s", "upgrade", seconds=30)[1]
+    n = len(re.findall(r"^Inst ", out, re.M))
+    return f"I'll update the whole system and the Flatpak apps{f': {n} packages that I know of' if n else ''}. Shall I, sir?"
+
+
+@does("update.system")
+def system(_=""):
+    return _begin("the system", SETTINGS["update_system"])
+
+
+@asks("update.app")
+def ask_app(name):
+    said = SETTINGS["say"].get(name, name)
+    if name in SETTINGS["update_themselves"]:
+        raise No(f"{said} updates itself when it starts, sir.")
+    if name not in SETTINGS["update_app"]:
+        raise No(f"I can't update {said or 'that'} on its own, sir. I can update the whole system.")
+    if running():
+        raise No("An update is running already, sir.")
+    return f"Update only {said}, sir?"
+
+
+@does("update.app")
+def app(name):
+    ask_app(name)
+    return _begin(SETTINGS["say"].get(name, name), SETTINGS["update_app"][name])
+
+
+@does("update.status")
+def status(_=""):
+    if running():
+        text = read(_LOG)
+        return f"It's still running, sir, {'installing now' if re.search(r'^(?:Unpacking|Setting up)', text, re.M) else 'downloading' if 'Get:' in text else 'and may be waiting for your password'}."
+    return f"The update of {_last['what']} {_last['said']}, sir." if _last["what"] else "I haven't updated anything since I started, sir."

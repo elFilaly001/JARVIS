@@ -10,6 +10,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+from workshop.cage import SETTINGS
 from workshop.job import Job
 from workshop.work import check, work
 
@@ -40,8 +41,8 @@ def once(name, skill, answer=False):
         wrong = judge(job, name)
         used = sum(a.startswith("docs ") or " docs " in a for t, a in done.tools if t == "bash")
         os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
-        with open(os.path.join(HERE, "results", "skills.log"), "a", encoding="utf-8") as f:
-            f.write(f"\n===== {name} {'with' if skill else 'without'}\n{wrong}\n" + "\n".join(f"{t} {a[:200]}" for t, a in done.tools) + "".join(f"\n--- {r}\n{job.difference(r)[:4000]}" for r in job.changes() if r.endswith((".ts", ".tsx", ".css"))))
+        with open(os.path.join(HERE, "results", f"skills-{SETTINGS['model'].split('-')[-1]}.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n===== {name} {'with' if skill else 'without'}\n{done.seconds:.0f} s, stopped: {done.why or 'no'}\nHe said: {done.said[:600]}\n{wrong}\n" + "\n".join(f"{t} {a[:200]}" for t, a in done.tools) + "".join(f"\n--- {r}\n{job.difference(r)[:4000]}" for r in job.changes() if r.endswith((".ts", ".tsx", ".css"))))
         short = next((l for l in wrong.splitlines() if "Error" in l or "error" in l), wrong[-200:]).strip()[:220]
         print(f"{name:11} {'with   ' if skill else 'without'} {'right' if not wrong else 'wrong'}  {done.seconds:4.0f} s, {len(done.tools):2} steps, docs asked {used}x  {done.why[:80]} {short}", flush=True)
         return not wrong

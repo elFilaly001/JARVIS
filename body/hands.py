@@ -1,0 +1,95 @@
+"""The one door between the brain and the computer: what is there, what is going on, and doing one action.
+
+Every action is written to state/actions.log, by name and outcome; what he dictates, copies or reads out never gets in there.
+"""
+import re
+import time
+
+from . import apps, chessgames, clock, files, look, memory, music, news, pc, phone, projects, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
+from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, offers
+from .common import projects as project_folders
+
+_QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look"}  # what stands in "what" is his own business
+
+
+class Hands:
+    def __init__(self):
+        self.recent = []  # (when, action, what, well?)
+        self._names = {}
+
+    # ---- what there is ----
+    def names(self, what):
+        kept = self._names.get(what)
+        if kept and time.time() - kept[0] < (2 if what == "windows" else 60):
+            return kept[1]
+        got = {"apps": lambda: NAMES["apps"], "sites": lambda: list(SETTINGS["sites"]), "projects": lambda: list(project_folders()), "games": lambda: sorted(steam.games()), "windows": windows.names}[what]()
+        self._names[what] = (time.time(), got)
+        return got
+
+    def facts(self):
+        """The computer now, in words for the model."""
+        now = windows.every()
+        front = next((w for w in now if w["active"]), None)
+        song = music.playing()
+        rows = [f"It is {time.strftime('%A %d %B %Y, %H:%M')}.",
+                f"In front: {self._window(front) if front else 'nothing'}. Also open: {', '.join(dict.fromkeys(self._window(w) for w in now if w is not front)) or 'nothing'}.",
+                f"Music: {song['title']} by {song['artist']}, {'playing' if song['on'] else 'paused'}." if song else ""]
+        if running := [n for n, f in project_folders().items() if projects.ports_of(f)]:
+            rows.append(f"Projects that run: {', '.join(running)}.")
+        rows += [f"In the background you are {what}." for what in busy.values()] + [f"Timer: {t}." for t in clock.timers()]
+        if titles := news.recent():
+            rows.append("Headlines you just read to him: " + "; ".join(f"{n} {t}" for n, t in enumerate(titles, 1)))
+        rows += [f"You offered this and he has not said yes yet: {text}" for text, _ in offers[-1:]]
+        rows.append(chessgames.talk())
+        if self.recent:
+            rows.append("Last done: " + "; ".join(f"{a} {w} ({round((time.time() - at) / 60)} min ago{'' if well else ', did not work'})" for at, a, w, well in self.recent[-5:]))
+        if known := memory.facts():
+            rows.append("What he told you about himself (all you know about him):\n" + "\n".join(f"- {f}" for f in known))
+        return "\n".join(r for r in rows if r)
+
+    @staticmethod
+    def _window(w):
+        title = re.sub(r"(?: - (?:Google Chrome|Visual Studio Code))+$", "", w["title"])[:70]
+        return f"{windows.called(w)}{f' ({title})' if title and windows.is_app(w, 'chrome') or windows.is_app(w, 'vscode') else ''}"
+
+    # ---- doing ----
+    def question(self, action, what):
+        """A better question than the general one ("" = none), or (False, why it can't be done anyway)."""
+        try:
+            return QUESTION[action](what) if action in QUESTION else ""
+        except No as why:
+            log(f"NO {action}: {why}" if action not in _QUIET else f"NO {action}")
+            return False, str(why)
+        except Exception as problem:
+            log(f"BROKEN question {action}: {type(problem).__name__}: {str(problem)[:200]}")
+            return False, "Something went wrong there, sir. It's in my log."
+
+    def heard(self, text):
+        files.heard["text"] = text
+
+    @staticmethod
+    def notes(text):
+        """What his docs and lessons say about a question."""
+        from workshop import learn  # noqa: PLC0415  (the workshop needs the body first)
+        return learn.notes(text)
+
+    @staticmethod
+    def heard_text():
+        return files.heard.get("text", "")
+
+    def do(self, action, what):
+        """(went well?, what to say)."""
+        shown, began = "" if action in _QUIET else what, time.time()
+        if action not in DO:
+            log(f"MISSING {action}")
+            return False, "I can't do that yet, sir."
+        try:
+            said, well = DO[action](what) or "", True
+        except No as why:
+            said, well = str(why), False
+        except Exception as problem:
+            log(f"BROKEN {action} {shown}: {type(problem).__name__}: {str(problem)[:200]}")
+            return False, "Something went wrong there, sir. It's in my log."
+        log(f"{'DONE' if well else 'NO'} {action} {shown} ({time.time() - began:.1f} s){'' if well else ': ' + said}".rstrip())
+        self.recent = (self.recent + [(time.time(), action, shown, well)])[-10:]
+        return well, said

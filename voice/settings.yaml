@@ -1,0 +1,24 @@
+# Everything that can be set about how Jarvis hears and speaks.
+models: ~/Documents/JARVIS/models     # the speech models that are on this computer already (read only)
+
+# ---- his voice ----
+voice: {bm_lewis: 6, bm_daniel: 4}    # "Captain", your choice of 27 December 2026: shares of two British voices, no radio filter
+speed: 1.0                            # higher = faster. "Speak slower" changes it for good (state/voice.json)
+volume: 0.35                          # 0 to 1. "Speak louder" changes it too
+pause: 0.35                           # seconds of quiet between the sentences of a longer answer
+music_while_speaking: 0.25            # how much of the music's volume is left while he speaks
+say_as: {Dor: door, NestJS: Nest JS, Next.js: Next JS, pnpm: P N P M, CRUD: crud, cs2: CS 2, vscode: VS Code, SQLite: S Q lite}   # words the voice gets wrong
+
+# ---- his ears. Measured on the old Jarvis: change them only with a test ----
+wake: 0.3                             # how sure he must be that it was "Jarvis" (0 to 1)
+wake_look: 0.008                      # a weaker sign than that is looked at with speech-to-text first
+end_silence: 1.0                      # seconds of quiet that end what you say
+first_wait: 1.0                       # after "Jarvis": how long he waits for the rest before he chirps
+stay_awake: 30                        # seconds he goes on listening after an answer, without his name
+mic_volume: 46                        # percent; other programs turn the microphone down
+sounds: true                          # the short chirps
+hear: [Jarvis, VS Code, NestJS, Next.js, React, React Native, Node.js, TypeScript, JavaScript, Prisma, Prisma Studio, Docker, Docker container, docker compose, Postgres, MongoDB, SQLite, GitHub, pnpm, npm, JWT, API, DTO, CRUD, Tailwind, shadcn, localhost, YouTube, CS2, teach yourself, update yourself, restart yourself, back end, front end]   # words he should expect
+
+# ---- when he is quiet: the microphone is really closed ----
+call_apps: [discord, webrtc voiceengine, zoom, teams, skype]   # one of these uses the microphone = you are in a call
+sleep_minutes: 60                     # "go to sleep" without a time
