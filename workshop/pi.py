@@ -112,7 +112,7 @@ class Step:
                     what = str(args.get("command") or args.get("path") or args.get("pattern") or "")
                     tools.append((record["toolName"], what))
                     self.doing = f"{record['toolName']} {what}"[:160]
-                    self.tell(self.doing)
+                    self.tell(f"{record['toolName']} {json.dumps(args, ensure_ascii=False)[:700]}")
                     call = json.dumps([record["toolName"], args], sort_keys=True)
                     same = [call, same[1] + 1 if call == same[0] else 1]
                     if same[1] == 3:  # a model that reads the same file for ever: told once, stopped when it doesn't help
@@ -120,12 +120,14 @@ class Step:
                     elif same[1] >= 7:
                         self.stop(f"he went in circles with: {self.doing}")
                 elif kind == "tool_execution_end" and record.get("isError"):
+                    self.tell(f"   ERROR {_text((record.get('result') or {}).get('content'))[:500]}")
                     error = _same(_text((record.get("result") or {}).get("content")), what)
                     errors[error] += 1
                     if errors[error] >= SETTINGS["same_error"]:
                         self.stop("the same error came back three times")
                 elif kind == "message_end" and (message := record.get("message") or {}).get("role") == "assistant":
                     said = _text(message.get("content")) or said
+                    self.tell(f"   SAYS {_text(message.get('content')).strip()[:500]} [{message.get('stopReason')}]")
                     broken = message.get("errorMessage") or "" if message.get("stopReason") == "error" else ""
                 elif kind == "turn_end":
                     turns += 1

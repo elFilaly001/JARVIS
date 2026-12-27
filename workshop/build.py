@@ -101,12 +101,17 @@ class Work:
         """One order for one role. The files that are fixed are put back after it, whatever he did to them."""
         if _now["stopped"]:
             raise Stopped
-        done = work(self.job, role, order, checks, keep=self.keep(), skills=skills, rounds=rounds, watch=_watch, tell=lambda what: None, repair=repair)
+        done = work(self.job, role, order, checks, keep=self.keep(), skills=skills, rounds=rounds, watch=_watch, tell=self.trace, repair=repair)
         _now["step"] = None
         log(f"WORKSHOP {self.name}: {role} {'done' if done.well else 'NOT done'} in {done.rounds} rounds, {done.seconds:.0f} s{'' if done.well else ': ' + ' '.join(done.why.split())[:300]}")
         if _now["stopped"] or done.why == "you said stop":
             raise Stopped
         return done
+
+    def trace(self, what):
+        """Everything he tries, beside the job: without it nobody can see why a step fails."""
+        with open(f"{self.home}/trace.txt", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} {what}\n")
 
     def keep(self):
         return [r for r in jobs.files(self.base) if r in self.fixed]
