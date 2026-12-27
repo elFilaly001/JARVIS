@@ -20,8 +20,12 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - `behind(name, saying, work)` = in the background; `later(text, yes)` = say it when he is free, and what a yes to it does.
 - `keys.py`: only the shortcuts in its list, only in the window they belong to. `vscode.type_line`: only the constants in `projects.LINES`. No other typing, no clicks but in Spotify, Steam and YouTube.
 
+- `look.py`: looking runs on the processor, so every picture is made small first (640 wide to find a button, 960 to read): 5 s instead of 54 s. For a small sign give `ask_window` only the corner it is in.
+
 ## The voice (`voice/`)
 - Parakeet and Kokoro on the processor, with the models of the old Jarvis (read only). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
+- No beeps (user, 27 December: "remove the beeping"): the icon in the top bar shows when he listens.
+- To test his ears without the user: a pretend microphone (`module-null-sink`, linked with `pw-link`; `pactl move-source-output` is remembered by the system and once left him on the real one).
 - `quiet.why()`: game, call or sleep = the microphone is really closed. `.venv` was copied from the old one, nothing was downloaded.
 
 ## The workshop (`workshop/`)

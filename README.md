@@ -95,19 +95,22 @@ Say it: "no, I meant ...". He remembers it, in `state/examples.yaml`. You can re
 cd ~/Documents/JARVIS-2/test && ./old.sh && python3 score.py results/old.json
 ```
 
-## The number to beat (27 December 2026)
-| Group | Right | Asked back | Did nothing useful | Did something wrong |
-|---|---|---|---|---|
-| exact | 34 of 37 (91%) | 2 | 1 | 0 |
-| misheard | 49 of 52 (94%) | 0 | 1 | 2 |
-| follow-up | 26 of 28 (92%) | 1 | 1 | 0 |
-| correction | 17 of 20 (85%) | 2 | 1 | 0 |
-| steps | 15 of 19 (78%) | 0 | 3 | 1 |
-| look | 18 of 18 (100%) | 0 | 0 | 0 |
-| talk | 17 of 17 (100%) | 0 | 0 | 0 |
-| build | 13 of 13 (100%) | 0 | 0 | 0 |
-| nonsense | 22 of 23 (95%) | 0 | 0 | 1 |
-| **all real ones** | 211 of 227 (92%) | 5 | 7 | 4 |
-| **new wordings** | 13 of 24 (54%) | 1 | 9 | 1 |
+## The score (27 December 2026)
+Right answers. "Open" sentences are also his examples (never the one that is being asked); the ones kept aside he has never seen.
 
-A second run gave the same total within 1 sentence. Rules without the model answered 172 of the 251.
+| Group | New, open | Old, open | New, kept aside | Old, kept aside |
+|---|---|---|---|---|
+| exact | 29 of 29 | 26 | 8 of 8 | 8 |
+| misheard | 39 of 41 | 39 | 9 of 11 | 10 |
+| follow-up | 20 of 22 | 20 | 6 of 6 | 6 |
+| correction | 15 of 15 | 13 | 5 of 5 | 4 |
+| steps | 14 of 15 | 11 | 2 of 4 | 4 |
+| look | 14 of 14 | 14 | 4 of 4 | 4 |
+| talk | 13 of 13 | 13 | 4 of 4 | 4 |
+| build | 10 of 10 | 10 | 3 of 3 | 3 |
+| nonsense left alone | 18 of 18 | 17 | 5 of 5 | 5 |
+| new wordings | 4 of 4 | 1 | 14 of 20 | 12 |
+| **all** | **176 of 181** | 164 | **60 of 70** | 60 |
+| did something wrong | 4 | 3 | 1 | 2 |
+
+Half of the answers come within 1.6 seconds.

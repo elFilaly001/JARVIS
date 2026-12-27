@@ -1,6 +1,9 @@
 # JARVIS 2: the plan (phase 0, 27 December 2026)
 
-The idea holds. Six things in `REBUILD_PROMPT.md` need a change. Nothing is installed or built yet.
+**Where it stands (27 December 2026, afternoon):** everything is written, and the testing goes on. The phases below are history: you said "stop testing build everything 1st then test".
+The model is now Qwen4 (35B, in llama.cpp) and no longer `qwen3.5:9b` in Ollama; what is said below about Ollama was measured before that.
+
+The idea holds. Six things in `REBUILD_PROMPT.md` needed a change.
 
 ## What is right
 - The PC, the programs and the only model (`qwen3.5:9b`) are as described.
@@ -25,7 +28,7 @@ Measured for number 3, time to Jarvis's first word while Qwen is busy: 7.7 s if 
 wait), **0.3 s if Pi is stopped first**, 6.9 s if the old Jarvis with his own setting comes in between.
 
 Smaller corrections
-- Pi downloads 27 MB, but takes 125 MB on disk (121 packages).
+- Pi downloads 27 MB, but takes 173 MB on disk (121 packages).
 - Pi may overlook a skill, so Jarvis calls the skill by name instead of hoping.
 - Qwen's standard settings suit chat, not code (very free, thinking on). I set them for the workshop and check that they arrive.
 - The small test has 66 sentences, not 50, so "36 against 39" has to be measured again.
