@@ -40,6 +40,8 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - "One moment, sir." after `word_after` seconds (user: "add something to say while thinking soo i know that he heard me"); never before a reflex.
 - Parakeet and Kokoro on the processor, with the models in `models/` (only read). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
 - No beeps (user, 27 December: "remove the beeping"): the icon in the top bar shows when he listens.
+- `popup.py` (user, 27 December: "an animated pop up when i talk"): the sign at the bottom of the screen. `jarvis.py` starts it and writes the mode and a loudness (only of speech, from `Ears._record`) into its pipe, never a word of what was said; it ends when the pipe closes. System Python, no package: `wl_shm` and the layer shell through `body/wayland.py`.
+  It must never take a key or a click (`keys.py` and the clicks count on that), and `tell` must never wait. Test the real way with a transparent picture; `--show` only when he agreed.
 - To test his ears without the user: a pretend microphone (`module-null-sink`, linked with `pw-link`; `pactl move-source-output` is remembered by the system and once left him on the real one).
 - `quiet.why()`: game, call or sleep = the microphone is really closed. `.venv` was copied from the old one, nothing was downloaded.
 

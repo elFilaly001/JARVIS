@@ -9,6 +9,7 @@ Pure Python, no extra packages. The connection is always closed, also when somet
 """
 import array
 import os
+import select
 import socket
 import struct
 
@@ -110,6 +111,15 @@ class Client:
             if not (chunk := self.socket.recv(65536)):
                 raise RuntimeError("compositor closed the connection")
             self._buffer += chunk
+
+    def arrived(self, handler):
+        """Hand over what has come in, without waiting."""
+        while select.select([self.socket], [], [], 0)[0]:
+            if not (chunk := self.socket.recv(65536)):
+                raise RuntimeError("compositor closed the connection")
+            self._buffer += chunk
+        for event in self._messages():
+            handler(*event)
 
     def roundtrip(self, handler=lambda *_event: None):
         """Everything sent so far has been handled by the compositor, and its events by handler."""

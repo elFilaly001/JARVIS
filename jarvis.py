@@ -19,6 +19,7 @@ import threading
 import time
 import traceback
 
+import popup
 from body import clock, common, music, watch
 from body.common import DO, No, ROOT, STATE, busy, log, offers, waiting
 from body.hands import Hands
@@ -35,11 +36,13 @@ class Status:
     """What he is doing, for the icon in the bar: a word every two seconds, never what was said."""
 
     def __init__(self):
-        self.mode = "starting"
+        self.mode, self.popup = "starting", None
         threading.Thread(target=self._beat, daemon=True).start()
 
     def set(self, mode):
         self.mode = mode
+        if self.popup:
+            self.popup.tell(mode)
         self._write()
 
     @contextlib.contextmanager
@@ -79,6 +82,9 @@ class Jarvis:
             names = [n for what in ("apps", "sites", "projects", "games") for n in self.hands.names(what)]
             self.ears = listen.Ears([*names, *(f"{p} project" for p in self.hands.names("projects")), *mind.SETTINGS["music"]])
             self.ears.other = self.not_him
+            if self.settings["popup"]:
+                self.status.popup = popup.Popup()
+                self.ears.loud = self.status.popup.tell
             threading.Thread(target=self.voice.prepare, daemon=True).start()
 
     # ---- his own actions ----

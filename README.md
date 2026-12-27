@@ -10,6 +10,10 @@ Only one Jarvis can run: the old one must be off. To type instead of talking:
 ```bash
 cd ~/Documents/JARVIS && .venv/bin/python jarvis.py --text
 ```
+While you talk with him a small sign moves at the bottom of the screen: bars follow your voice, dots = he thinks, a wave = he speaks, amber with "Yes or no?" = he waits for your answer. Small and dim = he still listens, you don't need his name. It takes no clicks and no keys. `popup: false` in `voice/settings.yaml` turns it off. To see all signs:
+```bash
+cd ~/Documents/JARVIS && /usr/bin/python3 popup.py --show
+```
 The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes, wake up, show what was said.
 
 ## What you can say

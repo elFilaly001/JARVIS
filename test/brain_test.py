@@ -460,5 +460,31 @@ class Brain(unittest.TestCase):
         self.assertFalse([r["say"] for r in examples.Examples(None).rows if examples.plain(r["say"]) in aside])
 
 
+class PopupTest(unittest.TestCase):
+    def test_follows_his_voice_and_fades(self):
+        import popup
+        sign, now = popup.Sign(), time.time()
+
+        def steps(line, count=30):
+            nonlocal now
+            for _ in range(count):
+                sign.hear(line)
+                now += 0.1
+                shown = sign.step(now)
+            return shown
+        self.assertFalse(steps("waiting"))
+        sign.hear("hearing")
+        self.assertTrue(steps("-20"))
+        self.assertGreater(max(sign.levels), 0.8)
+        steps("-99")
+        self.assertLess(max(sign.levels), 0.05)
+        self.assertFalse(steps("waiting"))
+
+    def test_a_dead_sign_never_stops_him(self):
+        import popup
+        with unittest.mock.patch.object(popup.subprocess, "Popen", side_effect=OSError):
+            popup.Popup().tell("hearing")
+
+
 if __name__ == "__main__":
     unittest.main()

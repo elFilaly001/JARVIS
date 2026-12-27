@@ -105,6 +105,7 @@ class Ears:
         self.expect([*SETTINGS["hear"], *names])
         from .who import Who
         self.who, self.other, self._refused = Who(), lambda sound: None, 0
+        self.loud = lambda decibels: None  # how loud he speaks, for the sign on the screen
         self.mic, self.score, self.cut, self._volume_at = None, 0.0, False, 0.0
 
     # ---- speech to text ----
@@ -280,7 +281,9 @@ class Ears:
         over, self._over = collections.deque([*self._over][-4:]), ()  # who answers fast begins in the pause after his last word
         while True:
             frame = over.popleft() if over else mic.read()
-            if self._speech(frame):
+            speaks = self._speech(frame)
+            self.loud(round(20 * np.log10(max(1.0, float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))) / 32768)) if speaks else -99)
+            if speaks:
                 if not started:
                     frames = list(before)  # the first sound of the first word
                 started, quiet, looked, self._known = True, 0.0, False, None
