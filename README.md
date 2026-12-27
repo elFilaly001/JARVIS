@@ -33,7 +33,7 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
 | Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "click rematch", "scroll down", "full screen". It takes about 12 seconds: he looks twice before he presses |
 | Chess moves on Chess.com | "knight to f3", "e2 to e4", "e takes d5", "castle". You name the move, he plays it; he never suggests one during a game |
-| Chess mode | "switch to chess mode" or "activate chess mode": from then on you only say your moves, without "Jarvis". Also "resign", "draw", "rematch", "new game". He leaves everything else alone. "Leave chess mode" ends it, and so do 20 minutes without a move |
+| Chess mode | "activate chess mode": from then on you only say your moves, without "Jarvis". Also "resign", "draw", "rematch", "new game". He leaves everything else alone. "Leave chess mode" ends it, and so do 20 minutes without a move |
 | Short orders of your own | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time"; "which routines do you have?", "forget movie time" |
 | Your day | "give me my briefing": reminders, what waits for your yes, the computer, three headlines |
 | Your voice | "learn my voice", "listen to everybody again" |

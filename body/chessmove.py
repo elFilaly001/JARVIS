@@ -60,9 +60,11 @@ def said(move):
 
 
 def mode(text):
-    """"on", "off" or "": does he ask for the chess mode? It has a name of its own, so code can tell."""
+    """"on", "off", "how" or "": does he ask for the chess mode? It has a name of its own, so code can tell."""
     if not re.search(r"\bch(?:ess|est)[ -]?mode\b", text, re.I) or len(text.split()) > 10 or re.search(r"\b(?:what|how|why|does|is|was)\b", text, re.I):
         return ""
+    if re.search(r"\bswitch (?:back )?to\b", text, re.I):
+        return "how"  # taken out by the user: it sounds like "switch to the ... tab". He says the right words, so that nobody goes looking for a tab
     return "off" if re.search(r"\b(?:leave|exit|end|stop|quit|close|deactivate|disable|off|finish|done|over|no more)\b", text, re.I) else "on"
 
 

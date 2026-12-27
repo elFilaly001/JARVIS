@@ -159,6 +159,8 @@ class Jarvis:
         if re.search(r"\boff\b", what, re.I):
             was, self.chess = self.chess, False
             return "Chess mode is off, sir." if was else "It wasn't on, sir."
+        if what == "how":
+            return "Say: activate chess mode, sir."
         chessmove.show()
         self.chess = True
         return "Chess mode, sir. Just say your moves. To end it, say: leave chess mode."

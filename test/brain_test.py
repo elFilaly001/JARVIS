@@ -377,10 +377,12 @@ class Brain(unittest.TestCase):
             him._moves()
         self.assertEqual(said, ["Knight to F three.", "E two to E four", "what time is it?", "click resign"])
         self.assertEqual(told, ["Chess mode is off, sir."])
+        self.assertEqual(him.chess_mode("how"), "Say: activate chess mode, sir.")
+        self.assertFalse(him.chess)
         self.assertEqual(len(kept), 3)
         self.assertFalse(him.chess)
         self.assertEqual([chessmove.whole(t) for t in ("knight to f3", "e2 to e4", "e two", "castle", "hello")], [True, True, False, False, False])
-        for text, right in (("Switch to chess mode.", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
+        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
             self.assertEqual(chessmove.mode(text), right, text)
 
     def test_he_hears_of_clicking_only_where_he_may_click(self):
