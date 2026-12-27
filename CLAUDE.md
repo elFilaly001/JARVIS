@@ -30,6 +30,9 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - `known.py`: words that did the same thing twice are done without the model (0.1 s, not 2.5 s); a "no" takes them out. Only free actions, never with "it" or "that". No picture work until 40 s after he spoke.
 - What he calls wrong is never done a second time, and only a name he really said becomes a lesson (`mind.did`). A site in the making stands in `common.making`: it has a name before it has a folder.
 - An order for the workshop during a job is kept (`build._after`) and asked when the job is done.
+- A question must sound like one (user, 27 December: "how am i supposed to know it a questiion ?"): "Shall I ..., sir? Yes or no?". Until the answer the music stays low (`Voice.keep_low`): a "yes" was heard 8 of 30 times over a loud video, 25 over a low one.
+  A yes up to 40 s too late counts, only for exactly that question, never for what deletes (`Jarvis.unheard`). While music plays, something unclear without his name is a line of the song: no answer.
+- "I'll ..." with nothing done is never spoken (`mind.PROMISE`; he said "I'll kill whatever's holding those ports" and did nothing).
 - "Uh" and "okay" (`name.NOTHING`) never go to the model and never end the talk; two noises in a row do. What sounded a little like his name and wasn't stands in `state/talk.txt` as "(not for me?)".
 - "One moment, sir." after `word_after` seconds (user: "add something to say while thinking soo i know that he heard me"); never before a reflex.
 - Parakeet and Kokoro on the processor, with the models of the old Jarvis (read only). The voice is "Captain": Lewis 6, Daniel 4 (user's choice). Never clone the voice of an actor.
@@ -43,6 +46,8 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - A base may only use packages that lie in the pnpm store of this PC (`--offline`): look before you change a version.
 - The judge must find a planted mistake before it is trusted: a new check = a new line in `BROKEN` in `test/build_test.py`. The sample site in `test/judge` must stay without a remark.
 - A table that nothing ever fills is a mistake: the first garage opened well, but its services were empty and nobody could book (27 December). "0 problems" with something in `untested` is no success.
+- Speed (user, 27 December: "can we make it faster ?"): look in `state/jobs/<name>/trace.txt` where the time goes before you change anything. What helped: code checks the tables in a second (`trial/data.mjs`) and he writes tests only for rules code can't see (14 minutes -> 2);
+  the files a step needs come with its order (`Site._given`), each "open this" is an answer of its own; no trying out by hand; llama.cpp guesses ahead (`--spec-type ngram-mod`: 152 instead of 67 pieces a second when he changes a file, the same text).
 - `repairs.py`: a mistake is kept when it is really gone, in the checks AND in the browser of the trial; `before(role)` tells him his five most frequent ones at the start of a job.
 - The database holds a rule ("once") by a UNIQUE index. Looking first and then saving let six bookings through.
 - A folder is only called ready after the finished folder itself compiled: once `lib/data` was left behind.

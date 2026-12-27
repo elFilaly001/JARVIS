@@ -211,7 +211,8 @@ class Site(Work):
         for rel in names:  # what never changes stands first: the model remembers a beginning it has read before
             if os.path.isfile(f"{self.folder}/{rel}") and len(text) + len(one := read(f"{self.folder}/{rel}")) < 60000:
                 text += f"===== {rel}\n{one.rstrip()}\n\n"
-        return text + "===== end of the files\nThat is how these files are now. Don't open them again, open only what isn't here.\n\nYour order: "
+        others = [r for r in jobs.files(self.folder) if r not in names and not r.startswith((".trial", "data/", "app/fonts/"))]
+        return text + f"===== end of the files\nAlso there: {', '.join(others)}\nThat is how these files are now. Don't open them again, open only what isn't here.\n\nYour order: "
 
     def _coder(self, order, checks=None, rounds=None, repair=False, more=()):
         done = self.do("coder", self._given(more) + order, checks or self._tests(), CODER, rounds, repair)

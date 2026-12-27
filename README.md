@@ -30,7 +30,9 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
 | Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?" |
 
-He asks once before he starts, stops, writes or deletes something. While he speaks, "Jarvis, stop" silences him.
+He asks once before he starts, stops, writes or deletes something: "Shall I start the garage, sir? Yes or no?". The music stays low until you answered, and a "yes" up to 40 seconds late still counts.
+While he speaks, "Jarvis, stop" silences him. What you said twice in the same words he does at once the third time, without thinking.
+"Stop Taxi" stops everything of it: website, phone app, database and emulator.
 While a game or a call runs, his microphone is closed and Qwen4 leaves the graphics card.
 When he has to think longer than a second he says "One moment, sir.", so you know he heard you.
 
@@ -50,7 +52,9 @@ When he has to think longer than a second he says "One moment, sir.", so you kno
 | `state/repairs.json` | mistakes he made while building, how often, and what helped. He hears them before the next job |
 | `state/habits.json` | what you often ask, with its score and the last day; only names of apps, sites and projects |
 | `state/curious.json` | subjects you asked about, and questions he had no answer to |
-| `state/talk.txt`, `state/actions.log` | what was said, what he did |
+| `state/talk.txt`, `state/actions.log` | what was said, what he did. "(not for me?)" = he heard something and wasn't sure it was his name |
+| `state/known.json` | what he does without thinking, and how often it was right |
+| `state/jobs/<name>/trace.txt` | every step of a website he builds: when one takes long, the reason stands there |
 | `body/settings.yaml`, `brain/settings.yaml`, `voice/settings.yaml`, `workshop/settings.yaml` | everything you can set, with a note on each line |
 
 You can read and change all of them.
@@ -58,7 +62,7 @@ You can read and change all of them.
 ## How a website is made
 1. He tells you the plan in two sentences and asks once.
 2. A writer makes the texts, a designer the look, a coder the pages, one at a time. The project set-up, the database door and the login are ready code.
-3. Code decides whether it is finished: it opens every page in a real browser, sends every form, asks for the same thing six times at the same moment, and tries to get in as a stranger.
+3. Code decides whether it is finished: it opens every page in a real browser, sends every form, asks for the same thing six times at the same moment, and tries to get in as a stranger. It also looks as a visitor does: can I see what I chose, do I see that it worked, must I type it all again after a refusal?
 4. It goes into a new folder in Documents with a `jarvis.md` that says what it is and what is still open. "Undo it" puts it in the trash.
 
 A project you have already is worked on in a copy. You hear what changed, "show me" opens the lines, and only your yes brings it in.
