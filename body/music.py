@@ -162,10 +162,13 @@ def _like(want):
         raise No("Spotify has no window open, sir.")
     try:
         time.sleep(0.4)
-        saved = look.ask_window("At the bottom left of this Spotify window, next to the title of the song that plays, is a small round button: a green circle with a check mark (saved), or a circle with a plus (not saved). Which is it?", ["saved", "not saved"])
+        see = lambda: look.ask_window("This is the bottom left corner of the Spotify window. Next to the title of the song is a small round button: a green circle with a check mark (saved), or a circle with a plus (not saved). Which is it?", ["saved", "not saved"], (0, 0.88, 0.33, 1))
+        saved = see()
         if saved != ("saved" if want else "not saved"):
             keys.send("like")
-            time.sleep(0.5)
+            time.sleep(1)
+            if see() == saved:
+                raise No("Spotify didn't take it, sir.")
             return f"{now['title']} {'is saved' if want else 'is no longer saved'}, sir."
         return f"{now['title']} {'was saved already' if want else 'was not saved'}, sir."
     finally:

@@ -9,6 +9,7 @@ import threading
 import time
 
 from . import updates
+from . import files
 from .common import HOME, No, asks, behind, busy, does, listed, log, read, run, size
 
 _POWER = {"sleep": "suspend", "restart": "reboot", "shutdown": "poweroff"}
@@ -103,6 +104,8 @@ def _card():
 
 @does("pc.health")
 def health(_=""):
+    """Only what he asked for: all of it took half a minute to say."""
+    asked = files.heard.get("text", "").lower()
     before, all0, idle0 = _ticks()
     time.sleep(0.6)
     after, all1, idle1 = _ticks()
@@ -116,9 +119,18 @@ def health(_=""):
     vram, used, load = _card()
     cpu, gpu, disk = _heat("k10temp", "coretemp"), _heat("amdgpu"), shutil.disk_usage("/")
     top = [(n, round(100 * t / passed)) for n, t in by.most_common(2) if t / passed > 0.04]
-    said = [f"The processor is {round(100 * (1 - (idle1 - idle0) / passed))} percent busy{f' at {cpu} degrees' if cpu else ''}", f"the graphics card {load} percent{f' at {gpu} degrees' if gpu else ''}, with {size(used)} of {size(vram)} in use" if vram else "",
-            f"{size(whole - free)} of {size(whole)} of memory are used", f"{size(disk.free)} of the disk are free"]
-    return f"{listed([s for s in said if s])}, sir." + (f" The busiest: {listed(f'{n} with {p} percent' for n, p in top)}." if top else "") + (" The disk is nearly full." if disk.free < disk.total / 10 else "")
+    parts = {r"processor|\bc ?p ?u\b|usage": f"the processor is {f'at {cpu} degrees and ' if cpu else ''}{round(100 * (1 - (idle1 - idle0) / passed))} percent busy",
+             r"graphic|\bg ?p ?u\b|video card|usage": f"the graphics card is {f'at {gpu} degrees and ' if gpu else ''}{load} percent busy, with {size(used)} of {size(vram)} in use" if vram else "I see no graphics card I can read",
+             r"memory|\bram\b": f"{size(whole - free)} of {size(whole)} of memory are used", r"disk|storage|space": f"{size(disk.free)} of the disk are free"}
+    said = [text for words, text in parts.items() if re.search(words, asked)]
+    if not said:
+        said = [f"the processor is at {cpu} degrees" + (f" and the graphics card at {gpu}" if gpu else "")]
+        if load > 80 or passed and (idle1 - idle0) / passed < 0.2 or free < whole / 10:
+            said.append("it is working hard")
+    if top and re.search(r"slow|busy|why|what.s using|who|heavy", asked):
+        said.append(f"the busiest is {listed(f'{n} with {p} percent' for n, p in top)}")
+    text = listed(said)
+    return f"{text[0].upper()}{text[1:]}, sir." + (" The disk is nearly full." if disk.free < disk.total / 10 else "")
 
 
 # ---- what fills the disk: one look at the lowest priority, as he himself, nothing is deleted ----

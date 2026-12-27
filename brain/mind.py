@@ -93,6 +93,8 @@ def sounds_like(action, what, text, talk=""):
         cues = [n.replace(" ", "") for n in names] + [w for w in names[0].split() if len(w) > 3]
         before = examples.plain(talk)
         return max(_alike(c, heard) for c in cues) >= 0.6 or any(f" {n} " in f" {before} " for n in names)
+    if kind and len(what) > 4 and set(examples.plain(what).split()) <= set(words):
+        return True  # he said the name itself, word for word ("put on some Tame Impala")
     if action == "calc":
         return any(c.isdigit() for c in what)
     cues = [w for w in examples.plain(f"{action} {ACTIONS[action][1]}").split() if len(w) > 2 and w not in LITTLE]
