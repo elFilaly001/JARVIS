@@ -41,7 +41,7 @@ class Cage:
         self.own = tempfile.mkdtemp(prefix="jarvis-cage-")
         with open(os.path.join(self.own, "hosts"), "w", encoding="utf-8") as f:
             f.write("127.0.0.1 localhost\n")
-        self.gate = Gate(os.path.join(self.own, "gate.sock"), SETTINGS["model"], SETTINGS["ollama"], SETTINGS["think"]) if gate else None
+        self.gate = Gate(os.path.join(self.own, "gate.sock"), SETTINGS["model"], SETTINGS["address"], SETTINGS["think"]) if gate else None
 
     def __enter__(self):
         return self

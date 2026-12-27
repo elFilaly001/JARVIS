@@ -3,13 +3,14 @@
 A new start. The plan is in [PLAN.md](PLAN.md). Done: phase 0 (the plan), phase 1 (the test) and phase 2 (the workshop).
 
 ## The workshop
-Here the coding agent Pi works, with Qwen on your own graphics card. It works in a cage: it sees one folder, a COPY of the project, and nothing
+Here the coding agent Pi works, with Qwen4 on your own graphics card. It works in a cage: it sees one folder, a COPY of the project, and nothing
 else of your computer. No internet, no home folder, no passwords. When it is done, Jarvis tests the result himself, shows what changed, and
 only your yes brings it over. "Undo it" puts everything back.
 
 | What | File |
 |---|---|
 | Settings: which model, how long, how much memory | `workshop/settings.yaml` |
+| Qwen4 itself: 28 GB of files, and `download.sh` to get them again | `~/Models/qwen4/` |
 | What Pi knows of each subject, one page each | `workshop/skills/` |
 | The attempts to break out, which must all fail | `test/cage_test.py` |
 
@@ -20,6 +21,13 @@ cd ~/Documents/JARVIS-2 && python3 test/cage_test.py
 cd ~/Documents/JARVIS-2 && python3 test/repair.py --show
 ```
 The second one lets Pi repair three small bugs while you watch (about a minute and a half; the old Jarvis should sleep meanwhile).
+
+Qwen4 takes almost the whole graphics card (16 of 17 GB). It loads by itself when a job starts, and leaves after 5 quiet minutes or at once when a game
+starts. To free the card yourself:
+
+```bash
+cd ~/Documents/JARVIS-2 && python3 -m workshop.model stop
+```
 
 ## The test
 - `test/sentences.yaml`: 227 sentences you really said and 24 new ones, each with the right action. You can read and change it.

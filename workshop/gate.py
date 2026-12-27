@@ -1,6 +1,6 @@
-"""The gatekeeper: the only way out of the cage. It lets one thing through, a chat with ONE model in Ollama.
+"""The gatekeeper: the only way out of the cage. It lets one thing through, a chat with ONE model.
 
-Ollama itself would also delete models or download from the internet for whoever asks. So nothing is passed on as it comes:
+A model server can do more than chat for whoever asks (Ollama would delete models or download from the internet). So nothing is passed on as it comes:
 the request is read, only known fields are kept, and the model's name is written in here.
 
 `hold()` gives the model back to Jarvis at once: the answer that is being written is dropped and asked again after `release()`.
@@ -13,6 +13,8 @@ import os
 import socketserver
 import threading
 
+from . import model as qwen
+
 FIELDS = ("messages", "tools", "tool_choice", "max_tokens", "stop", "response_format")
 BIGGEST = 30_000_000  # bytes of one request, pictures included
 WAIT = 5  # seconds between the signs of life while the model thinks
@@ -23,7 +25,7 @@ class Refused(Exception):
 
 
 def clean(raw, model, think):
-    """What may go to Ollama, made anew from what came."""
+    """What may go to the model, made anew from what came."""
     try:
         asked = json.loads(raw)
         kept = {k: asked[k] for k in FIELDS if asked.get(k) is not None}
@@ -34,14 +36,14 @@ def clean(raw, model, think):
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refused("not a chat request") from exc
     kept["max_tokens"] = min(int(asked.get("max_tokens") or asked.get("max_completion_tokens") or 8192), 16384)
-    return {**kept, "model": model, "stream": True, "stream_options": {"include_usage": True}, "reasoning_effort": "medium" if think else "none"}
+    return {**kept, "model": model, "stream": True, "stream_options": {"include_usage": True}, "chat_template_kwargs": {"enable_thinking": bool(think)}}
 
 
 class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
 
-    def __init__(self, path, model, ollama="127.0.0.1:11434", think=False):
-        self.path, self.model, self.ollama, self.think = path, model, ollama, think
+    def __init__(self, path, model, address, think=False):
+        self.path, self.model, self.address, self.think = path, model, address, think
         self.free = threading.Event()
         self.free.set()
         self.closed, self.asking, self.lock = False, set(), threading.Lock()
@@ -74,7 +76,7 @@ class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 
 class _Line(http.client.HTTPConnection):
-    """A call to Ollama that can be cut from another thread, also when the answer is already coming (http.client forgets the socket then)."""
+    """A call to the model that can be cut from another thread, also when the answer is already coming (http.client forgets the socket then)."""
     wire = None
 
     def connect(self):
@@ -140,8 +142,10 @@ class _Door(http.server.BaseHTTPRequestHandler):
         try:
             while not gate.closed:
                 gate.free.wait()
-                line = _Line(gate.ollama, timeout=600)
+                line = _Line(gate.address, timeout=600)
                 try:
+                    if gate.address == qwen.SETTINGS["address"]:
+                        qwen.ready(closed=lambda: gate.closed)  # loads it, or waits until a game is over
                     line.connect()
                     with gate.lock:
                         gate.asking.add(line)
@@ -155,7 +159,7 @@ class _Door(http.server.BaseHTTPRequestHandler):
                         got["answer"] = data
                         return
                     problem = data[:300].decode("utf-8", "replace")
-                except (OSError, http.client.HTTPException) as exc:
+                except (OSError, http.client.HTTPException, qwen.NoModel) as exc:
                     problem = str(exc)
                 finally:
                     with gate.lock:

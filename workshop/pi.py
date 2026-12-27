@@ -53,7 +53,7 @@ class Step:
         self.cage, self.tell = cage, tell
         self.minutes, self.turns = minutes or SETTINGS["step_minutes"], turns or SETTINGS["step_turns"]
         self.doing, self.why = "starting", ""
-        self.line = ["node", PI, "--mode", "rpc", "--no-session", "--agent-dir", "/tmp/agent", "--offline", "--provider", "ollama", "--model", "jarvis-qwen", "--tools", tools,
+        self.line = ["node", PI, "--mode", "rpc", "--no-session", "--agent-dir", "/tmp/agent", "--offline", "--provider", "ollama", "--model", SETTINGS["model"], "--tools", tools,
                      "--no-skills", "--no-extensions", "--no-mcp", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-approve", "--append-system-prompt", RULES]
         for skill in cage.skills:
             self.line += ["--skill", f"/opt/skills/{skill}"]

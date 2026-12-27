@@ -1,5 +1,12 @@
-model: jarvis-qwen          # the model of the workshop, made by Modelfile. Another local one may take its place; an online one never without a yes
-ollama: 127.0.0.1:11434     # where it runs. Nothing else can be reached from the cage
+model: jarvis-qwen4         # the model of the workshop. Another local one may take its place (here and in models.json); an online one never without a yes
+address: 127.0.0.1:8099     # where it answers. Nothing else can be reached from the cage
+program: ~/Models/llama.cpp/b13729/llama-b13729/llama-server            # llama.cpp, which runs it
+file: ~/Models/qwen4/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf  # the model itself (graphics card)
+table: ~/Models/qwen4/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf      # its lookup table (stays on the SSD)
+eyes: ~/Models/qwen4/mmproj-Qwen4-35B-A3B-BF16.gguf                     # for pictures (normal memory)
+context: 65536              # how many tokens it can hold at once; also in models.json
+layers_in_ram: 4            # more = room on the card for other programs, but slower
+free_after_minutes: 5       # nobody asked for this long: the card is free again. A game frees it at once
 think: false                # true = he reasons before every answer: slower
 memory_gb: 6                # what one job may use of the PC's memory
 disk_gb: 3                  # what it may write in its folder

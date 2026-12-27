@@ -5,7 +5,7 @@
       "api": "openai-completions",
       "apiKey": "none",
       "compat": { "supportsDeveloperRole": false, "supportsReasoningEffort": false, "supportsStore": false, "maxTokensField": "max_tokens" },
-      "models": [{ "id": "jarvis-qwen", "input": ["text", "image"], "contextWindow": 65536, "maxTokens": 8192 }]
+      "models": [{ "id": "jarvis-qwen4", "input": ["text", "image"], "contextWindow": 65536, "maxTokens": 8192 }]
     }
   }
 }

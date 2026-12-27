@@ -1,0 +1,60 @@
+"""Is a game running? Launchers such as Steam itself never count, only the game. Carried over from the old Jarvis (`game_guard.py`).
+
+Rules (launchers such as Steam itself never count, only the game):
+  1. A process of yours with SteamAppId / SteamGameId set to a non-zero value
+     (Steam sets this for every game, native or Proton).
+  2. Steam's `reaper ... AppId=<n>` wrapper process.
+  3. GameMode reports active (if gamemoded is installed).
+"""
+import os
+import shutil
+import subprocess
+
+_STEAM_VARS = (b"SteamAppId=", b"SteamGameId=")
+
+
+def _read(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:  # PermissionError, FileNotFoundError, process gone
+        return None
+
+
+def _gamemode_active():
+    if not shutil.which("gamemoded"):
+        return False
+    try:
+        out = subprocess.run(["gamemoded", "-s"], capture_output=True,
+                             text=True, timeout=2).stdout.lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "is active" in out and "inactive" not in out
+
+
+def game_running():
+    """Return a short description of the running game, or None."""
+    uid = os.getuid()
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        base = f"/proc/{pid}"
+        try:
+            if os.stat(base).st_uid != uid:
+                continue
+        except OSError:
+            continue
+
+        comm = (_read(base + "/comm") or b"").decode(errors="ignore").strip()
+        cmd = _read(base + "/cmdline") or b""
+        if comm == "reaper" and b"AppId=" in cmd:
+            return "steam game (reaper)"
+
+        if env := _read(base + "/environ"):
+            for item in env.split(b"\0"):
+                if item.startswith(_STEAM_VARS):
+                    value = item.split(b"=", 1)[1]
+                    if value not in (b"", b"0"):
+                        return f"steam app {value.decode(errors='ignore')} ({comm})"
+
+    return "gamemode active" if _gamemode_active() else None
