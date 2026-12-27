@@ -59,6 +59,8 @@ What matters:
 - Not on the list of actions = kind "question", and no steps.
 """
 CLAIM = re.compile(r"\bI(?:'ll| will|'ve| have| did| just)?(?: just| now| already| right away)? (?:open|clos|play|start|stopp?|skip|switch|updat|go(?=ing)|went|go to|delet|creat|add|sav|set|run|ran|paus|studi|learn|install)(?:ed|d|ied|ing|ning|ping|e)?\b", re.I)  # "I opened it", "I'll play it"
+# "I'll kill whatever holds those ports" was said, and nothing was done (27 December). Only what is no action may follow "I'll".
+PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|remember|have|need|give|take|bet|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
 TALK = """No form now: ANSWER him yourself, in words. It is spoken aloud: one to three short sentences, plain words, no lists, no markdown, no emoji. Dry, warm, a little like a butler; use contractions; never end with an offer to help. Say nothing about this computer, his projects or what you did that is not in the text above. If you don't know, say so."""
 
 
@@ -84,13 +86,13 @@ def sentences(pieces, nothing="Very well, sir."):
             continue  # that is no speech: look at the whole of it at the end
         while cut := re.match(r"(.*?[.!?][\"')]*)\s+(?=\S)", rest, re.S):
             rest, line = rest[cut.end():], aloud(cut[1])
-            if CLAIM.search(line):
+            if CLAIM.search(line) or PROMISE.search(line):
                 claimed = True
             elif line:
                 gave = True
                 yield line
     line = aloud(rest)
-    if CLAIM.search(line):
+    if CLAIM.search(line) or PROMISE.search(line):
         claimed = True
     elif line:
         gave = True

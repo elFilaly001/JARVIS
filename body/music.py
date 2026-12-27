@@ -32,6 +32,11 @@ def playing():
     return {"id": m[1] if m else "", "title": title, "artist": artist, "on": status == "Playing"}
 
 
+def sounds():
+    """Does anything play now, Spotify or a video?"""
+    return "Playing" in run("playerctl", "-a", "status", seconds=2)[1]
+
+
 def _start():
     if not _player("status")[0]:
         launch("spotify")

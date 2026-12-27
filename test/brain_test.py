@@ -158,6 +158,18 @@ class Brain(unittest.TestCase):
         self.assertEqual(talk("blah one", "blah two", "skip"), ["blah one", "blah two"])  # people talk in the room
         self.assertEqual(talk("skip", "thank you", "pause"), ["skip"])
 
+    def test_a_line_of_a_song_gets_no_answer(self):
+        """27 December: the playlist sang "I never starved", and he asked to say it again."""
+        import jarvis
+        for named, plays, says in ((False, True, ""), (True, True, "Say it again?"), (False, False, "Say it again?")):
+            him, said = object.__new__(jarvis.Jarvis), []
+            him.voice, him.last, him.settings, him.status = None, time.time(), {}, unittest.mock.MagicMock()
+            him._keep, him.say, him._heard_you = lambda *_: None, said.append, lambda named: []
+            him.mind = unittest.mock.Mock(form={"kind": "unclear"}, hear=lambda text: "Say it again?")
+            with unittest.mock.patch.object(jarvis, "log"), unittest.mock.patch.object(jarvis.music, "sounds", lambda plays=plays: plays), unittest.mock.patch.object(jarvis.alone, "news", lambda: ""):
+                him.handle("I never starved.", named=named)
+            self.assertEqual(said, [says])
+
     def test_a_late_yes_still_counts(self):
         """27 December: "Start garage, sir?" was not heard as a question, and the yes came after he had given up."""
         import jarvis
@@ -322,10 +334,28 @@ class Brain(unittest.TestCase):
         self.assertEqual(self.hands.did, [])
 
     def test_it_never_says_it_did_what_it_did_not(self):
-        for lie in ("Yes, sir, I did open YouTube.", "I'll play it right away.", "Right, I've closed it."):
+        for lie in ("Yes, sir, I did open YouTube.", "I'll play it right away.", "Right, I've closed it.", "I'll kill whatever's holding those ports, sir.", "Let me look into that, sir."):
             self.forms.append({"meant": "", "kind": "talk", "steps": []})
             self.answer = lie
             self.assertNotIn(lie, self.him.hear("something odd"))
+
+    def test_talk_is_no_promise(self):
+        for fine in ("I'll take that as a compliment, sir.", "I'll be here, sir.", "I will say, that was close.", "Let me put it this way, sir: no."):
+            self.forms.append({"meant": "", "kind": "talk", "steps": []})
+            self.answer = fine
+            self.assertEqual(self.him.hear("something odd"), fine)
+
+    def test_stopping_reaches_the_phone_half_too(self):
+        """27 December: the app of Taxi and its back end run in folders of their own, and "stop Taxi" never looked there."""
+        from body import phone, projects, vscode
+        web = {"back": "/t/web-back", "front": "/t/web-front"}
+        app = [("pnpm run android", "/t/app"), ("pnpm start", "/t/app"), ("pnpm run start:dev", "/t/app-back")]
+        on, stopped, bases = {("pnpm start", "/t/app"): 3, ("pnpm run start:dev", "/t/app-back"): 1}, [], []
+        with unittest.mock.patch.multiple(projects, pick=lambda n: ("Taxi", "/t"), parts=lambda f: web, docker_of=lambda f, p: {"/t/app-back": "/t/db"}.get(f, ""), _of=lambda base: ["db"], docker_stop=bases.append, ports_of=lambda f: []), \
+                unittest.mock.patch.multiple(phone, half=lambda f: (app, "/t/app-back"), on=lambda: True, stop=lambda: stopped.append("phone")), \
+                unittest.mock.patch.multiple(vscode, open_project=lambda n: None, running=lambda line, at, p: [on[line, at]] if (line, at) in on else [], interrupt=lambda n, p: stopped.append(n)):
+            self.assertEqual(projects.stop("Taxi"), "")
+        self.assertEqual((stopped, bases), ([3, 1, "phone"], ["/t/db"]))
 
     def test_noise_gets_no_answer(self):
         self.forms.append({"meant": "", "kind": "noise", "steps": [{"do": "app.close", "what": "steam"}]})

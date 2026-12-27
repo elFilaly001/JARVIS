@@ -189,10 +189,17 @@ def start(name):
     return "" if done else f"{name} is running already, sir."
 
 
+def _bases(folder):
+    """The Docker projects that belong to it: of the website and of the phone app."""
+    from . import phone
+    back = phone.half(folder)[1]
+    return list(dict.fromkeys(filter(None, (docker_of(folder, parts(folder)), back and docker_of(back, {"back": back})))))
+
+
 @asks("project.stop")
 def ask_stop(name):
     name, folder = pick(name)
-    if not ports_of(folder) and not _of(docker_of(folder, parts(folder))):
+    if not ports_of(folder) and not any(map(_of, _bases(folder))):
         raise No(f"Nothing of {name} is running, sir.")
     return f"Shall I stop {name}, sir? Yes or no?"
 
@@ -200,15 +207,16 @@ def ask_stop(name):
 @does("project.stop")
 def stop(name):
     name, folder = pick(name)
-    there = parts(folder)
+    from . import phone
+    there, app = parts(folder), phone.half(folder)[0]
     vscode.open_project(name)
-    for kind in ("front", "back"):
-        if kind in there:
-            for n in vscode.running(LINES[kind], there[kind], name):
-                vscode.interrupt(n, name)
-    base = docker_of(folder, there)
-    if base and _of(base):
+    for line, at in dict.fromkeys([*app, *((LINES[kind], there[kind]) for kind in ("front", "back") if kind in there)]):
+        for n in vscode.running(line, at, name):
+            vscode.interrupt(n, name)
+    for base in filter(_of, _bases(folder)):
         docker_stop(base)
+    if app and phone.on():
+        phone.stop()  # it came with the app, and it goes with it: six gigabytes of memory
     if left := until(lambda: not ports_of(folder), 5, 0.3) or ports_of(folder):
         if left is not True:
             raise No(f"Something of {name} still listens on port {listed(left)}, sir. It isn't in a terminal of VS Code, so I can't stop it.")

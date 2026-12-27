@@ -36,6 +36,11 @@ def _phones():
     return re.findall(r"^(\S+)\tdevice$", _adb("devices"), re.M)
 
 
+def on():
+    """Is a virtual phone on? A real one on a cable is his own."""
+    return any(p.startswith("emulator-") for p in _phones())
+
+
 def _virtual():
     names = [n for n in run(f"{SDK}/emulator/emulator", "-list-avds")[1].split("\n") if re.fullmatch(r"\w[\w.-]{0,60}", n)]
     if not names:
@@ -121,6 +126,21 @@ def _which(name):
     return name, app_of(projects()[name])
 
 
+def _back(app):
+    """The back end beside the app, or ""."""
+    beside = os.path.dirname(app)
+    return next((os.path.join(beside, d) for d in sorted(os.listdir(beside)) if "@nestjs/core" in read_json(f"{beside}/{d}/package.json", {}).get("dependencies", {}) and os.path.realpath(f"{beside}/{d}") != app), "")
+
+
+def half(folder):
+    """What start() types for the app of a project: ([(line, folder)] in the order to stop them, the folder of its back end)."""
+    from . import projects as parts
+    if not (app := app_of(folder)):
+        return [], ""
+    back = _back(app)
+    return [(ANDROID, app), (METRO, app), *([(parts.LINES["back"], back)] if back else [])], back
+
+
 @asks("phone.start")
 def ask(name):
     return f"Shall I start the {_which(name)[0]} app on the emulator, sir? Yes or no?"
@@ -134,9 +154,7 @@ def start(name):
         raise No("More than one phone is connected, sir, and the app needs exactly one.")
     if not os.path.isdir(f"{app}/node_modules"):
         raise No(f"The packages of the {name} app aren't installed, sir.")
-    beside = os.path.dirname(app)
-    back = next((os.path.join(beside, d) for d in sorted(os.listdir(beside)) if "@nestjs/core" in read_json(f"{beside}/{d}/package.json", {}).get("dependencies", {}) and os.path.realpath(f"{beside}/{d}") != app), "")
-    if back:
+    if back := _back(app):
         if base := parts.docker_of(back, {"back": back}):
             parts._containers_up(base, name)
         if not parts.ports_of(back):
