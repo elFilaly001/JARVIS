@@ -250,6 +250,21 @@ class Brain(unittest.TestCase):
             self.assertEqual(at[0], 2)
             self.assertFalse(apps.walk(lambda t: "Spotify" in t))
 
+    def test_what_worked_twice_needs_no_thought(self):
+        for _ in range(2):
+            self.order(("app.open", "spotify"))
+            self.him.hear("open Spotify please")
+        self.him.hear("Jarvis, open Spotify.")  # no form left: the model isn't asked
+        self.assertEqual(self.hands.did, [("app.open", "spotify")] * 3)
+        self.order(("app.close", "spotify"), wrong=True)  # "no": what it did was wrong, so he thinks again
+        self.him.hear("No, I said close Spotify.")
+        self.assertIsNone(self.him.known.steps("open spotify"))
+        for text, step in (("open it", ("app.open", "spotify")), ("empty the trash", ("pc.trash", ""))):  # "it" is another thing every time, and what asks goes on asking
+            for _ in range(2):
+                self.order(step)
+                self.him.hear(text)
+            self.assertIsNone(self.him.known.steps(text), text)
+
     def test_no_is_no(self):
         self.yes = False
         for action in ("pc.shutdown", "docker.stop"):

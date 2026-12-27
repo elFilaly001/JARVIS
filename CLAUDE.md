@@ -27,6 +27,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 
 ## The voice (`voice/`)
 - An answer is spoken while it is written (`mind.sentences` -> `Jarvis.speak` -> `Voice.say` with a generator). Every sentence is checked before it is spoken.
+- `known.py`: words that did the same thing twice are done without the model (0.1 s, not 2.5 s); a "no" takes them out. Only free actions, never with "it" or "that". No picture work until 40 s after he spoke.
 - What he calls wrong is never done a second time, and only a name he really said becomes a lesson (`mind.did`). A site in the making stands in `common.making`: it has a name before it has a folder.
 - An order for the workshop during a job is kept (`build._after`) and asked when the job is done.
 - "Uh" and "okay" (`name.NOTHING`) never go to the model and never end the talk; two noises in a row do. What sounded a little like his name and wasn't stands in `state/talk.txt` as "(not for me?)".

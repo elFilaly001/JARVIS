@@ -31,7 +31,7 @@ from .work import check, put_back, work
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOBS, DOCUMENTS = f"{STATE}/jobs", os.path.expanduser("~/Documents")
 CODER = ["coder", "nextjs", "react", "tailwind", "typescript"]
-_now = {"step": None, "held": 0, "stopped": False, "at": "", "left": 0}
+_now = {"step": None, "held": 0, "stopped": False, "at": "", "left": 0, "spoke": 0}
 _asked = {}  # what was asked for: {the sentence: its plan}, from the question to the yes
 
 
@@ -43,7 +43,7 @@ class Stopped(Exception):
 @contextlib.contextmanager
 def paused():
     """While Jarvis answers, the workshop leaves him the model."""
-    step, _now["held"] = _now["step"], _now["held"] + 1
+    step, _now["held"], _now["spoke"] = _now["step"], _now["held"] + 1, time.time()
     if step and step.cage.gate:
         step.cage.gate.hold()
     try:
@@ -264,6 +264,8 @@ class Site(Work):
                     parts.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()}})
             except OSError:
                 continue  # asked without a picture he makes a fault up
+            while time.time() - _now["spoke"] < 40 and not _now["stopped"]:
+                time.sleep(0.5)  # a picture takes seconds and can't be cut off, so none while he talks with me
             if _now["stopped"]:
                 raise Stopped
             found += [f"{shots[0]['path']}, {p['where']}: {p['what']}" for p in llm.form([{"role": "user", "content": parts}], form, 700)["problems"]]

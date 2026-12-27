@@ -13,7 +13,7 @@ import re
 
 import yaml
 
-from . import examples, llm
+from . import examples, known, llm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -151,6 +151,7 @@ class Mind:
         """speak(sentences) says an answer while it is still being written and gives the whole text back; without it the answer is only returned."""
         self.hands, self.ask, self.tell, self.speak, self.habits = hands, ask, tell, speak, habits
         self.examples = examples.Examples(learned)
+        self.known = known.Known(os.path.join(os.path.dirname(learned), "known.json") if learned else None)
         self.did = []  # the steps of the last order
         self.said, self.done, self.last = [], [], None  # the conversation; what he did, with results; (sentence, before) that was just understood
         self.never, self.instead, self.heavy, self.form = (), "", False, None  # heavy: the question is about something that can't be taken back
@@ -242,11 +243,18 @@ class Mind:
         self.instead = answer if isinstance(answer, str) else ""
         return answer is True
 
-    def reflex(self, text):
+    def _bare(self, text):
         low = f" {examples.plain(text)} "
         for word in SETTINGS["polite"]:
             low = low.replace(f" {word} ", " ")
-        return REFLEX.get(" ".join(low.split()))
+        return " ".join(low.split())
+
+    def reflex(self, text):
+        return REFLEX.get(self._bare(text))
+
+    def _simple(self, text, steps):
+        """May this be done without a thought the next time? Free, whole and the same every time."""
+        return not {*LITTLE_ONES, "no", "not"} & set(examples.plain(text).split()) and all(ACTIONS.get(a, ["blocked"])[0] == "free" and w != "current" for a, w in steps)
 
     def hear(self, text):
         """One sentence of his. Returns what to say ("" = nothing)."""
@@ -263,6 +271,9 @@ class Mind:
         self.hands.heard(text)
         if action := self.reflex(text):
             self._run([(action, "")], done)
+            self.last = (text, self._before())
+        elif (steps := self.known.steps(self._bare(text))) and self._simple(text, steps):
+            self.did = steps if self._run(steps, done) else []
             self.last = (text, self._before())
         else:
             answer = self._understand(text, done)
@@ -313,6 +324,10 @@ class Mind:
                 continue
             went = self._run(steps, done)
             self.did = steps if went else []
+            if got["wrong"] and self.last:
+                self.known.wrong(self._bare(self.last[0]))
+            elif went and not got["look"] and not done[len(steps):] and self._simple(text, steps):
+                self.known.worked(self._bare(text), steps)
             if got["wrong"] and went and self.last and not got["look"] and all(sounds_like(a, w, text) for a, w in steps):  # only what he really said becomes a lesson
                 self.examples.add(self.last[0], [f"{a} {w}".strip() for a, w in steps], self.last[1])
             self.last = (text, self._before())
