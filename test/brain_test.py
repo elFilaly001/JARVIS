@@ -158,6 +158,44 @@ class Brain(unittest.TestCase):
         self.assertEqual(talk("blah one", "blah two", "skip"), ["blah one", "blah two"])  # people talk in the room
         self.assertEqual(talk("skip", "thank you", "pause"), ["skip"])
 
+    def test_a_late_yes_still_counts(self):
+        """27 December: "Start garage, sir?" was not heard as a question, and the yes came after he had given up."""
+        import jarvis
+        ask, started, answers = "Shall I start garage, sir? Yes or no?", [], []
+
+        def him_with(heavy=False):
+            him = object.__new__(jarvis.Jarvis)
+            him.voice, him.last, him.hushed, him.typing = unittest.mock.Mock(), time.time(), False, False
+            him.settings, him.status, him._keep, him.say = {}, unittest.mock.MagicMock(), lambda *_: None, lambda *_: None
+            him._heard_you, him._answer = lambda named: [], lambda: answers.pop(0) if answers else ""
+            him.mind = unittest.mock.Mock(form=None, heavy=heavy)
+
+            def hear(text):
+                him.mind.form = {"kind": "order" if "garage" in text or "taxi" in text else "noise"}
+                if him.mind.form["kind"] == "order" and him.ask(ask if "garage" in text else "Shall I start taxi, sir? Yes or no?") is True:
+                    started.append(text)
+                return ""
+            him.mind.hear = hear
+            return him
+
+        def talk(him, *said):
+            started.clear()
+            with unittest.mock.patch("builtins.print"), unittest.mock.patch.object(jarvis, "log"):
+                for one in said:
+                    him.handle(one, named=False)
+            return list(started)
+        self.assertEqual(talk(him_with(), "start the garage", "become spent.", "Mm-hmm."), ["start the garage"])
+        self.assertEqual(talk(him_with(), "start the garage", "yes", "yes"), ["start the garage"])  # once
+        self.assertEqual(talk(him_with(), "start the garage", "no", "become spent."), [])
+        self.assertEqual(talk(him_with(heavy=True), "start the garage", "yes"), [])  # deleting and the like: asked again
+        him = him_with()
+        self.assertEqual(talk(him, "start the garage"), [])
+        him.unheard = (time.time() - 60, *him.unheard[1:])
+        self.assertEqual(talk(him, "yes"), [])  # too long ago
+        answers[:] = ["Uh", "I think it is a little bit of a diagnosis"]  # the video, not him
+        self.assertEqual(talk(him_with(), "start the garage", "yes"), ["start the garage"])
+        self.assertEqual([c.args[0] for c in him.voice.keep_low.call_args_list][:2], [True, False])  # the sound comes back
+
     def test_a_repair_that_changed_nothing_is_none(self):
         """27 December: 338 seconds of reading the same file, no change, and it counted as done."""
         import tempfile
@@ -295,7 +333,7 @@ class Brain(unittest.TestCase):
 
     def test_a_name_nobody_said_is_asked_first(self):
         self.order(("app.open", "steam"))
-        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Did you mean: open an app, or start it, steam, sir?", []))
+        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Do you want me to open an app, or start it, steam, sir? Yes or no?", []))
         self.order(("app.open", "steam"))
         self.him.hear("Yes.")
         self.assertEqual(self.hands.did, [("app.open", "steam")])

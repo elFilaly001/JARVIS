@@ -20,7 +20,7 @@ class Hands:
     # ---- what there is ----
     def names(self, what):
         kept = self._names.get(what)
-        if kept and time.time() - kept[0] < (2 if what == "windows" else 60):
+        if kept and time.time() - kept[0] < (2 if what in ("windows", "projects") else 60):
             return kept[1]
         got = {"apps": lambda: NAMES["apps"], "sites": lambda: list(SETTINGS["sites"]), "projects": lambda: list(dict.fromkeys([*project_folders(), *making])), "games": lambda: sorted(steam.games()), "windows": windows.names}[what]()
         self._names[what] = (time.time(), got)

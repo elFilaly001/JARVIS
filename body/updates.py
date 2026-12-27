@@ -67,7 +67,7 @@ def ask_app(name):
         raise No(f"I can't update {said or 'that'} on its own, sir. I can update the whole system.")
     if running():
         raise No("An update is running already, sir.")
-    return f"Update only {said}, sir?"
+    return f"Shall I update only {said}, sir? Yes or no?"
 
 
 @does("update.app")

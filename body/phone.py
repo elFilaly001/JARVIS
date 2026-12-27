@@ -123,7 +123,7 @@ def _which(name):
 
 @asks("phone.start")
 def ask(name):
-    return f"Start the {_which(name)[0]} app on the emulator, sir?"
+    return f"Shall I start the {_which(name)[0]} app on the emulator, sir? Yes or no?"
 
 
 @does("phone.start")

@@ -370,7 +370,7 @@ class Site(Work):
         if found["untested"]:  # opened well, but what it is made for was never seen to work: that is not "ready"
             return f"The {name} website is there, sir, and its pages open. But I couldn't try this rule: {found['untested'][0].rstrip('.')}. So look at that yourself first. Shall I start it?"
         rule = next((r["say"] for r in self.asked["rules"] if any(t.startswith(r["say"]) for t in found["tested"])), "")
-        return f"The {name} website is ready, sir. Every page opens and every form saves{f'; {rule[0].lower() + rule[1:]}' if rule else ''}. Shall I start it?"
+        return f"The {name} website is ready, sir. Every page opens and every form saves{f'; {rule[0].lower() + rule[1:].rstrip(".")}' if rule else ''}. Shall I start it?"
 
 
 def _plain(problem):

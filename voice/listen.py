@@ -239,15 +239,16 @@ class Ears:
         sound = self._record(stop, wait)
         return self._known if self._known else self.words(sound)
 
-    _known = None
+    _known, _over = None, ()
 
     def _record(self, stop, wait, most=15):
         """One sentence. It ends after a second of quiet, or sooner when it is a complete short order."""
         mic, tail = self.open(), SETTINGS["end_silence"]
         frames, before, started, quiet, looked, began = [], [], False, 0.0, False, time.time()
         self.vad.reset_states()
+        over, self._over = collections.deque([*self._over][-4:]), ()  # who answers fast begins in the pause after his last word
         while True:
-            frame = mic.read()
+            frame = over.popleft() if over else mic.read()
             if self._speech(frame):
                 if not started:
                     frames = list(before)  # the first sound of the first word
@@ -275,6 +276,7 @@ class Ears:
         self.mic.clear()
         self._fresh()
         ring, state = collections.deque(maxlen=24), {"since": None}
+        self._over = ring
 
         def told():
             ring.append(frame := self.mic.read())

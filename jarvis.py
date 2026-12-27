@@ -62,6 +62,8 @@ class Status:
 
 
 class Jarvis:
+    unheard, sure, order = None, "", ""  # (when, sentence, question) that got no answer; the question a late yes was for; the sentence he is busy with
+
     def __init__(self, typing):
         self.typing, self.hands, self.status = typing, Hands(), Status()
         self.mind = mind.Mind(self.hands, ask=self.ask, speak=self.speak, habits=habits.Habits(f"{STATE}/habits.json", mind.SETTINGS["habit_days"]))
@@ -192,7 +194,20 @@ class Jarvis:
     # ---- asking ----
     def ask(self, question):
         """True, False, or the words he said instead."""
-        for again in ("", "Yes or no, sir?"):
+        if self.sure == question and not self.mind.heavy:  # the yes to this very question came a moment too late
+            self.sure = ""
+            return True
+        self.unheard = None
+        if self.voice:
+            self.voice.keep_low(True)
+        try:
+            return self._asked(question)
+        finally:
+            if self.voice:
+                self.voice.keep_low(False)
+
+    def _asked(self, question):
+        for again in ("", "I didn't hear you, sir. Yes or no?"):
             self.say(again or question)
             if self.hushed:
                 return False
@@ -204,8 +219,10 @@ class Jarvis:
                 return True
             if kind == "no":
                 return False
-            if kind == "else":
+            if kind == "else" and not (again and len(text.split()) > 6):  # the second time a long sentence about nothing is the television
                 return text
+        if self.order:
+            self.unheard = time.time(), self.order, question
         return False
 
     def _answer(self):
@@ -222,6 +239,10 @@ class Jarvis:
             self.mind.forget_talk()
         self.hushed, self.stay, self.spoke = False, True, False
         self._keep("You", text)
+        open_one = self.unheard if self.unheard and time.time() - self.unheard[0] < 40 else None
+        if open_one and name.answer(text) in ("yes", "nod"):
+            _, text, self.sure = open_one  # he said yes, only too late
+        self.unheard, self.order = None, text
         if away > 5 * 3600:
             self.say(f"Good {'morning' if 4 < (hour := time.localtime().tm_hour) < 12 else 'afternoon' if hour < 18 else 'evening'}, sir.")
         if named and (told := alone.news()):
@@ -238,7 +259,9 @@ class Jarvis:
             log(f"BROKEN sentence: {type(problem).__name__}: {str(problem)[:200]}")
             answer = "Something went wrong in my head, sir. It's in my log."
         finally:
-            self.silent = False
+            self.silent, self.sure, self.order = False, "", ""
+            if open_one and not self.unheard and self.mind.form and self.mind.form["kind"] == "noise":
+                self.unheard = open_one  # a noise in between is no answer
             for t in timers:
                 t.cancel()
             log(f"TOOK {time.time() - began:.1f} s")  # from the last word to done, or to the end of the spoken answer
@@ -320,7 +343,7 @@ class Jarvis:
             if name.BYE.match(text):
                 self._keep("You", text)
                 break
-            if name.NOTHING.match(text) and not offers:  # "uh", "okay": he goes on listening, without a thought
+            if name.NOTHING.match(text) and not offers and not (self.unheard and name.answer(text) in ("yes", "nod")):  # "uh", "okay": he goes on listening, without a thought
                 self._keep("You", text)
             else:
                 well = self.handle(text, named)

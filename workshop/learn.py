@@ -172,7 +172,7 @@ def ask_learn(what):
     if "learn" in busy:
         raise No(f"I'm still {busy['learn']}, sir. One subject at a time.")
     if tag and (not version or version <= STUDIED.get(tag, version)):
-        return f"Learn {tag}{f', about {focus}' if focus else ''}, from the docs on this computer, sir?"
+        return f"Shall I learn {tag}{f', about {focus}' if focus else ''}, from the docs on this computer, sir? Yes or no?"
     return f"I have no docs of {focus or tag}{f' {version}' if version else ''} here. Shall I read them on GitHub, sir?"
 
 

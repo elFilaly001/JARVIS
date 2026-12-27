@@ -114,6 +114,11 @@ def close(said, names, least=0.72):
     return known[best[0]] if best else None
 
 
+def _short(action):
+    """What it does, short enough to be said."""
+    return re.split("[:;(]", ACTIONS[action][1])[0].strip()
+
+
 def _alike(word, heard):
     return max((difflib.SequenceMatcher(None, word, h).ratio() for h in heard), default=0)
 
@@ -215,7 +220,7 @@ class Mind:
             if refused := next((q for q in asked if isinstance(q, tuple)), None):
                 done.append((*light[0], refused[1]))
                 return False
-            general = "Shall I " + ", then ".join(f"{ACTIONS[a][1]}{f' ({w})' if w else ''}" for a, w in light) + ", sir?"
+            general = "Shall I " + ", then ".join(f"{_short(a)}{f', {w}' if w else ''}" for a, w in light) + ", sir? Yes or no?"
             if not self._yes(asked[0] if len(light) == 1 and asked[0] else general):
                 return False
         for action, what in steps:
@@ -316,7 +321,7 @@ class Mind:
             if not steps:
                 break
             if not done and (odd := next(((a, w) for a, w in steps if not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self.examples.knows(text, a, self.never)), None)):
-                return f"Did you mean: {re.split('[:;(]', ACTIONS[odd[0]][1])[0].strip()}{f', {odd[1]}' if odd[1] else ''}, sir?"
+                return f"Do you want me to {_short(odd[0])}{f', {odd[1]}' if odd[1] else ''}, sir? Yes or no?"
             if got["wrong"] and not done and self.did and steps == self.did:  # the same once more can't be what he means
                 problem = f"you did exactly that just now ({', '.join(' '.join(s) for s in steps)}), and he says it was wrong"
                 if (tries := tries + 1) > 1:

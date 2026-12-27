@@ -19,7 +19,7 @@ from . import duck
 from .listen import MODELS, SETTINGS
 
 RATE = 24000
-USUAL = ("Yes, sir?", "Very well, sir.", "Yes or no, sir?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?", "Yes, sir.", "Let me see, sir.", "Still on it, sir.")  # made once and kept: they start at once
+USUAL = ("Yes, sir?", "Very well, sir.", "I didn't hear you, sir. Yes or no?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?", "Yes, sir.", "Let me see, sir.", "Still on it, sir.")  # made once and kept: they start at once
 _SAY = [(re.compile(rf"(?<![\w-]){re.escape(k)}(?![\w-])", re.I), v) for k, v in SETTINGS["say_as"].items()]
 
 
@@ -42,7 +42,7 @@ class Voice:
         self.style = sum(self.engine.get_voice_style(v) * (n / sum(shares.values())) for v, n in shares.items()).astype(np.float32)
         kept = read_json(f"{STATE}/voice.json", {})
         self.speed, self.volume = float(kept.get("speed", SETTINGS["speed"])), float(kept.get("volume", SETTINGS["volume"]))
-        self._one, self._ready = threading.Lock(), {}
+        self._one, self._ready, self.low = threading.Lock(), {}, False
         duck.restore()  # he may have stopped in the middle of a sentence
 
     def make(self, text):
@@ -118,6 +118,13 @@ class Voice:
             return True
         finally:
             ended.set()
+            if not self.low:
+                duck.restore()
+
+    def keep_low(self, low):
+        """While he waits for a yes the music stays low: with a video at its full volume 8 of 30 were heard, with a low one 25."""
+        self.low = low
+        if not low:
             duck.restore()
 
     def _play(self, sound, stop, told):

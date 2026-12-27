@@ -326,7 +326,7 @@ def _last():
 @asks("file.undo")
 def ask_undo(_=""):
     _, what = _last()
-    return f"Undo {what['said']}{': the whole folder goes to the trash' if what['new_folder'] else ''}, sir?"
+    return f"Shall I undo {what['said']}{', so the whole folder goes to the trash' if what['new_folder'] else ''}, sir? Yes or no?"
 
 
 @does("file.undo")
