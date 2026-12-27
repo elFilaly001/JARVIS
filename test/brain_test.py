@@ -363,6 +363,17 @@ class Brain(unittest.TestCase):
         self.him.hear("Knight to f3")  # no form was prepared: the model is not asked
         self.assertEqual(self.hands.did, [("chess.move", "knight to f3")])
 
+    def test_a_job_in_another_program_steps_aside(self):
+        import subprocess
+        import tempfile
+        from brain import llm
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(llm, "FIRST", folder + "/first"):
+            ask = lambda: subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {mind.HERE + '/..'!r}); from brain import llm; llm.FIRST = {folder + '/first'!r}; print(llm.elsewhere())"], capture_output=True, text=True, check=True).stdout.strip()
+            with llm.he_first():
+                self.assertFalse(llm.elsewhere())
+                self.assertEqual(ask(), "True")
+            self.assertEqual(ask(), "False")
+
     def test_a_move_written_down_is_read_the_same(self):
         from body import chessmove
         squares = [f + r for f in "abcdefgh" for r in "12345678"]
@@ -395,7 +406,7 @@ class Brain(unittest.TestCase):
         self.assertEqual(len(kept), 3)
         self.assertFalse(him.chess)
         self.assertEqual([chessmove.whole(t) for t in ("knight to f3", "e2 to e4", "e two", "castle", "hello")], [True, True, False, False, False])
-        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("activate chess mod.", "on"), ("activate chest mood", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
+        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("activate chess mod.", "on"), ("Uh starts with uh chess mo starts chess mode. Jarvis, activate chess mode.", "on"), ("activate chess", "on"), ("open chess", ""), ("activate chest mood", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
             self.assertEqual(chessmove.mode(text), right, text)
 
     def test_he_hears_of_clicking_only_where_he_may_click(self):

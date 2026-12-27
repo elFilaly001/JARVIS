@@ -105,6 +105,6 @@ def start(_=""):
     (x0, y0, x1, y1), shape = spot
     look.tap(window, shape, (x0 + x1) / 2, (y0 + y1) / 2)
     gone = lambda: not _here(now := windows.front()) or not any(abs(b[0] - x0) < 9 and abs(b[1] - y0) < 9 for b in buttons(look._pixels(now)))
-    if not until(gone, 8, 0.7):
-        raise No("I pressed the button, sir, but no game started.")
+    if not until(gone, 3, 0.5):
+        return "I pressed it, sir. It may still look for an opponent."
     return ""

@@ -64,7 +64,9 @@ def said(move):
 
 def mode(text):
     """"on", "off", "how" or "": does he ask for the chess mode? It has a name of its own, so code can tell."""
-    if not re.search(r"\b(?:ch?ess|chest|jess|just)[ -]?(?:mode|mod|mood|mold|moat|made)\b", text, re.I) or len(text.split()) > 10 or re.search(r"\b(?:what|how|why|does|is|was)\b", text, re.I):
+    text = re.split(r"\bjarvis\b[,.!]*", text, flags=re.I)[-1].strip() or text  # "Uh starts chess mo... Jarvis, activate chess mode": the last try counts
+    named = re.search(r"\b(?:ch?ess|chest|jess|just)[ -]?(?:mode|mod|mood|mold|moat|made|mo)\b", text, re.I) or re.search(r"\b(?:activate|start|enable) (?:the )?ch?ess\W*$", text, re.I)
+    if not named or re.search(r"\b(?:what|how|why|does|is|was)\b", text, re.I):
         return ""
     if re.search(r"\bswitch (?:back )?to\b", text, re.I):
         return "how"  # taken out by the user: it sounds like "switch to the ... tab". He says the right words, so that nobody goes looking for a tab
@@ -102,6 +104,16 @@ def _fits(grey, left, top, one, near):
     return total / 256
 
 
+def _lines(grey, start, size):
+    """(start, size) moved to where the lines between the squares really are: there light changes to dark all along the board."""
+    step = np.concatenate([np.zeros(2), np.median(abs(grey[:, 3:] - grey[:, :-3]), axis=0), np.zeros(1)])
+    tries = [(sum(step[int(round(start + move + k * (size + grow)))] for k in range(1, 8)), -abs(move), start + move, size + grow)
+             for move in np.arange(-12, 12.1, 0.5) for grow in np.arange(-1, 1.1, 0.125) if start + move + 7 * (size + grow) + 2 < len(step) and start + move > 0]
+    best = max(tries)[0]
+    fits = np.array([t[2:] for t in tries if t[0] >= best - 1])
+    return fits.mean(axis=0) if len(fits) else (start, size)
+
+
 def exact(rgb):
     """(left, top, size of a square) or None. The board stays where it is during a game, so the place it had is looked at first."""
     grey = rgb.astype(np.int16).sum(axis=2)
@@ -114,7 +126,9 @@ def exact(rgb):
         steps = np.arange(-reach, reach + 1, step)
         rows = np.array([(_fits(grey, middle_x + x - 4 * one, middle_y + y - 4 * one, one, near), middle_x + x, middle_y + y, one) for one in size + sizes for x in steps for y in steps])
         middle_x, middle_y, size = rows[rows[:, 0] >= rows[:, 0].max() - 0.002][:, 1:].mean(axis=0)  # the middle of all that fit equally well
-    place = middle_x - 4 * size, middle_y - 4 * size, size
+    left, size_x = _lines(grey[int(middle_y - 3.9 * size):int(middle_y + 3.9 * size)], middle_x - 4 * size, size)
+    top, size_y = _lines(grey[:, int(middle_x - 3.9 * size):int(middle_x + 3.9 * size)].T, middle_y - 4 * size, size)
+    place = left, top, (size_x + size_y) / 2
     if (fit := _fits(grey, *place, 0.03)) < 0.6:
         return None
     if fit > 0.85:
@@ -124,9 +138,14 @@ def exact(rgb):
 
 def _differ(one, other):
     """0 to 200: how much two pictures of a piece differ. The ground doesn't count, so a queen on light is like one on dark."""
-    a, b = one[:, :, 3] > 0, other[:, :, 3] > 0
-    far = np.minimum(abs(one[:, :, :3].astype(np.int16) - other[:, :, :3]).sum(axis=2), 200)
-    return np.where(a & b, far, 200)[a | b].mean() if (a | b).any() else 200
+    best = 200
+    for down in (-1, 0, 1):  # the grid can sit a few pixels beside where it was
+        for aside in (-1, 0, 1):
+            moved = np.roll(other, (down, aside), (0, 1))
+            a, b = one[:, :, 3] > 0, moved[:, :, 3] > 0
+            far = np.minimum(abs(one[:, :, :3].astype(np.int16) - moved[:, :, :3]).sum(axis=2), 200)
+            best = min(best, np.where(a & b, far, 200)[a | b].mean() if (a | b).any() else 200)
+    return best
 
 
 class Board:

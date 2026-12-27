@@ -7,13 +7,16 @@
 import contextlib
 import http.client
 import json
+import os
 import threading
+import time
 
 from workshop import model
 
 BEHIND = {"learn", "build", "alone"}  # the names of the threads that step aside
 _free, _lock, _lines = threading.Event(), threading.Lock(), set()
 _free.set()
+FIRST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state", "first")  # stands there while he answers: another program with a job (a test) steps aside too
 
 
 class Cut(Exception):
@@ -27,10 +30,23 @@ def he_first():
         for wire in _lines:
             with contextlib.suppress(OSError):
                 wire.shutdown(2)
+    with contextlib.suppress(OSError), open(FIRST, "w", encoding="utf-8") as f:
+        f.write(str(os.getpid()))
     try:
         yield
     finally:
         _free.set()
+        with contextlib.suppress(OSError):
+            os.remove(FIRST)
+
+
+def elsewhere():
+    """Is a Jarvis in another program answering now? After three minutes the sign is old and means nothing."""
+    try:
+        with open(FIRST, encoding="utf-8") as f:
+            return time.time() - os.path.getmtime(FIRST) < 180 and f.read() != str(os.getpid())
+    except OSError:
+        return False
 
 
 @contextlib.contextmanager

@@ -12,6 +12,7 @@ import json
 import os
 import socketserver
 import threading
+import time
 
 from . import model as qwen
 
@@ -51,6 +52,17 @@ class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         super().__init__(path, _Door)
         os.chmod(path, 0o600)
         threading.Thread(target=self.serve_forever, daemon=True).start()
+        threading.Thread(target=self._aside, daemon=True).start()
+
+    def _aside(self):
+        """This job runs in a program of its own (a test), and he is asked something: he goes first. On 27 December he waited 121 seconds behind such a job."""
+        from brain import llm  # noqa: PLC0415
+        held = False
+        while not self.closed:
+            if (now := llm.elsewhere()) != held:
+                held = now
+                self.hold() if held else self.release()
+            time.sleep(0.2)
 
     def hold(self):
         """Jarvis needs the model now."""
