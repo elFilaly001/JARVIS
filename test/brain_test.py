@@ -71,6 +71,30 @@ class Brain(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             self.assertNotIn("mother", f.read())
 
+    def test_a_habit_fades_and_a_new_one_takes_over(self):
+        path, day, start = self.file + ".habits", 86400, time.mktime((2026, 6, 1, 19, 0, 0, 0, 0, -1))
+        clock = [start]
+        real = time.strftime
+        with unittest.mock.patch.object(habits.time, "time", lambda: clock[0]), unittest.mock.patch.object(habits.time, "strftime", lambda f, t=None: real(f, t or time.localtime(clock[0]))):
+            def evening(game, days):
+                for _ in range(days):
+                    him = habits.Habits(path)  # a restart in between changes nothing
+                    him.add("app.open discord")
+                    him.add(f"game.start {game}")
+                    clock[0] += day
+            first = lambda: (habits.Habits(path).words() + " ").split("game.start ")[1:2]
+            evening("cs2", 30)
+            self.assertIn("cs2", first()[0])
+            evening("chess", 5)
+            self.assertTrue(first()[0].startswith("cs2"))  # a few days are no new habit yet, but it is there
+            self.assertIn("chess", habits.Habits(path).words())
+            evening("chess", 10)
+            self.assertTrue(first()[0].startswith("chess"))
+            evening("chess", 30)
+            self.assertNotIn("cs2", habits.Habits(path).words())
+            clock[0] += 60 * day
+            self.assertEqual(habits.Habits(path).words(), "")
+
     def test_the_background_steps_aside(self):
         """A lesson that runs is cut off when he speaks, and asked again afterwards."""
         self.doCleanups()

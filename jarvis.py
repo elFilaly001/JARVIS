@@ -64,7 +64,7 @@ class Status:
 class Jarvis:
     def __init__(self, typing):
         self.typing, self.hands, self.status = typing, Hands(), Status()
-        self.mind = mind.Mind(self.hands, ask=self.ask, speak=self.speak, habits=habits.Habits(f"{STATE}/habits.json"))
+        self.mind = mind.Mind(self.hands, ask=self.ask, speak=self.speak, habits=habits.Habits(f"{STATE}/habits.json", mind.SETTINGS["habit_days"]))
         self.mouth, self.silent, self.spoke, self.words = threading.Lock(), False, False, itertools.cycle(("One moment, sir.", "Let me see, sir.", "Yes, sir."))
         self.last, self.hushed, self.stay = time.time(), False, True
         self.ears = self.voice = None

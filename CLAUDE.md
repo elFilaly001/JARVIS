@@ -68,7 +68,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - The beginning of the prompt (rules, actions, names) never changes between two sentences: the server then reads only the end of it.
 
 - `llm.he_first()`: while he waits, every question of a thread named in `llm.BEHIND` is cut off and asked again. New background work with the model needs its thread name there.
-- `habits.py`: names only, a hint only. `workshop/alone.py`: learning in quiet moments, only from the docs on this PC; the internet always asks.
+- `habits.py`: names only, a hint only; the score fades (user: "things change for a period of time"). `workshop/alone.py`: learning in quiet moments, only from the docs on this PC; the internet always asks.
 
 ## Skills (`workshop/skills/`)
 - One screen each. Written by hand from the lessons of the old Jarvis (too mixed to copy) and checked against the docs on this PC.

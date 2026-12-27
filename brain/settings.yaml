@@ -2,6 +2,7 @@
 examples_shown: 6        # how many of the most similar earlier sentences the model sees with every request
 talk_kept: 12            # how many lines of the conversation it sees
 rounds: 4                # decide, do, look at the result, decide again: at most this often for one request
+habit_days: 10           # after so many days without it, a habit counts only half. Smaller = he follows a change sooner
 answer_tokens: 350       # the longest spoken answer (a token is about 3/4 of a word)
 
 # Names he may use. Anything else is refused by code, whatever the model says.

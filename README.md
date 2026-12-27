@@ -37,7 +37,7 @@ When he has to think longer than a second he says "One moment, sir.", so you kno
 - **Reads** text, PDF and Word files in Documents, Downloads and on the Desktop, when you ask. Files whose name says password, key or token he leaves alone, and passwords inside others are hidden from him.
 - **Storage:** he measures and tells. He never deletes a file; only the trash, after his question.
 - **Learns:** after 20 quiet minutes he studies one subject you asked about or use in your projects, at most two a day, from the docs on this PC. He keeps it only when he answers better with it. For the internet he asks you first.
-- **Habits:** he counts which orders you often give and what follows what. It helps him when he hears you badly; he never does something because of it alone.
+- **Habits:** every order you often give, and what follows what, has a score: +1 each time you do it, and half of it is gone after 10 days without it. So he follows you when your habits change (`habit_days` in `brain/settings.yaml`). It helps him when he hears you badly; he never does something because of it alone.
 - **Warns** you when the disk or the memory is nearly full, or when it gets too hot.
 
 ## Your files
@@ -47,7 +47,7 @@ When he has to think longer than a second he says "One moment, sir.", so you kno
 | `state/taste.md` | what you like in websites: read for every site |
 | `state/skills/` | what he learned himself, one page a subject |
 | `state/repairs.json` | mistakes he made and what helped |
-| `state/habits.json` | what you often ask, only names of apps, sites and projects |
+| `state/habits.json` | what you often ask, with its score and the last day; only names of apps, sites and projects |
 | `state/curious.json` | subjects you asked about, and questions he had no answer to |
 | `state/talk.txt`, `state/actions.log` | what was said, what he did |
 | `body/settings.yaml`, `brain/settings.yaml`, `voice/settings.yaml`, `workshop/settings.yaml` | everything you can set, with a note on each line |
