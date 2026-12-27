@@ -31,6 +31,9 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
 | News and chess | "what's the news?", "tell me about the second one", "start a chess game", "let's look at my last game" |
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
+| Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "click rematch", "scroll down", "full screen". It takes about 12 seconds: he looks twice before he presses |
+| Chess moves on Chess.com | "knight to f3", "e2 to e4", "e takes d5", "castle". You name the move, he plays it; he never suggests one during a game |
+| Chess mode | "switch to chess mode" or "activate chess mode": from then on you only say your moves, without "Jarvis". Also "resign", "draw", "rematch", "new game". He leaves everything else alone. "Leave chess mode" ends it, and so do 20 minutes without a move |
 | Short orders of your own | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time"; "which routines do you have?", "forget movie time" |
 | Your day | "give me my briefing": reminders, what waits for your yes, the computer, three headlines |
 | Your voice | "learn my voice", "listen to everybody again" |
@@ -42,6 +45,9 @@ While he speaks, "Jarvis, stop" silences him. What you said twice in the same wo
 "Stop Taxi" stops everything of it: website, phone app, database and emulator.
 While a game or a call runs, his microphone is closed and Qwen4 leaves the graphics card.
 When he has to think longer than a second he says "One moment, sir.", so you know he heard you.
+
+When "e4" sounds like "a4" he asks; "echo four" and "alpha four" are always clear.
+He clicks nowhere else than in those three. What costs money, signs in or out, deletes or is an advert he never presses; "resign", "draw" and posting something he asks first.
 
 ## What he does by himself
 - **Reads** text, PDF and Word files in Documents, Downloads and on the Desktop, when you ask. Files whose name says password, key or token he leaves alone, and passwords inside others are hidden from him.
@@ -119,7 +125,7 @@ Say it: "no, I meant ...". He remembers it, in `state/examples.yaml`. You can re
 
 ## The test
 - `test/sentences.yaml`: 227 sentences you really said and 24 new ones, each with the right action. You can read and change it.
-- `test/wordings.yaml`: 143 fresh wordings of the same wishes. Half of them ("practice") may be looked at and taught, of the other half ("check") only the numbers.
+- `test/wordings.yaml`: 167 fresh wordings of the same wishes. Half of them ("practice") may be looked at and taught, of the other half ("check") only the numbers.
 - `test/score.py`: judges any Jarvis. 50 real and 20 new sentences are kept aside: it shows only their numbers.
 - `test/new.py`: lets him answer them. Nothing is run for real. The answers of the first Jarvis are kept in `test/results/old.json`, to compare with.
 

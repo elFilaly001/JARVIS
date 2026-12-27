@@ -119,3 +119,10 @@ routine.list: [free, say which short orders there are]
 routine.forget: [ask, forget a short order, which one]
 day.brief: [free, "say how the day looks: a briefing with reminders, computer and news"]
 self.myvoice: [free, "learn the voice of who is speaking, so that you listen to nobody else; or listen to everybody again", learn or everybody]
+
+# The fourth word says when he hears of it; else it isn't in the prompt at all, because every line more costs him understanding elsewhere (173 -> 171 of 181).
+#   there = only with YouTube, Spotify or Chess.com in front, or when he says click, press or scroll    code = found by code, never by the model
+screen.click: [free, "click on something in YouTube, Spotify or Chess.com: a video, a song, a button", "what to click, in his words", there]
+screen.scroll: [free, "scroll the page in YouTube, Spotify or Chess.com", "down, up, top or bottom", there]
+chess.move: [free, "make a chess move on Chess.com, the one he names", "the move: knight to f3, e2 to e4, castle", there]
+chess.mode: [free, "chess mode: he only says his moves, without your name", on or off, code]

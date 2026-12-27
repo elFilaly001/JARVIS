@@ -272,6 +272,7 @@ class Ears:
         return self._record(stop, wait)
 
     _known, _over, _after = None, (), None
+    whole = staticmethod(lambda text: False)  # one more test for "that is all of it": the chess mode puts its moves here
 
     def _record(self, stop, wait, most=15):
         """One sentence. It ends after a second of quiet, or sooner when it is a complete short order."""
@@ -294,7 +295,7 @@ class Ears:
             before = [*before[-2:], frame]
             if started and not looked and quiet >= EARLY:
                 looked, self._known = True, self.words(self._joined(frames))
-                if name.WHOLE.match(self._known):
+                if name.WHOLE.match(self._known) or self.whole(self._known):
                     break
             if started and quiet >= tail or not started and time.time() - began > wait or time.time() - began > most:
                 break

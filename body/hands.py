@@ -5,7 +5,7 @@ Every action is written to state/actions.log, by name and outcome; what he dicta
 import re
 import time
 
-from . import apps, chessgames, chessplay, clock, day, disk, files, look, memory, music, news, papers, pc, phone, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
+from . import apps, chessgames, chessmove, chessplay, click, clock, day, disk, files, look, memory, music, news, papers, pc, phone, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
 from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, offers
 from .common import projects as project_folders
 
@@ -73,6 +73,17 @@ class Hands:
     def routine(text):
         """The long sentence behind a short order of his own ("movie time"), or ""."""
         return routines.meant(text)
+
+    @staticmethod
+    def direct(text):
+        """What code can tell for certain: the chess mode, or his move when the whole sentence is one and Chess.com is in front."""
+        if mode := chessmove.mode(text):
+            return [("chess.mode", mode)]
+        return [("chess.move", move)] if (move := chessmove.heard(text)) else []
+
+    @staticmethod
+    def there():
+        return bool((now := windows.front()) and click._page(now))
 
     @staticmethod
     def notes(text):

@@ -1,0 +1,304 @@
+"""His own moves on Chess.com, by voice (his order of 27 December 2026): "knight to f3", "e2 to e4", "bishop takes c6", "castle".
+
+He names the move, always. Code reads where the pieces stand, only to find the one he means. No engine and no model is ever asked what would be good:
+help in a game that is going on is cheating. In doubt ("which knight?") nothing is pressed.
+"""
+import re
+import time
+
+import numpy as np
+
+from brain import llm
+
+from . import click, keys, look, windows
+from .common import No, SETTINGS, STATE, does, launch, log, until
+
+KINDS = ("rook", "knight", "bishop", "queen", "king", "bishop", "knight", "rook")
+SHAPES = f"{STATE}/pieces"  # how his pieces look, learned from the board at the first move of a game
+_NUMBER = {w: str(n) for n, w in enumerate("one two three four five six seven eight".split(), 1)}
+_FILE = {"be": "b", "bee": "b", "see": "c", "sea": "c", "dee": "d", "ee": "e", "eff": "f", "gee": "g", "age": "h", "aitch": "h", "ay": "a", "hey": "a"}
+_ALPHA = {w: w[0] for w in "alpha alfa bravo charlie delta echo foxtrot golf hotel".split()}  # "echo four" can't be taken for "a four"
+_LITTLE = {"to", "takes", "take", "captures", "capture", "on", "move", "moves", "my", "the", "please", "play", "from", "check", "and", "now", "then", "with", "goes", "go", "sir", "jarvis", "at", "okay", "lets", "i", "want", "put"}
+_kept = {}  # the corner of the board he saw last, and which way round it was
+
+
+def parse(text):
+    """{"piece", "at", "to", "side"} when the whole sentence is one move, else None. `at` can be a square, a file or ""."""
+    low = " ".join(re.findall(r"[a-z0-9]+", text.lower().replace("king's", "king").replace("let's", "lets").replace("-", " ")))
+    if m := re.fullmatch(r"(?:please )?(?:lets |i )?castles?(?: on the)?(?: (king|queen)s?(?: ?side)?| (short|long))?(?: ?side)?(?: please| now)?", low):
+        return {"piece": "castle", "at": "", "to": "", "side": "queen" if "queen" in (m[1] or "") or m[2] == "long" else "king" if m[1] or m[2] else ""}
+    low = re.sub(r"\b(?:his|her|the) (?:pawn|knight|bishop|rook|queen)(?= (?:on|at)\b.*\bwith\b)", "", low)  # "take his pawn on d5 with my knight": what stands there is not what moves
+    if m := re.fullmatch(r"(king|queen)s? ?side castles?(?: please| now)?", low):
+        return {"piece": "castle", "at": "", "to": "", "side": m[1]}
+    low = re.sub(r"\b(?:nights?|knights|horse)\b", "knight", low)
+    low = re.sub(rf"\b({'|'.join(_ALPHA)})\b", lambda m: _ALPHA[m[1]], low)
+    low = re.sub(r"^before$", "b4", re.sub(r"\b(?:pond|pon|pone|porn|paun|upon)\b", "pawn", re.sub(r"\bponda\b", "pawn to", low)))  # as his ears wrote them down
+    low = re.sub(r"\bday (?=five|[1-8]\b)", "d ", re.sub(r"\b(knight|bishop|rook|queen|king) (?:to )?t ?([1-8])\b", r"\1 to e\2", re.sub(r"\b(knight|bishop|rook|queen|king) [dt]([a-h]) ?(?=[1-8]\b|one|two|three|four|five|six|seven|eight)", r"\1 to \2 ", low)))
+    low = re.sub(r"\b([a-h]|see|be) (sex|sicks|tree|free|won|wan)\b", lambda m: f"{m[1]} {dict(sex=6, sicks=6, tree=3, free=3).get(m[2], 1)}", low)
+    low = re.sub(rf"\b({'|'.join(_NUMBER)})\b", lambda m: _NUMBER[m[1]], low)
+    if not re.search(r"\b(?:knight|bishop|rook|queen|king)\b", low):
+        low = re.sub(r"\b([a-h]) (?:to|too)(?= to\b| [a-h]\b| [a-h][1-8]\b)", r"\g<1>2", low)  # "E to E four" is how "e2 e4" is written down
+    low = re.sub(r"\b(be|bee|see|sea|dee|ee|eff|gee|age|aitch|ay|hey) ?([1-8])\b", lambda m: _FILE[m[1]] + m[2], low)
+    low = re.sub(r"\b([a-h]) (?:for|fore)\b", r"\g<1>4", low)
+    low = re.sub(r"\b([a-h]) ate\b", r"\g<1>8", low)
+    low = re.sub(r"\b([a-h]) ([1-8])\b", r"\1\2", low)
+    if m := re.search(r"\bn ?([a-h][1-8])\b", low):
+        low = low.replace(m[0], f"knight {m[1]}")
+    squares = re.findall(r"\b[a-h][1-8]\b", low)
+    rest = [w for w in re.sub(r"\b[a-h][1-8]\b", " ", low).split() if w not in _LITTLE]
+    pieces = [w for w in rest if w in (*KINDS, "pawn")]
+    files = [w for w in rest if re.fullmatch("[a-h]", w)]
+    if len(squares) not in (1, 2) or len(pieces) > 1 or len(files) > 1 or len(rest) > len(pieces) + len(files) or files and len(squares) > 1:
+        return None
+    return {"piece": pieces[0] if pieces else "" if len(squares) > 1 else "pawn", "at": squares[0] if len(squares) > 1 else "".join(files), "to": squares[-1], "side": ""}
+
+
+def said(move):
+    if move["piece"] == "castle":
+        return f"castle {move['side']} side" if move["side"] else "castle"
+    return " ".join(w for w in (move["piece"], move["at"], "to", move["to"]) if w)
+
+
+def mode(text):
+    """"on", "off" or "": does he ask for the chess mode? It has a name of its own, so code can tell."""
+    if not re.search(r"\bch(?:ess|est)[ -]?mode\b", text, re.I) or len(text.split()) > 10 or re.search(r"\b(?:what|how|why|does|is|was)\b", text, re.I):
+        return ""
+    return "off" if re.search(r"\b(?:leave|exit|end|stop|quit|close|deactivate|disable|off|finish|done|over|no more)\b", text, re.I) else "on"
+
+
+def whole(text):
+    """Is this surely all of a move? "e2" can still become "e2 to e4", so there he waits for the usual second of quiet."""
+    move = parse(text)
+    return bool(move) and (move["piece"] not in ("pawn", "castle") or bool(move["at"]))
+
+
+def heard(text):
+    """The move, in plain words, when Chess.com is in front and he said nothing else. No model is needed for it."""
+    move = parse(text)
+    return said(move) if move and (now := windows.front()) and click._page(now) == "chess.com" else ""
+
+
+# ---- the board ----
+def exact(rgb, box):
+    """(left, top, size of a square): `click.board` is right to a few pixels, the empty corners of the squares tell the rest."""
+    grey = rgb.astype(np.int16).sum(axis=2)
+    middle_x, middle_y, size = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, (box[2] - box[0] + box[3] - box[1]) / 16
+    sign = np.add.outer(np.arange(8), np.arange(8)) % 2 == 0
+    for near, reach, step, sizes in ((0.07, 32, 4, np.arange(-4, 4.1, 1)), (0.03, 9, 1, np.arange(-2, 2.1, 0.5))):  # roughly, then to the pixel
+        rows = []
+        for one in size + sizes:
+            for x in np.arange(-reach, reach + 1, step):
+                for y in np.arange(-reach, reach + 1, step):
+                    left, top = middle_x - 4 * one + x, middle_y - 4 * one + y
+                    if left < 0 or top < 0 or left + 8 * one >= grey.shape[1] or top + 8 * one >= grey.shape[0]:
+                        continue
+                    total = 0
+                    for dx, dy in ((near, 1 - near), (1 - near, near)):  # the two corners without a letter or a number
+                        xs, ys = (left + (np.arange(8) + dx) * one).astype(int), (top + (np.arange(8) + dy) * one).astype(int)
+                        spots = grey[np.ix_(ys, xs)]
+                        light, dark = np.median(spots[sign]), np.median(spots[~sign])
+                        total += (abs(light - dark) > 60) * ((abs(spots - light) < 25) & sign | (abs(spots - dark) < 25) & ~sign).sum()  # how many have the colour of their kind
+                    rows.append((total, middle_x + x, middle_y + y, one))
+        if not rows:
+            return None
+        rows = np.array(rows)
+        middle_x, middle_y, size = rows[rows[:, 0] >= rows[:, 0].max() - 0.5][:, 1:].mean(axis=0)  # the middle of all that fit equally well
+    return middle_x - 4 * size, middle_y - 4 * size, size
+
+
+class Board:
+    def __init__(self, rgb):
+        box = click.board(rgb)
+        place = exact(rgb, box) if box else None
+        if not place:
+            raise No("I don't see the board, sir.")
+        self.rgb, (self.left, self.top, self.size) = rgb, place
+        self.cells = {(c, r): self._cell(c, r) for r in range(8) for c in range(8)}
+        self.piece = {k: self._piece(v) for k, v in self.cells.items()}  # None, or how light it is
+        self.white = self._white_below()
+
+    def _cell(self, c, r):
+        x, y, s = self.left + c * self.size, self.top + r * self.size, self.size
+        return self.rgb[int(y):int(y + s), int(x):int(x + s)]
+
+    @staticmethod
+    def _shape(cell):
+        """What differs from the colour of the square."""
+        n = len(cell)
+        k, m = max(n // 25, 2), max(n // 12, 3)
+        ground = np.median(np.concatenate([cell[k:m + k, -m - k:-k].reshape(-1, 3), cell[-m - k:-k, k:m + k].reshape(-1, 3)]), axis=0)
+        return abs(cell.astype(np.int16) - ground).sum(axis=2) > 40
+
+    def _piece(self, cell):
+        n = len(cell)
+        inner = slice(n // 6, n - n // 6)
+        mask = self._shape(cell)[inner, inner]
+        return float(np.percentile(cell[inner, inner].mean(axis=2)[mask], 70)) if mask.mean() > 0.17 else None  # the dot of a possible move is smaller
+
+    def _white_below(self):
+        """Is white at the bottom? Full rows of one colour tell it at once, else the number in the corner."""
+        low, high = ([v for (c, r), v in self.piece.items() if r in rows and v is not None] for rows in ((6, 7), (0, 1)))
+        if len(low) > 9 and len(high) > 9 and abs(np.median(low) - np.median(high)) > 60 and (np.std(low) < 40 and np.std(high) < 40):
+            return bool(np.median(low) > np.median(high))
+        corner = self._cell(0, 0)[:int(self.size * 0.35), :int(self.size * 0.3)]
+        if "corner" in _kept and _kept["corner"].shape == corner.shape and abs(_kept["corner"].astype(np.int16) - corner).mean() < 6:
+            return _kept["white"]
+        got = llm.form(look.message("The top left corner of a chess board. A small number stands there: 8 or 1?", look.png(np.repeat(np.repeat(corner, 4, 0), 4, 1))),
+                       {"type": "object", "required": ["it"], "properties": {"it": {"type": "string", "enum": ["8", "1", "none"]}}}, 20)["it"]
+        if got == "none":
+            raise No("I can't tell which way round the board is, sir. Turn the coordinates on in the settings of Chess.com.")
+        _kept.update(corner=corner.copy(), white=got == "8")
+        return _kept["white"]
+
+    def at(self, square):
+        """Column and row on the screen of "e4"."""
+        c, r = "abcdefgh".index(square[0]), 8 - int(square[1])
+        return (c, r) if self.white else (7 - c, 7 - r)
+
+    def name(self, spot):
+        c, r = spot if self.white else (7 - spot[0], 7 - spot[1])
+        return "abcdefgh"[c] + str(8 - r)
+
+    def mine(self, spot):
+        light = self.piece[spot]
+        return light is not None and (light > 135) == self.white
+
+    def small(self, spot):
+        cell = self.cells[spot]
+        n = np.linspace(0, len(cell) - 1, 32).astype(int)
+        m = np.linspace(0, cell.shape[1] - 1, 32).astype(int)
+        return self._shape(cell)[np.ix_(n, m)]
+
+    def _file(self):
+        return f"{SHAPES}-{'white' if self.white else 'black'}.npz"
+
+    def learn(self):
+        """At his first move all his sixteen stand at home: then everyone's shape is known for certain."""
+        if not all(self.mine((c, r)) for c in range(8) for r in (6, 7)):
+            return
+        home = {}
+        for c in range(8):
+            home.setdefault("pawn", []).append(self.small((c, 6)))
+            home.setdefault(KINDS[c] if self.white else KINDS[7 - c], []).append(self.small((c, 7)))
+        np.savez(self._file(), **{k: np.array(v) for k, v in home.items()})
+
+    def kinds(self, spots, wanted):
+        """Those of the spots on which that piece stands."""
+        try:
+            with np.load(self._file()) as f:
+                known = {k: f[k] for k in f.files}
+        except (OSError, ValueError):
+            known = {}
+        out = []
+        for spot in spots:
+            shape = self.small(spot)
+            rank = sorted((min((shape != one).mean() for one in rows), kind) for kind, rows in known.items())
+            if rank and rank[0][0] < 0.08 and rank[1][0] > rank[0][0] * 1.3:
+                kind = rank[0][1]
+            else:
+                kind = llm.form(look.message("One square of a chess board. Which piece stands on it?", look.png(self.cells[spot])),
+                                {"type": "object", "required": ["it"], "properties": {"it": {"type": "string", "enum": [*dict.fromkeys(KINDS), "pawn"]}}}, 20)["it"]
+            if kind == wanted:
+                out.append(spot)
+        return out
+
+    def reach(self, piece, to):
+        """The spots of his pieces from which such a piece could go there."""
+        (x, y), out = to, []
+        free = lambda c, r: self.piece[c, r] is None  # noqa: E731
+        for (c, r) in [k for k in self.piece if self.mine(k)]:
+            dx, dy = x - c, y - r
+            far, step = max(abs(dx), abs(dy)), (np.sign(dx), np.sign(dy))
+            clear = far > 0 and (dx == 0 or dy == 0 or abs(dx) == abs(dy)) and all(free(c + step[0] * i, r + step[1] * i) for i in range(1, far))
+            if (piece == "knight" and sorted((abs(dx), abs(dy))) == [1, 2] or piece == "king" and far == 1
+                    or piece in ("rook", "queen") and clear and (dx == 0 or dy == 0) or piece in ("bishop", "queen") and clear and abs(dx) == abs(dy)
+                    or piece == "pawn" and (dx == 0 and free(x, y) and clear and (dy == -1 or dy == -2 and r == 6) or abs(dx) == 1 and dy == -1)):
+                out.append((c, r))
+        if piece == "pawn" and len(straight := [s for s in out if s[0] == x]):  # "e4": the one straight behind, never a neighbour
+            return straight
+        return out
+
+
+def find(board, move):
+    """(from, to) as spots on the screen, or No with what is unclear."""
+    if move["piece"] == "castle":
+        king = board.at("e1" if board.white else "e8")
+        ways = {}
+        for side, c in (("king", "g"), ("queen", "c")):
+            rank = king[1]
+            goal, corner = board.at(f"{c}{1 if board.white else 8}"), board.at(f"{'h' if side == 'king' else 'a'}{1 if board.white else 8}")
+            between = [(i, rank) for i in range(min(king[0], corner[0]) + 1, max(king[0], corner[0]))]
+            if board.mine(king) and board.mine(corner) and all(board.piece[b] is None for b in between):
+                ways[side] = goal
+        if move["side"]:
+            ways = {k: v for k, v in ways.items() if k == move["side"]}
+        if len(ways) != 1 or not board.kinds([king], "king"):
+            raise No("King side or queen side, sir?" if len(ways) > 1 else "You can't castle there now, sir.")
+        return king, next(iter(ways.values()))
+    to = board.at(move["to"])
+    if board.mine(to):
+        raise No(f"Your own piece stands on {move['to']}, sir.")
+    if len(move["at"]) == 2 and not move["piece"]:
+        if not board.mine(spot := board.at(move["at"])):
+            raise No(f"None of your pieces stands on {move['at']}, sir.")
+        return spot, to
+    fits = [s for s in board.reach(move["piece"], to) if board.name(s).startswith(move["at"])]
+    fits = board.kinds(fits, move["piece"])
+    if not fits:
+        raise No(f"I see no {move['piece']} of yours that can go to {move['to']}, sir.")
+    if len(fits) > 1:
+        raise No(f"Which {move['piece']}, sir: {' or '.join(board.name(s) for s in fits)}?")
+    return fits[0], to
+
+
+def show():
+    """Chess.com to the front, for the chess mode: the tab that is open, or his page to play."""
+    from . import chessplay  # noqa: PLC0415
+    here = lambda w: click._page(w) == "chess.com"  # noqa: E731
+    if here(windows.front() or {"app": "", "title": ""}) or windows.bring(here) or chessplay._behind():
+        return
+    launch(*SETTINGS["apps"]["chrome"]["open"].split(), chessplay.PAGE)
+    if not until(lambda: (now := windows.front()) and here(now), 12, 0.3):
+        raise No("Chess.com didn't open, sir.")
+
+
+@does("chess.move")
+def play(what):
+    from .files import heard as words  # noqa: PLC0415
+    move = parse(what)
+    if not move:
+        raise No("Which move, sir? Say it like: knight to f3.")
+    own = parse(words["text"])
+    if own is None and move["to"] and not re.search(rf"\b{move['to'][0]}\W?(?:{move['to'][1]}|{'one two three four five six seven eight'.split()[int(move['to'][1]) - 1]})\b", words["text"], re.I):
+        raise No("Which square, sir? Say it like: knight to f3.")  # a move the model made up is never played
+    window = windows.front()
+    if not window or click._page(window) != "chess.com":
+        window = windows.bring(lambda w: click._page(w) == "chess.com")
+        if not window:
+            raise No("Chess.com isn't open in front, sir.")
+        time.sleep(0.5)
+        window = windows.front()
+    rgb = look._pixels(window)
+    board = Board(rgb)
+    board.learn()
+    start, to = find(board, move)
+    if move["to"].startswith("a") and len(move["at"]) < 2 and not re.search(r"\bal(?:pha|fa)\b", words["text"], re.I):  # "e4" was heard as "a four": when both can be played, he says which
+        try:
+            find(board, {**move, "to": "e" + move["to"][1]})
+        except No:
+            pass
+        else:
+            raise No(f"A or E, sir? Say alpha {move['to'][1]} or echo {move['to'][1]}.")
+    spots = [look.place(window, rgb.shape, board.left + (c + 0.5) * board.size, board.top + (r + 0.5) * board.size) for c, r in (start, to)]
+    keys.click(window, *spots[0], SETTINGS["screen"], then=spots[1])
+
+    def moved():
+        try:
+            now = Board(look._pixels(windows.front()))
+        except (No, TypeError):
+            return False
+        return now.piece[start] is None
+    if not until(moved, 2.5, 0.25):
+        raise No("The board didn't take it, sir. Is it your turn?")
+    log(f"MOVE {board.name(start)} {board.name(to)}")
+    return "Choose the piece, sir." if move["piece"] == "pawn" and to[1] == 0 else ""

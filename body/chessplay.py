@@ -75,9 +75,8 @@ def start(_=""):
         window = windows.front()
     if not spot:
         raise No("The page is open, sir, but I see no start button. Is a game running already?")
-    (x0, y0, x1, y1), (height, width, _) = spot
-    left, top, w, h = window["geom"] or (0, 0, *SETTINGS["screen"])
-    keys.click(window, left + max(w - width, 0) + (x0 + x1) / 2, top + max(h - height, 0) + (y0 + y1) / 2, SETTINGS["screen"])
+    (x0, y0, x1, y1), shape = spot
+    look.tap(window, shape, (x0 + x1) / 2, (y0 + y1) / 2)
     gone = lambda: not _here(now := windows.front()) or not any(abs(b[0] - x0) < 9 and abs(b[1] - y0) < 9 for b in buttons(look._pixels(now)))
     if not until(gone, 8, 0.7):
         raise No("I pressed the button, sir, but no game started.")

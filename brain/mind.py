@@ -4,10 +4,11 @@
     else: facts + similar earlier sentences -> the model fills in a form -> code checks every step -> does it -> looks at the result, decides again when it has to
 
 The body (`hands`) is given from outside: facts() -> text, names(what) -> what exists, do(action, what) -> (went well?, what to say),
-routine(text) -> the long sentence behind a short order of his own, or "",
+direct(text) -> [(action, what)] that code can tell for certain (a chess move) or [], there() -> is a window in front in which he may click?, routine(text) -> the long sentence behind a short order of his own, or "",
 question(action, what) -> a better question than the general one ("" = none), or (False, why it can't be done at all).
 Nothing here knows how an app is opened, and nothing there decides what was meant.
 """
+import copy
 import difflib
 import os
 import re
@@ -131,6 +132,8 @@ def sounds_like(action, what, text, talk=""):
     The model is good at finding an order in broken words, also where there was none ("opens too" became Steam)."""
     if action == "self.status" or ACTIONS[action][1].startswith("say") and text.rstrip().endswith("?"):
         return True  # it only tells him something, and he asked: "is the garage ready?", "what day are we?"
+    if action in SAID:
+        return bool(SAID[action].search(text))  # what he wants clicked is always in his own words, so that proves nothing: the verb or the square must be there
     words = examples.plain(text).split()
     heard = words + [a + b for a, b in zip(words, words[1:])] + [a + b + c for a, b, c in zip(words, words[1:], words[2:])]
     kind = (ACTIONS[action] + [None])[2] if len(ACTIONS[action]) > 2 else None
@@ -150,6 +153,9 @@ def sounds_like(action, what, text, talk=""):
     return bool(LITTLE_ONES & set(words)) and bool(talk) or max(_alike(c, heard) for c in cues) >= 0.7
 
 
+_HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
+SAID = {"screen.click": re.compile(r"\b(?:click|press|hit|tap|push|choose|select|pick|open)\w*\b", re.I), "screen.scroll": re.compile(r"\b(?:scroll\w*|down|up|top|bottom|further)\b", re.I),
+        "chess.move": re.compile(r"\b[a-h]\W?(?:[1-8]|one|two|three|four|five|six|seven|eight)\b|\bcastl", re.I)}
 LITTLE = {"the", "make", "and", "his", "him", "out", "that", "say", "what", "which", "them", "for", "one", "there", "are", "was", "with", "from", "how", "has", "you", "back", "right", "now", "this"}
 NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), 1)} | {"thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
 LITTLE_ONES = {"more", "less", "it", "that", "again", "them", "one", "first", "second", "third", "this", "there", "yes", "yeah", "sure", "okay"}
@@ -174,14 +180,22 @@ class Mind:
         """The part that never changes: the server reads it once."""
         names = [f"apps: {', '.join(self.hands.names('apps'))}", f"sites: {', '.join(self.hands.names('sites'))}", f"projects: {', '.join(self.hands.names('projects'))}",
                  f"games: {', '.join(self.hands.names('games'))}", f"saved playlists: {', '.join(SETTINGS['music'])}"]
-        return f"{RULES}\nACTIONS (name: what it does; what stands in \"what\")\n" + "\n".join(f"{a}: {row[1]}" + (f"; {row[2]}" if len(row) > 2 else "") for a, row in ACTIONS.items() if row[0] != "blocked") + "\n\nNAMES\n" + "\n".join(names)
+        return f"{RULES}\nACTIONS (name: what it does; what stands in \"what\")\n" + "\n".join(f"{a}: {row[1]}" + (f"; {row[2]}" if len(row) > 2 else "") for a, row in ACTIONS.items() if row[0] != "blocked" and len(row) < 4) + "\n\nNAMES\n" + "\n".join(names)
+
+    def _hidden(self, text):
+        """The actions he doesn't hear of now."""
+        there = bool(_HAND.search(text)) or self.hands.there()
+        return {a for a, row in ACTIONS.items() if len(row) > 3 and not (row[3] == "there" and there)}
 
     def _now(self, text, done, problem, alike=True):
         """What is different every time stands behind it."""
         part = ["THE COMPUTER NOW\n" + self.hands.facts()]
         if alike and self.habits and (usual := self.habits.words()):
             part.append("HIS HABITS (a hint when a word was heard badly, never a reason to do more than he says)\n" + usual)
-        if alike and (rows := self.examples.like(text, SETTINGS["examples_shown"], self.never)):
+        hidden = self._hidden(text)
+        if alike and (more := [a for a, row in ACTIONS.items() if len(row) > 3 and a not in hidden]):
+            part.append("MORE ACTIONS, ONLY FOR THE WINDOW IN FRONT\n" + "\n".join(f"{a}: {ACTIONS[a][1]}; {ACTIONS[a][2]}" for a in more))
+        if alike and (rows := [r for r in self.examples.like(text, SETTINGS["examples_shown"] + 8, self.never) if not any(s.split()[0] in hidden for s in r["right"])][-SETTINGS["examples_shown"]:]):  # the best stand last
             part.append("SENTENCES FROM BEFORE THAT LOOK LIKE THIS ONE, AND WHAT WAS RIGHT\n" + "\n".join(examples.shown(r) for r in rows))
         if self.said:
             part.append("THE CONVERSATION UNTIL NOW\n" + "\n".join(self.said[-SETTINGS["talk_kept"]:]))
@@ -191,6 +205,12 @@ class Mind:
         if problem:
             part.append(f"YOUR LAST ANSWER CAN'T BE USED: {problem}. Decide again. If you can't know what he means, kind is unclear.")
         return "\n\n".join(part + ["FORM:"] * alike)
+
+    def _form(self, text):
+        form, hidden = copy.deepcopy(FORM), self._hidden(text)
+        do = form["properties"]["steps"]["items"]["properties"]["do"]
+        do["enum"] = [a for a in do["enum"] if a not in hidden]
+        return form
 
     def _messages(self, *now, **more):
         return [{"role": "system", "content": self._fixed()}, {"role": "user", "content": self._now(*now, **more)}]
@@ -283,6 +303,9 @@ class Mind:
         if action := self.reflex(text):
             self._run([(action, "")], done)
             self.last = (text, self._before())
+        elif steps := self.hands.direct(text):  # "knight to f3": the clock is running
+            self._run(steps, done)
+            self.last = (text, self._before())
         elif long := self.hands.routine(text) or self.hands.routine(self._bare(text)):  # "movie time": he hears the sentence that stands behind it
             self.hands.heard(long)
             answer = self._understand(long, done)
@@ -307,7 +330,7 @@ class Mind:
     def _understand(self, text, done):
         problem, tries, thought = "", 0, False
         for _ in range(SETTINGS["rounds"]):
-            got = self.form = {**EMPTY, **llm.form(self._messages(text, done, problem), FORM, tell=self.tell)}
+            got = self.form = {**EMPTY, **llm.form(self._messages(text, done, problem), self._form(text), tell=self.tell)}
             if got["kind"] == "noise" and not done:
                 return ""
             if got["kind"] == "unclear" and not done:

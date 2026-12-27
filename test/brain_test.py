@@ -351,6 +351,95 @@ class Brain(unittest.TestCase):
         routines.forget("movie time")
         self.assertEqual(routines.every(), {})
 
+    def test_a_chess_move_is_only_what_he_said(self):
+        from body import chessmove
+        for text, right in (("knight to f3", "knight to f3"), ("Night to F three.", "knight to f3"), ("E two to E four", "e2 to e4"), ("E to E four", "e2 to e4"), ("e four", "pawn to e4"), ("Bishop takes see six", "bishop to c6"),
+                            ("e takes d5", "pawn e to d5"), ("rook a to d1", "rook a to d1"), ("king side castle", "castle king side"), ("Castle.", "castle"), ("Before", "pawn to b4"), ("PON to G three.", "pawn to g3"), ("Ponda G three.", "pawn to g3"), ("Queen DH five.", "queen to h5"), ("Rook T1.", "rook to e1"), ("Bishop takes C Sex.", "bishop to c6"),
+                            ("echo four", "pawn to e4"), ("knight to foxtrot three", "knight to f3"), ("Day five.", "pawn to d5"), ("let's castle on the king side", "castle king side"), ("take his pawn on d5 with my knight", "knight to d5"), ("I want my queen on d4", "queen to d4"), ("put the rook on e1", "rook to e1")):
+            self.assertEqual(chessmove.said(chessmove.parse(text)), right, text)
+        for text in ("open YouTube", "knight", "the second one", "what is the best move", "I live at b4 the shop", "play a song"):
+            self.assertIsNone(chessmove.parse(text), text)
+        self.hands.direct = lambda text: [("chess.move", "knight to f3")] if chessmove.parse(text) else []
+        self.him.hear("Knight to f3")  # no form was prepared: the model is not asked
+        self.assertEqual(self.hands.did, [("chess.move", "knight to f3")])
+
+    def test_chess_mode_hears_only_moves(self):
+        import jarvis
+        from body import chessmove
+        him, said, told, kept = object.__new__(jarvis.Jarvis), [], [], []
+        him.settings, him.chess, him.must_stop, him.tell_news = {"chess_quiet": 20}, False, lambda: False, lambda: None
+        him.status = unittest.mock.Mock()
+        him.say, him._keep, him.handle = told.append, lambda who, text: kept.append((who, text)), lambda text, named=True: said.append(text) or True
+        words = ["Knight to F three.", "hmm, what if he takes my queen", "is dinner ready?", "E two to E four", "Jarvis, what time is it?", "resign", "", "Leave the chess mode, please."]
+        him.ears = unittest.mock.Mock(phrase=lambda stop, wait: words.pop(0))
+        with unittest.mock.patch.object(chessmove, "show", lambda: None), unittest.mock.patch.object(chessmove, "heard", lambda text: "x" if chessmove.parse(text) else ""):
+            self.assertIn("Chess mode", him.chess_mode(""))
+            him._moves()
+        self.assertEqual(said, ["Knight to F three.", "E two to E four", "what time is it?", "click resign"])
+        self.assertEqual(told, ["Chess mode is off, sir."])
+        self.assertEqual(len(kept), 3)
+        self.assertFalse(him.chess)
+        self.assertEqual([chessmove.whole(t) for t in ("knight to f3", "e2 to e4", "e two", "castle", "hello")], [True, True, False, False, False])
+        for text, right in (("Switch to chess mode.", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
+            self.assertEqual(chessmove.mode(text), right, text)
+
+    def test_he_hears_of_clicking_only_where_he_may_click(self):
+        seen = lambda text: self.him._messages(text, [], "")[1]["content"] + str(self.him._form(text))
+        self.assertNotIn("screen.click", self.him._fixed() + seen("open the first result"))
+        self.assertIn("screen.click", seen("click the first result"))
+        self.hands.front = "youtube"
+        self.assertIn("screen.click", seen("open the first result"))
+        self.assertNotIn("chess.mode", seen("open the first result"))
+        self.hands.front = "chrome"
+        text = "switch to the first tab"
+        best = self.him.examples.like(text, mind.SETTINGS["examples_shown"])
+        for row in best:  # the most similar examples must still be the ones he sees
+            if not any(step.split()[0] in self.him._hidden(text) for step in row["right"]):
+                self.assertIn(row["say"], seen(text))
+
+    def test_a_click_needs_a_word_for_it(self):
+        self.assertTrue(mind.sounds_like("screen.click", "the second video", "click the second video"))
+        self.assertFalse(mind.sounds_like("screen.click", "the second video", "and the second video was"))
+        self.assertTrue(mind.sounds_like("chess.move", "knight to d5", "take his pawn on d5 with my knight"))
+        self.assertFalse(mind.sounds_like("chess.move", "knight to f3", "the knight went home"))
+
+    def test_clicks_only_in_three_windows_and_never_on_money(self):
+        import numpy as np
+        from body import click, keys, look, windows
+        from body.common import No
+        page = lambda title, app="google-chrome": click._page({"app": app, "title": title})
+        self.assertEqual([page("lofi - YouTube - Google Chrome"), page("(3) YouTube - Google Chrome"), page("Play Chess Online - Chess.com - Google Chrome"), page("Artist - Song", "spotify")], ["youtube", "youtube", "chess.com", "spotify"])
+        for title in ("youtube - Google Search - Google Chrome", "My bank - Google Chrome", "chess.com - Google Search - Google Chrome", "Inbox - Gmail - Google Chrome"):
+            self.assertEqual(page(title), "", title)
+        self.assertNotIn("code", [app for app, _ in keys.CLICKS])
+        window = {"app": "google-chrome", "title": "x - YouTube - Google Chrome", "geom": (0, 0, 1920, 1080)}
+        picture, pressed = np.zeros((1080, 1920, 3), np.uint8), []
+        with unittest.mock.patch.object(windows, "front", lambda: window), unittest.mock.patch.object(look, "_pixels", lambda w: picture.copy()), unittest.mock.patch.object(look, "tap", lambda *a: pressed.append(a[2:])), \
+                unittest.mock.patch.object(click, "find", lambda rgb, what: (100, 100, 200, 140)):
+            def label(words, it, asked=True):
+                llm.form = lambda *a, **k: {"words": words, "it": it, "asked": asked}
+            for words, it, asked in (("Join", "something else", True), ("Sign in", "opens or plays something", True), ("Start Free Trial", "starts a new game", True), ("", "an advert", True), ("Shop", "a menu, tab, filter, setting or player button", False)):
+                label(words, it, asked)
+                with self.assertRaises(No, msg=words):
+                    click.click("the button")
+            for what in ("buy premium", "sign out", "delete this playlist"):
+                with self.assertRaises(No, msg=what):
+                    click.click(what)
+            self.assertEqual(pressed, [])
+            label("Resign", "a menu, tab, filter, setting or player button")
+            click.click("resign")
+            self.assertEqual(pressed, [])  # a question first
+            from body.common import waiting
+            self.assertIn("Resign", waiting.pop()[0])
+            label("Lofi radio", "opens or plays something")
+            with self.assertRaises(No):  # pressed, but nothing changed: said plainly
+                click.time.time, old = (lambda c=iter(range(10**6)): next(c)), click.time.time
+                try:
+                    click.click("the second video")
+                finally:
+                    click.time.time = old
+            self.assertEqual(pressed, [(150.0, 120.0 + click.TOP)])
+
     def test_a_yes_that_repeats_the_question(self):
         from voice import name
         ask = "Shall I run Taxi: its database, back end and front end, sir? Yes or no?"

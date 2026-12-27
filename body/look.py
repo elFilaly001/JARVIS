@@ -159,6 +159,17 @@ def ask_window(question, choices, part=(0, 0, 1, 1)):
     return llm.form(message(question, png(small(rgb, 640))), schema)["answer"]
 
 
+def place(window, shape, x, y):
+    """Where the spot (x, y) of the picture of a window is on the screen."""
+    left, top, w, h = window["geom"] or (0, 0, *SETTINGS["screen"])
+    # the picture can be a little smaller than the window; what is missing is at the left and the top
+    return left + max(w - shape[1], 0) + x, top + max(h - shape[0], 0) + y
+
+
+def tap(window, shape, x, y):
+    keys.click(window, *place(window, shape, x, y), SETTINGS["screen"])
+
+
 def press(what):
     """Find one fixed thing in the window in front, and click it."""
     window, rgb = picture()
@@ -168,9 +179,7 @@ def press(what):
     x0, y0, x1, y1 = got["box"]
     if not got["found"] or not (0 <= x0 < x1 <= 1000 and 0 <= y0 < y1 <= 1000):
         raise No("I couldn't find the button, sir.")
-    left, top, w, h = window["geom"] or (0, 0, *SETTINGS["screen"])
-    # the picture can be a little smaller than the window; what is missing is at the left and the top
-    keys.click(window, left + max(w - width, 0) + (x0 + x1) / 2000 * width, top + max(h - height, 0) + (y0 + y1) / 2000 * height, SETTINGS["screen"])
+    tap(window, (height, width), (x0 + x1) / 2000 * width, (y0 + y1) / 2000 * height)
 
 
 @does("screen.look")
