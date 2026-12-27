@@ -8,6 +8,7 @@ their own, without the model. What fails goes back to him, `rounds` times at mos
 import collections
 import os
 import shutil
+import time
 
 from . import repairs
 from .cage import SETTINGS, Cage
@@ -28,7 +29,8 @@ def check(job, checks, browser=False):
                 continue
             well, out = cage.run(line, 300)
             if not well:
-                return f"$ {' '.join(line)}\n{out[-3000:]}"
+                failed = out.rfind("failing tests:")  # node lists them at the end: he needs those, not the ones that passed
+                return f"$ {' '.join(line)}\n{out[failed:failed + 3000] if failed >= 0 else out[-3000:]}"
     return ""
 
 
@@ -40,6 +42,7 @@ def put_back(job, keep):
 def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None):
     """`checks`: lines to run in the cage, or functions of the folder. What held the last time the same error came is shown with it."""
     seconds, tools, said, wrong = 0, [], "", ""
+    order = f"Today is {time.strftime('%A %Y-%m-%d')}.\n{order}"  # he thinks it is an older year, and tests with dates of then failed
     for number in range(1, (rounds or SETTINGS["rounds"]) + 1):
         with Cage(job.folder, gate=True, packages=job.has_packages, skills=[role] if skills is None and role else skills or []) as cage:
             step = Step(cage, role, tell=tell)

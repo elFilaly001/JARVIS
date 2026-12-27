@@ -114,6 +114,8 @@ class Jarvis:
             log(f"RESTART refused: {done.stderr.strip().splitlines()[-1][:200]}")
             raise No("My new code has a mistake in it, sir, so I kept the old one running. It's in my log.")
         self.say("Back in a moment, sir.")
+        if "build" in common.busy:
+            common.write(build.GO_ON, "")
         if self.ears:
             self.ears.close()
         sys.stdout.flush()

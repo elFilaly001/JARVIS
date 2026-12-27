@@ -140,10 +140,25 @@ def _back_up(folder, seconds=60):
         raise No("The back end didn't come up, sir. Its terminal says why, and I left the front end off.")
 
 
+def _phone_meant(name, folder):
+    """Taxi is two things: a website and a phone app. True = he said the app, False = the website, or there is only one of them."""
+    from . import files, phone
+    if not phone.app_of(folder):
+        return False
+    said = files.heard["text"].lower()
+    if not parts(folder) or re.search(r"\b(?:app|apps|phone|emulator|mobile|android)\b", said):
+        return True
+    if re.search(r"\b(?:web ?site|site|web|front|back|server)\b", said):
+        return False
+    raise No(f"The website or the phone app of {name}, sir?")
+
+
 @asks("project.start")
 def ask_start(name):
     name, folder = pick(name)
     from . import phone
+    if _phone_meant(name, folder):
+        return phone.ask(name)
     if not parts(folder) and not phone.app_of(folder):
         raise No(f"I see nothing in {name} that I can start, sir.")
     return f"Start {name}, sir?"
@@ -153,7 +168,7 @@ def ask_start(name):
 def start(name):
     name, folder = pick(name)
     there = parts(folder)
-    if not there:
+    if _phone_meant(name, folder):
         from . import phone
         return phone.start(name)
     done, base = [], docker_of(folder, there)

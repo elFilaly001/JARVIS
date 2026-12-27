@@ -212,7 +212,8 @@ class Site(Work):
     def _rules(self, step):
         rules = "\n".join(f"- {r['say']}" for r in self.asked["rules"]) or "- what is saved can be read again"
         return self._coder(f"Write tests for the data of this site in lib/data/rules.test.ts, with node:test and node:assert/strict. The first line that is no import sets nothing: the tests run with DATABASE_FILE=:memory:. Import the functions from './<table>.ts'. "
-                           f"One test for each of these rules, and one for a value that is wrong:\n{rules}\nWhen the code breaks a rule, repair the code in lib/data, never bend the test. Touch nothing else.",
+                           f"One test for each of these rules, and one for a value that is wrong:\n{rules}\nWhen the code breaks a rule, repair the code in lib/data, never bend the rule. An older test in lib/data that goes against a rule is wrong itself: repair that test. "
+                           "Dates in tests are worked out from today (new Date()), never written down. Touch nothing else.",
                            [*self._code, self._rule_tests])
 
     def _frame(self, step):
@@ -414,13 +415,22 @@ def _start(him):
     return "I'm on it, sir."
 
 
+GO_ON = f"{STATE}/go_on"  # he restarted himself while he was building: then nobody has to say yes once more
+
+
 def unfinished():
     """After a restart: a job that was in the middle. He is asked whether it shall go on."""
+    asked_already = os.path.exists(GO_ON) and time.time() - os.path.getmtime(GO_ON) < 600
+    if os.path.exists(GO_ON):
+        os.remove(GO_ON)
     for name in sorted(os.listdir(JOBS)) if os.path.isdir(JOBS) else ():
         was = read_json(f"{JOBS}/{name}/steps.json", {})
         if was.get("kind") == "site" and any(not s.get("done") for s in was["steps"]) and time.time() - os.path.getmtime(f"{JOBS}/{name}/steps.json") < 3 * 86400:
             him = Site(name, was["said"], "site")
             him.load()
+            if asked_already:
+                _start(him)
+                return
             later(f"The {name.replace('-', ' ')} website is half done, sir. Shall I go on with it?", lambda him=him: _start(him))
             return
 
