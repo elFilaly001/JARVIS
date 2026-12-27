@@ -7,6 +7,7 @@ neutral actions ("music.next", "app.open spotify") and what he said.
 right = did exactly that.  asked = a question back, where he could have known.  missed = did nothing.
 WRONG ACT = did something nobody wanted: the worst kind.
 """
+import hashlib
 import json
 import os
 import random
@@ -19,6 +20,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOOKS = ("window.which", "project.list", "project.info", "project.running", "docker.status", "terminal.count", "music.now", "pc.", "time", "remind.list", "jarvis.status", "update.status")  # looking first harms nobody
 FIRST = {"project.start": "project.open | docker.start | phone.start | terminal.metro | terminal.android", "phone.start": "project.open", "phone.stop": "project.open", "project.show": "project.open", "music.play": "app.open spotify", "steam.pause": "app.open steam"}  # a natural first step, never a mistake
 KEEP_ASIDE = 50  # real sentences nobody tunes on; those under "new" are aside too, except the first four
+
+
+def wordings():
+    """The fresh wordings of wordings.yaml. Which half is only for the numbers ("aside") is drawn once, by the sentence itself."""
+    with open(os.path.join(HERE, "wordings.yaml"), encoding="utf-8") as f:
+        groups = yaml.safe_load(f)
+    return [{"group": g, "say": r[0], "want": r[1], "before": (r[2] if len(r) > 2 else {}).get("before", []), "front": (r[2] if len(r) > 2 else {}).get("front", "chrome"),
+             "aside": hashlib.sha1(r[0].encode()).digest()[0] % 2 == 1} for g, rows in groups.items() for r in rows]
 
 
 def cases():
@@ -79,7 +88,7 @@ def judge(want, did, said):
 def table(results):
     """{group: [marks]} for the open part and the one kept aside."""
     parts = {"open": {}, "aside": {}}
-    for c in cases():
+    for c in cases() + wordings():
         if r := results.get(c["say"]):
             parts["aside" if c["aside"] else "open"].setdefault(c["group"], []).append((judge(c["want"], r["did"], r["said"]), c, r))
     return parts

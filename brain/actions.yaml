@@ -77,7 +77,7 @@ news.detail: [free, "tell more about one headline that was just read", number or
 chess.play: [free, "start a new game on Chess.com"]
 chess.review: [free, "go through a finished chess game of his with Stockfish (installed on this PC)", "the name of who he played against; empty = his last game"]
 chess.scan: [free, find what goes wrong most often in his last chess games, how many]
-pc.health: [free, "temperature and use of processor, graphics card and memory"]
+pc.health: [free, "say the temperature and use of processor, graphics card and memory"]
 pc.disk: [free, "say what takes the space on the disk, or inside one folder, or what could go", folder; empty = everything]
 pc.lock: [free, lock the screen]
 pc.sleep: [own, put the COMPUTER to sleep]

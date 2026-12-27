@@ -2,6 +2,7 @@
 
   python3 test/new.py            the open part
   python3 test/new.py aside      the 70 kept aside: only the numbers may be looked at, never the sentences
+  python3 test/new.py practice   the fresh wordings of wordings.yaml that may be looked at; "check" = the other half, only the numbers
   python3 test/new.py open misheard steps      only these groups
 
 When a sentence is asked, its own example is hidden from him. He learns nothing during the test. It rests between batches: the card stays cool.
@@ -64,9 +65,9 @@ def neutral(action, what):
 
 
 def main():
-    part = "aside" if "aside" in sys.argv else "open"
-    groups = [a for a in sys.argv[1:] if a not in ("open", "aside")]
-    cases = [c for c in score.cases() if c["aside"] == (part == "aside") and (not groups or c["group"] in groups)]
+    part = next((a for a in sys.argv[1:] if a in ("open", "aside", "practice", "check")), "open")
+    groups = [a for a in sys.argv[1:] if a not in ("open", "aside", "practice", "check")]
+    cases = [c for c in (score.wordings() if part in ("practice", "check") else score.cases()) if c["aside"] == (part in ("aside", "check")) and (not groups or c["group"] in groups)]
     path = os.path.join(HERE, "results", f"new-{part}.json")
     out = json.load(open(path, encoding="utf-8")) if groups and os.path.exists(path) else {}
     hands, hottest = Hands(), 0
@@ -84,7 +85,7 @@ def main():
         except Exception as exc:
             said = f"CRASH {type(exc).__name__}: {exc}"
         hottest = max(hottest, model.heat())
-        out[c["say"]] = {"did": [neutral(*d) for d in hands.did], "said": said, "seconds": round(time.time() - t, 2), "form": him.form if part == "open" else None}
+        out[c["say"]] = {"did": [neutral(*d) for d in hands.did], "said": said, "seconds": round(time.time() - t, 2), "form": him.form if part in ("open", "practice") else None}
         with open(path + ".part", "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=1)
         if n % 20 == 19:

@@ -75,7 +75,8 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - `mind.py`: a reflex, or facts + similar sentences -> the model fills in a form -> code checks -> does -> looks again. `actions.yaml`: all he can do, with permissions. `settings.yaml`: names, reflexes.
   `examples.py` + `examples.yaml`: his sentences with what was right. `llm.py`: the one door to the model. `chat.py`: typing without doing. The body (`hands`) comes from outside.
 - A new wording is an example, never a rule. A correction ("no, I meant ...") is learned by itself: `state/examples.yaml` (private, not in git).
-- `sounds_like`: an action or a name must sound like something he said, else "Did you mean ...?". Without it the model finds orders in noise. `CLAIM`: with nothing done, "I did it" is never spoken.
+- `sounds_like`: an action or a name must sound like something he said, else "Do you want me to ...?". Without it the model finds orders in noise. Only for broken words: it stopped him at 9 of 69 good new wordings ("what day are we?"), so not for what gets a question anyway, nor for a plain question of his.
+  An order he repeats ("No, I said ...") is done again when his words name it; the first version of that rule asked "Which one?" and cost 7 of 15 corrections, unnoticed until the sentence test ran. `CLAIM`: with nothing done, "I did it" is never spoken.
 - `steps` stays required in the form: made optional to save 0.2 s, he left them out in corrections and then said it was done.
 - Only the open sentences of the test are examples. NEVER put one that is kept aside in there, and never read them: `test/new.py aside` is for the numbers only.
 - The beginning of the prompt (rules, actions, names) never changes between two sentences: the server then reads only the end of it.
@@ -90,5 +91,6 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - The checks must refuse the untouched project and accept the right answer (`--answers`) before anything is measured.
 
 ## Tests
-`test/brain_test.py` (1 s, no model) after every change to `brain/`, then `test/new.py` (5 minutes, run it in the background) and `test/score.py results/new-open.json results/old.json`: no group may get worse.
+`test/brain_test.py` (1 s, no model) after every change to `brain/`, then `test/new.py` (5 minutes, run it in the background) and `test/score.py results/new-open.json results/old.json`: no group may get worse. Also `new.py aside`, `practice` and `check` (`wordings.yaml`). Even a nicer word in `actions.yaml` is part of the prompt: ten reworded descriptions made him act on nonsense, and were taken back.
+The model waits while a game runs, and so do these tests.
 `test/build_test.py` (3 minutes, no model) after every change to `build.py`, `site.py`, the trial or a base. `test/cage_test.py` after every change to the cage, `test/limits_test.py` after one to `pi.py` or `gate.py`, `test/model_test.py` after one to `model.py`, `test/repair.py` and `test/skills.py` for quality.

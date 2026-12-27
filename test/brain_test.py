@@ -265,6 +265,22 @@ class Brain(unittest.TestCase):
         self.assertEqual(self.hands.did, [("project.open", "Dor")])
         self.assertFalse(os.path.exists(self.file) and "garage" in open(self.file).read())
 
+    def test_an_order_he_repeats_is_done_again(self):
+        """27 December: "No, I said switch to Dor" got "Which one?", because that was what had just been done."""
+        self.him.said = ["He: hm"]
+        self.order(("project.open", "Dor"))
+        self.him.hear("open the door")
+        for _ in range(2):
+            self.order(("project.open", "Dor"), wrong=True)
+        self.him.hear("No, I said open Dor.")
+        self.assertEqual(self.hands.did, [("project.open", "Dor")] * 2)
+
+    def test_only_broken_words_are_doubted(self):
+        from brain.mind import sounds_like
+        for action, what, text in (("time", "", "what day are we?"), ("music.now", "", "who's singing this?"), ("timer.set", "10 minutes", "give me ten minutes on the clock"), ("window.maximize", "chrome", "make this window bigger")):
+            self.assertTrue(sounds_like(action, what, text), text)
+        self.assertFalse(sounds_like("app.open", "steam", "opens too."))
+
     def test_a_site_that_is_being_built_has_a_name(self):
         from body import common, projects
         common.making[:] = ["bakery"]

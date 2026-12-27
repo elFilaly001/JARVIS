@@ -108,6 +108,7 @@ Say it: "no, I meant ...". He remembers it, in `state/examples.yaml`. You can re
 
 ## The test
 - `test/sentences.yaml`: 227 sentences you really said and 24 new ones, each with the right action. You can read and change it.
+- `test/wordings.yaml`: 129 fresh wordings of the same wishes. Half of them ("practice") may be looked at and taught, of the other half ("check") only the numbers.
 - `test/score.py`: judges any Jarvis. 50 real and 20 new sentences are kept aside: it shows only their numbers.
 - `test/new.py`: lets him answer them. Nothing is run for real. The answers of the first Jarvis are kept in `test/results/old.json`, to compare with.
 
@@ -115,22 +116,23 @@ Say it: "no, I meant ...". He remembers it, in `state/examples.yaml`. You can re
 cd ~/Documents/JARVIS/test && ../.venv/bin/python new.py && python3 score.py results/new-open.json results/old.json
 ```
 
-## The score (27 December 2026)
+## The score (27 December 2026, evening)
 Right answers. "Open" sentences are also his examples (never the one that is being asked); the ones kept aside he has never seen.
 
-| Group | New, open | Old, open | New, kept aside | Old, kept aside |
+| Group | Open | First Jarvis | Kept aside | First Jarvis |
 |---|---|---|---|---|
-| exact | 29 of 29 | 26 | 8 of 8 | 8 |
-| misheard | 39 of 41 | 39 | 9 of 11 | 10 |
+| exact | 29 of 29 | 26 | 7 of 8 | 8 |
+| misheard | 39 of 41 | 39 | 8 of 11 | 10 |
 | follow-up | 20 of 22 | 20 | 6 of 6 | 6 |
-| correction | 15 of 15 | 13 | 5 of 5 | 4 |
-| steps | 14 of 15 | 11 | 2 of 4 | 4 |
+| correction | 15 of 15 | 13 | 4 of 5 | 4 |
+| steps | 13 of 15 | 11 | 2 of 4 | 4 |
 | look | 14 of 14 | 14 | 4 of 4 | 4 |
 | talk | 13 of 13 | 13 | 4 of 4 | 4 |
 | build | 10 of 10 | 10 | 3 of 3 | 3 |
-| nonsense left alone | 18 of 18 | 17 | 5 of 5 | 5 |
-| new wordings | 4 of 4 | 1 | 14 of 20 | 12 |
-| **all** | **176 of 181** | 164 | **60 of 70** | 60 |
-| did something wrong | 4 | 3 | 1 | 2 |
+| nonsense left alone | 16 of 18 | 17 | 5 of 5 | 5 |
+| new wordings | 4 of 4 | 1 | 17 of 20 | 12 |
+| **all** | **173 of 181** | 164 | **60 of 70** | 60 |
+| did something wrong | 5 | 3 | 2 | 2 |
 
+The fresh wordings: practice 67 of 69 (56 before he was taught), check 54 of 60 (53 before).
 Half of the answers come within 1.6 seconds.

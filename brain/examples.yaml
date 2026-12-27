@@ -219,3 +219,7 @@
 - ["what have you learned by yourself?", "self.learned"]
 - ["what will you study next?", "self.learned"]
 - ["anything new you learned today?", "self.learned"]
+# From the practice half of test/wordings.yaml
+- ["put something on", "music.play"]
+- ["keep in mind that I like dark websites", "memory.taste likes dark websites"]
+- ["I'm done with Steam", "app.close steam"]

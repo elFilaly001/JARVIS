@@ -60,7 +60,7 @@ What matters:
 """
 CLAIM = re.compile(r"\bI(?:'ll| will|'ve| have| did| just)?(?: just| now| already| right away)? (?:open|clos|play|start|stopp?|skip|switch|updat|go(?=ing)|went|go to|delet|creat|add|sav|set|run|ran|paus|studi|learn|install)(?:ed|d|ied|ing|ning|ping|e)?\b", re.I)  # "I opened it", "I'll play it"
 # "I'll kill whatever holds those ports" was said, and nothing was done (27 December). Only what is no action may follow "I'll".
-PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|remember|have|need|give|take|bet|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
+PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!keep (?:it|this|that) in mind)(?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|remember|have|need|give|take|bet|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
 TALK = """No form now: ANSWER him yourself, in words. It is spoken aloud: one to three short sentences, plain words, no lists, no markdown, no emoji. Dry, warm, a little like a butler; use contractions; never end with an offer to help. Say nothing about this computer, his projects or what you did that is not in the text above. If you don't know, say so."""
 
 
@@ -128,18 +128,20 @@ def _alike(word, heard):
 def sounds_like(action, what, text, talk=""):
     """Did he say anything that sounds like this? A name must be heard (now, or in the talk just before); an order without a name needs a word of its own.
     The model is good at finding an order in broken words, also where there was none ("opens too" became Steam)."""
-    if action == "self.status":
-        return True  # it only tells what he is busy with: "is the garage ready?" has none of its words
+    if action == "self.status" or ACTIONS[action][1].startswith("say") and text.rstrip().endswith("?"):
+        return True  # it only tells him something, and he asked: "is the garage ready?", "what day are we?"
     words = examples.plain(text).split()
     heard = words + [a + b for a, b in zip(words, words[1:])] + [a + b + c for a, b, c in zip(words, words[1:], words[2:])]
     kind = (ACTIONS[action] + [None])[2] if len(ACTIONS[action]) > 2 else None
+    if action.startswith("window.") and {"this", "window"} <= set(words):
+        return True  # the one in front, whatever its name is
     if kind in OF and what and what != "current":
         others = [o for name, more in SETTINGS["other_names"].items() if examples.plain(name) == examples.plain(what) for o in more]
         names = [examples.plain(n) for n in [what, *others]]
         parts = [w for w in names[0].split() if len(w) > 3 and w not in ("landing", "page", "project", "website", "code")]
         before = examples.plain(talk)
         return max(_alike(n.replace(" ", ""), heard) for n in names) >= 0.6 or max((_alike(p, words) for p in parts), default=0) >= 0.75 or any(f" {n} " in f" {before} " for n in names)
-    if kind and len(what) > 4 and set(examples.plain(what).split()) <= set(words):
+    if kind and len(what) > 4 and set(examples.plain(what).split()) <= {*words, *(str(NUMBERS[w]) for w in words if w in NUMBERS)}:
         return True  # he said the name itself, word for word ("put on some Tame Impala")
     if action == "calc":
         return any(c.isdigit() for c in what)
@@ -147,8 +149,9 @@ def sounds_like(action, what, text, talk=""):
     return bool(LITTLE_ONES & set(words)) and bool(talk) or max(_alike(c, heard) for c in cues) >= 0.7
 
 
-LITTLE = {"the", "and", "his", "him", "out", "that", "say", "what", "which", "them", "for", "one", "there", "are", "was", "with", "from", "how", "has", "you", "back", "right", "now", "this"}
-LITTLE_ONES = {"it", "that", "again", "them", "one", "first", "second", "third", "this", "there", "yes", "yeah", "sure", "okay"}
+LITTLE = {"the", "make", "and", "his", "him", "out", "that", "say", "what", "which", "them", "for", "one", "there", "are", "was", "with", "from", "how", "has", "you", "back", "right", "now", "this"}
+NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), 1)} | {"thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
+LITTLE_ONES = {"more", "less", "it", "that", "again", "them", "one", "first", "second", "third", "this", "there", "yes", "yeah", "sure", "okay"}
 
 
 class Mind:
@@ -298,7 +301,7 @@ class Mind:
         return next((s[4:] for s in reversed(self.said) if s.startswith("He: ")), "")
 
     def _understand(self, text, done):
-        problem, tries = "", 0
+        problem, tries, thought = "", 0, False
         for _ in range(SETTINGS["rounds"]):
             got = self.form = {**EMPTY, **llm.form(self._messages(text, done, problem), FORM, tell=self.tell)}
             if got["kind"] == "noise" and not done:
@@ -322,20 +325,22 @@ class Mind:
                 continue
             if not steps:
                 break
-            if not done and (odd := next(((a, w) for a, w in steps if not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self.examples.knows(text, a, self.never)), None)):
+            if not done and (odd := next(((a, w) for a, w in steps if (ACTIONS[a][0] == "free" or len(text.split()) < 4) and not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self.examples.knows(text, a, self.never)), None)):
                 return f"Do you want me to {_short(odd[0])}{f', {odd[1]}' if odd[1] else ''}, sir? Yes or no?"
-            if got["wrong"] and not done and self.did and steps == self.did:  # the same once more can't be what he means
-                problem = f"you did exactly that just now ({', '.join(' '.join(s) for s in steps)}), and he says it was wrong"
-                if (tries := tries + 1) > 1:
-                    return "I'm not sure what you mean, sir. Which one?"
+            again = got["wrong"] and not done and bool(self.did) and steps == self.did
+            if again and not thought:  # the same once more: think again, once. If he does name just that, it is done again: "No, I said switch to VS Code"
+                thought = True
+                problem = f"you did exactly that just now ({', '.join(' '.join(s) for s in steps)}), and he is not content. Did he mean another one? If his words name just that once more, give the same steps again"
                 continue
+            if again and not all(sounds_like(a, w, text) for a, w in steps):  # "No, I said open the garage" opened Taxi twice
+                return "I'm not sure what you mean, sir. Which one?"
             went = self._run(steps, done)
             self.did = steps if went else []
-            if got["wrong"] and self.last:
+            if got["wrong"] and self.last and not again:
                 self.known.wrong(self._bare(self.last[0]))
             elif went and not got["look"] and not done[len(steps):] and self._simple(text, steps):
                 self.known.worked(self._bare(text), steps)
-            if got["wrong"] and went and self.last and not got["look"] and all(sounds_like(a, w, text) for a, w in steps):  # only what he really said becomes a lesson
+            if got["wrong"] and not again and went and self.last and not got["look"] and all(sounds_like(a, w, text) for a, w in steps):  # only what he really said becomes a lesson
                 self.examples.add(self.last[0], [f"{a} {w}".strip() for a, w in steps], self.last[1])
             self.last = (text, self._before())
             if not went:
