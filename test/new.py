@@ -17,7 +17,7 @@ import score  # noqa: E402
 from brain import mind  # noqa: E402
 from workshop import model  # noqa: E402
 
-WINDOWS = {"chrome": "Chrome: New Tab", "code": "vscode: mailer.ts, project Dor", "spotify": "spotify", "claude": "claude", "steam": "steam", "discord": "discord"}
+WINDOWS = {"chrome": "Chrome: New Tab", "code": "vscode: mailer.ts, project Dor", "taxi": "vscode: app.ts, project Taxi", "spotify": "spotify", "claude": "claude", "steam": "steam", "discord": "discord"}
 SAYS = {"pc.health": "The processor is at 57 degrees and 17 percent busy, the graphics card at 49.", "remind.list": "You have no reminders.", "music.now": "Draganov - Lonely Days (paused)", "project.list": "Your projects are: 3totem, AJFL-Portfolio, Dor, Taxi, test-project, time.",
         "news.list": "One: Opus 5.6 is out. Two: a new version of React. Three: Half-Life 3 rumours.", "terminal.count": "VS Code has 4 terminals.", "file.explain": "It waits a moment before doing something.", "file.read": "Line 12 uses a name that is not defined.",
         "docker.status": "Docker is not running.", "chrome.profile": "Your Chrome profiles are: Home and Work.", "chess.review": "You lost with white. Your worst move was move 23.", "pc.disk": "Your home folder takes 312 gigabytes, most of it in Games."}
@@ -34,7 +34,7 @@ class Hands:
         return NAMES[what]
 
     def facts(self):
-        order = [WINDOWS[self.front]] + [t for w, t in WINDOWS.items() if w != self.front]
+        order = [WINDOWS[self.front]] + [t for w, t in WINDOWS.items() if w not in (self.front, "taxi")]
         return (f"In front: {order[0]}\nAlso open: {'; '.join(order[1:])}\nMusic: Draganov - Lonely Days (paused)\nLast done: " + ("; ".join(self.recent[-4:]) or "nothing yet"))
 
     def question(self, action, what):

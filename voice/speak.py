@@ -3,7 +3,6 @@
     voice = Voice()
     voice.say(text, stop)        plays it, the next sentence is made while one plays. False = stopped
     voice.change("slower")       faster, slower, louder, softer: kept for the next time
-    voice.sound("wake")          a short chirp
 """
 import hashlib
 import os
@@ -20,7 +19,6 @@ from . import duck
 from .listen import MODELS, SETTINGS
 
 RATE = 24000
-SOUNDS = {"wake": ((660, 0.07), (880, 0.09)), "heard": ((880, 0.06), (660, 0.06)), "over": ((300, 0.16),)}
 USUAL = ("Yes, sir?", "Very well, sir.", "Yes or no, sir?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?")  # made once and kept: they start at once
 _SAY = [(re.compile(rf"(?<![\w-]){re.escape(k)}(?![\w-])", re.I), v) for k, v in SETTINGS["say_as"].items()]
 
@@ -127,15 +125,3 @@ class Voice:
                 return False
             time.sleep(0.01)
         return True
-
-    def sound(self, kind):
-        if not SETTINGS["sounds"]:
-            return
-        import sounddevice
-        tones = []
-        for hz, length in SOUNDS[kind]:
-            t = np.arange(int(RATE * length)) / RATE
-            tones.append(np.sin(2 * np.pi * hz * t) * np.minimum(1, np.minimum(t, length - t) / 0.01))
-        sounddevice.play((np.concatenate(tones) * min(0.5, self.volume * 1.2)).astype(np.float32), RATE)
-        if kind != "heard":
-            sounddevice.wait()

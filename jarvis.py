@@ -240,8 +240,8 @@ class Jarvis:
                 if text is None:
                     continue
                 threading.Thread(target=self._warm, daemon=True).start()
-                self.voice.sound("heard" if text else "wake")
                 if not text:
+                    self.status.set("listening")
                     text = name.without(self.ears.phrase(self.must_stop, 5))
                 self.converse(text)
             except Exception as problem:  # one bad sentence never ends him
@@ -260,9 +260,6 @@ class Jarvis:
                 break
             self.status.set("listening")
             text = name.without(self.ears.phrase(lambda: self.must_stop() or bool(waiting), self.settings["stay_awake"]))
-            if text:
-                self.voice.sound("heard")
-        self.voice.sound("over")
 
     def _warm(self):
         """Wakes the model while he is still talking."""
