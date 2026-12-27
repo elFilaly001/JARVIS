@@ -37,6 +37,8 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
   `start/next`, `start/nest`: the fixed base; `site.fixed()` names the files no model may change, `work.put_back` restores them after every step.
 - A base may only use packages that lie in the pnpm store of this PC (`--offline`): look before you change a version.
 - The judge must find a planted mistake before it is trusted: a new check = a new line in `BROKEN` in `test/build_test.py`. The sample site in `test/judge` must stay without a remark.
+- A table that nothing ever fills is a mistake: the first garage opened well, but its services were empty and nobody could book (27 December). "0 problems" with something in `untested` is no success.
+- `repairs.py`: a mistake is kept when it is really gone, in the checks AND in the browser of the trial; `before(role)` tells him his five most frequent ones at the start of a job.
 - The database holds a rule ("once") by a UNIQUE index. Looking first and then saving let six bookings through.
 - A folder is only called ready after the finished folder itself compiled: once `lib/data` was left behind.
 - `cage.py`: the cage (bwrap). `gate.py`: the only way out, a chat with one model. `job.py`: the copy, what changed, bring over, undo.

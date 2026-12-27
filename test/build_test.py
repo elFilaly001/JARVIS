@@ -25,6 +25,8 @@ DESIGN = {"look": "A calm workshop", "idea": "The week as a board", "fonts": {"t
 BROKEN = {  # {what the judge must say: [(file, what stands there, what stands there instead)]}
     "is broken: the same thing sent six times": [("lib/data/bookings.ts", "run('CREATE UNIQUE INDEX IF NOT EXISTS one_a_slot ON bookings (day, slot)')", "")],
     "a stranger who is not logged in can send it": [("app/[locale]/bookings/actions.ts", "  await requireAdmin()\n", ""), ("app/[locale]/bookings/actions.ts", "import { requireAdmin } from '@/lib/accounts'\n", "")],
+    "no row, so the site can't be used": [("lib/data/bookings.ts", "export const slots = ['08:00', '10:00', '13:00', '15:00']",
+        "run('CREATE TABLE IF NOT EXISTS times (slot TEXT NOT NULL)')\nexport const slots = all<{ slot: string }>('SELECT slot FROM times').map((t) => t.slot)")],
     "is wider than the screen at 390 px": [("app/[locale]/page.tsx", "max-w-xl text-quiet", "w-[600px] text-quiet")]}
 wrong = []
 
@@ -109,6 +111,25 @@ def broken(source):
         j.join()
 
 
+def he_learns():
+    """What the browser found and his repair made go away is remembered; what is still wrong is not."""
+    one, kept = object.__new__(build.Site), build.repairs.FILE
+    found = lambda *problems: {"problems": list(problems), "tested": [], "untested": [], "pictures": []}
+    trials, orders = [found("/book: crashes", "/: has 2 <h1>"), found("/: has 2 <h1>"), found()], []
+    one.job, one.name, one.home, one.folder = None, "learner", f"{T}/learner", f"{T}/learner/work"
+    os.makedirs(one.folder)
+    one._tried, one.in_time, one._take_best, one._looked = lambda: trials.pop(0), lambda: True, lambda: None, lambda pictures: []
+    one.do = lambda role, order, *a: orders.append(order) or type("Done", (), {"well": True, "said": f"repair {len(orders)}", "why": ""})
+    build.repairs.FILE, translate, build.site.translate = f"{T}/repairs.json", build.site.translate, lambda folder: None
+    try:
+        one._trial({})
+        rows = {r["error"]: r["fix"] for r in json.load(open(build.repairs.FILE, encoding="utf-8"))}
+        expect(f"he remembers which repair held {rows}", rows == {"/book: crashes": "repair 1", "/: has 2 <h1>": "repair 2"})
+        expect("he hears his mistakes before the next job", "/book: crashes" in build.repairs.before("coder"))
+    finally:
+        build.repairs.FILE, build.site.translate = kept, translate
+
+
 if __name__ == "__main__":
     build.DOCUMENTS = files.DOCUMENTS = f"{T}/documents"
     os.makedirs(build.DOCUMENTS)
@@ -116,6 +137,7 @@ if __name__ == "__main__":
     build.work, build.log, build.Site._looked = stand_in, lambda line: None, lambda self, pictures: []
     build.llm.form = lambda messages, form, *a, **k: {name: json.loads(messages[1]["content"].split("\n\n", 1)[1])[name] for name in form["properties"]}
     try:
+        he_learns()
         a_new_site()
         together = threading.Thread(target=broken, args=(f"{T}/documents/trial-garage",))
         together.start()

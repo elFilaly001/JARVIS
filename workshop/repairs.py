@@ -20,14 +20,22 @@ def key(error):
     return f"{code[0] if code else ''} {re.sub(r'\d+|[\"“”`][^\"“”`]{1,60}[\"“”`]', '~', text)}".strip()[:200]
 
 
-def keep(error, said):
+def keep(error, said, who="coder"):
     how = " ".join(str(said).split())[:500]
     if not how or _SECRET.search(how) or _SECRET.search(str(error)[:1500]):
         return
-    rows = [r for r in read_json(FILE, []) if r["key"] != key(error)]
-    write_json(FILE, [*rows, {"key": key(error), "error": str(error).strip()[:400], "fix": how, "day": time.strftime("%Y-%m-%d")}][-MOST:])
+    rows, kind = read_json(FILE, []), key(error)
+    times = next((r.get("times", 1) for r in rows if r["key"] == kind), 0) + 1
+    rows = [r for r in rows if r["key"] != kind]
+    write_json(FILE, [*rows, {"key": kind, "error": str(error).strip()[:400], "fix": how, "day": time.strftime("%Y-%m-%d"), "times": times, "who": who}][-MOST:])
 
 
 def known(error):
     row = next((r for r in read_json(FILE, []) if r["key"] == key(error)), None)
     return f"\n\nThe same kind of error came before ({row['day']}). This made it go away then: {row['fix']}" if row else ""
+
+
+def before(who):
+    """What he did wrong in earlier jobs, told BEFORE he starts: the most frequent and newest, five short lines."""
+    rows = sorted((r for r in read_json(FILE, []) if r.get("who", "coder") == who), key=lambda r: (r.get("times", 1), r["day"]))[-5:]
+    return "\n\nMistakes you made in earlier work and that had to be repaired. Don't make them again:\n" + "\n".join(f"- {' '.join(r['error'].split())[:220]}" for r in reversed(rows)) if rows else ""

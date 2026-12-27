@@ -42,7 +42,7 @@ def put_back(job, keep):
 def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None):
     """`checks`: lines to run in the cage, or functions of the folder. What held the last time the same error came is shown with it."""
     seconds, tools, said, wrong = 0, [], "", ""
-    order = f"Today is {time.strftime('%A %Y-%m-%d')}.\n{order}"  # he thinks it is an older year, and tests with dates of then failed
+    order = f"Today is {time.strftime('%A %Y-%m-%d')}.\n{order}{repairs.before(role)}"  # he thinks it is an older year, and tests with dates of then failed
     for number in range(1, (rounds or SETTINGS["rounds"]) + 1):
         with Cage(job.folder, gate=True, packages=job.has_packages, skills=[role] if skills is None and role else skills or []) as cage:
             step = Step(cage, role, tell=tell)
@@ -59,7 +59,7 @@ def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None,
         except (Refused, OSError) as exc:
             wrong = f"{exc}. Put plain files and folders there."
         if before and repairs.key(before) != repairs.key(wrong):  # that error is gone: worth remembering how
-            repairs.keep(before, said)
+            repairs.keep(before, said, role)
         if not wrong:  # without checks there is only what happened to him
             return Done(bool(checks) or result.well, "" if checks else result.why, number, seconds, tools, said)
     return Done(False, result.why or wrong, number, seconds, tools, said)

@@ -14,6 +14,9 @@ def _chrome(*what):
     launch(*shlex.split(APPS["chrome"]["open"]), *what)
 
 
+_closed = {}  # {app: when he closed it}
+
+
 @does("app.open")
 def open_app(name):
     if windows.bring(lambda w: windows.is_app(w, name)):  # open already: that window
@@ -33,10 +36,13 @@ def close_app(name):
         return windows.close(name)
     parts = shlex.split(row["close"])
     worked, _ = run(*parts)
+    if not worked and time.time() - _closed.get(name, 0) < 60:
+        return "It's closed already, sir."  # he said it twice because it took a while
     if not worked:
         raise No(f"{SETTINGS['say'].get(name, name)} wasn't running, sir.")
     if not until(lambda: not any(windows.is_app(w, name) for w in windows.every()), 5, 0.2):
         raise No(f"{SETTINGS['say'].get(name, name)} is still open, sir. It may be asking about something unsaved.")
+    _closed[name] = time.time()
     return ""
 
 

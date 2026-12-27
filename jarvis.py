@@ -226,7 +226,7 @@ class Jarvis:
             self.say(f"Good {'morning' if 4 < (hour := time.localtime().tm_hour) < 12 else 'afternoon' if hour < 18 else 'evening'}, sir.")
         if named and (told := alone.news()):
             waiting.append((told, None))  # after this answer
-        timers = self._heard_you(named)
+        timers, began = self._heard_you(named), time.time()
         try:
             with self.status.during("thinking"), build.paused(), llm.he_first():  # he goes first: a job in the workshop waits
                 answer = self.mind.hear(text)
@@ -241,6 +241,7 @@ class Jarvis:
             self.silent = False
             for t in timers:
                 t.cancel()
+            log(f"TOOK {time.time() - began:.1f} s")  # from the last word to done, or to the end of the spoken answer
         self.last = time.time()
         if not self.spoke:
             self.say(answer)

@@ -23,6 +23,8 @@
 - ["open my portfolio.", "project.open AJFL-Portfolio"]
 - ["stop the taxi app project.", "project.stop Taxi"]
 - ["start the emulator", "phone.start"]
+- ["start my android app", "phone.start"]
+- ["run the mobile app of the taxi project", "phone.start Taxi"]
 - ["open CS2 please.", "game.start counter-strike 2"]
 - ["Close VS Code.", "app.close vscode"]
 - ["pause the steam download", "steam.pause"]

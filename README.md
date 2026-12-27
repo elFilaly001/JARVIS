@@ -19,6 +19,7 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Apps and windows | "open Spotify", "minimize it", "go back to the last window", "close Discord" |
 | Music and videos | "play Tame Impala", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
 | Projects | "open Dor", "run the Dor project", "show it", "stop it", "install the packages" |
+| Phone app | "run the android project", "start the emulator", "stop the emulator": the phone opens in a tab of VS Code |
 | Files | "open the header file", "what's wrong with this file?", "change the title to ...", "undo it" |
 | Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?", "open that folder" |
 | The PC | "how hot is it?", "volume 40", "lock the screen" |
@@ -46,7 +47,7 @@ When he has to think longer than a second he says "One moment, sir.", so you kno
 | `state/about_you.md` | what you asked him to remember |
 | `state/taste.md` | what you like in websites: read for every site |
 | `state/skills/` | what he learned himself, one page a subject |
-| `state/repairs.json` | mistakes he made and what helped |
+| `state/repairs.json` | mistakes he made while building, how often, and what helped. He hears them before the next job |
 | `state/habits.json` | what you often ask, with its score and the last day; only names of apps, sites and projects |
 | `state/curious.json` | subjects you asked about, and questions he had no answer to |
 | `state/talk.txt`, `state/actions.log` | what was said, what he did |

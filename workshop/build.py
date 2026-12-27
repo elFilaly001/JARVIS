@@ -23,7 +23,7 @@ from body.memory import TASTE
 from brain import llm
 
 from . import job as jobs
-from . import site
+from . import repairs, site
 from .cage import SETTINGS, Cage
 from .job import Job, Refused
 from .work import check, put_back, work
@@ -200,6 +200,7 @@ class Site(Work):
 
     def _coder(self, order, checks=None, rounds=None):
         done = self.do("coder", order, checks or self._tests(), CODER, rounds)
+        self.said = done.said
         return "" if done.well else done.why
 
     def _tests(self):
@@ -207,7 +208,9 @@ class Site(Work):
 
     def _data(self, step):
         return self._coder("Build only the data of this site: one file lib/data/<table>.ts for every entry of `things` in plan.json, with exactly those tables and columns, and the functions the pages of brief.md will need "
-                           "(add, list, change, remove, and which choices are still free). Every rule of plan.json with `once` is held by a UNIQUE index on exactly those columns. No pages yet.")
+                           "(add, list, change, remove, and which choices are still free). Every rule of plan.json with `once` is held by a UNIQUE index on exactly those columns. "
+                           "A table the visitors only choose from (services, rooms, kinds), which no page of the plan lets the owner fill, puts its first rows in by itself when it is empty: a new site must work at once. "
+                           "The pages read such a list from there, also the home page, so that it stands in one place. No pages yet.")
 
     def _rules(self, step):
         rules = "\n".join(f"- {r['say']}" for r in self.asked["rules"]) or "- what is saved can be read again"
@@ -262,9 +265,14 @@ class Site(Work):
         return found
 
     def _trial(self, step):
-        best = None
+        best, was = None, {}
         for number in range(1, SETTINGS["looks"] + 1):
             found = self._tried()
+            left = {repairs.key(p) for p in found["problems"]}
+            for problem, said in was.items():
+                if repairs.key(problem) not in left:  # really gone in the browser: that is worth remembering
+                    repairs.keep(problem, said)
+            was = {}
             looks = self._looked(found["pictures"]) if found["pictures"] and self.in_time() and number < SETTINGS["looks"] else []
             log(f"TRIAL {self.name} {number}: {len(found['problems'])} problems, {len(looks)} of the look, {len(found['tested'])} things tested. " + " | ".join(" ".join(p.split())[:160] for p in found["problems"][:6]))
             score = len(found["problems"])
@@ -282,7 +290,8 @@ class Site(Work):
                 break
             problems = found["problems"] + looks
             for i in range(0, min(len(problems), 16), 8):  # a few at a time
-                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)), rounds=2)
+                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)) + "".join(dict.fromkeys(filter(None, map(repairs.known, problems[i:i + 8])))), rounds=2)
+                was.update({p: self.said for p in problems[i:i + 8] if p in found["problems"]})
             site.translate(self.folder)
         self._take_best()
         step["found"] = {"problems": best[1]["problems"], "tested": best[1]["tested"], "untested": best[1]["untested"]}

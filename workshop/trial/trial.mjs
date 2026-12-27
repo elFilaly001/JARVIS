@@ -41,6 +41,7 @@ const { errors, go, on, picture, run, settled, size, tell, wait } = await import
 for (let i = 0; i < 200 && !(await fetch(`${HOME}/${first}`).then(() => true, () => false)); i++) await wait(100)
 
 // ---- the database, and people in it ----
+const filled = new Map() // table -> did it ever hold a row?
 const rows = () => {
   const out = {}
   try {
@@ -49,6 +50,7 @@ const rows = () => {
       if (!['sessions', 'attempts'].includes(name)) out[name] = db.prepare(`SELECT * FROM "${name}"`).all().map((r) => JSON.stringify(r))
     db.close()
   } catch {} // no database yet
+  for (const [t, r] of Object.entries(out)) if (t !== 'accounts') filled.set(t, filled.get(t) || r.length > 0)
   return out
 }
 const news = (before, after) => Object.fromEntries(Object.entries(after).map(([t, r]) => [t, r.length - (before[t]?.length ?? 0)]).filter(([, n]) => n > 0))
@@ -316,6 +318,13 @@ for (const rule of plan.rules.filter((r) => r.fields.length)) {
   if (!kept.some((columns) => columns.length && columns.every((c) => rule.fields.includes(c)))) problem('the database', `nothing holds the rule "${rule.say}": the table ${rule.table} needs a UNIQUE index on (${rule.fields.join(', ')})`)
   if (!found.tested.some((t) => t.startsWith(rule.say))) found.untested.push(rule.say)
 }
+
+// A table nothing ever fills: then a list to choose from is empty, and the form that needs it never shows. Such a site opens well and is of no use.
+rows()
+const empty = [...filled].filter(([, ever]) => !ever).map(([t]) => t)
+if (empty.length)
+  problem('the database', `after every page was opened and every form was sent, ${empty.map((t) => `"${t}"`).join(' and ')} still hold${empty.length > 1 ? '' : 's'} no row, so the site can't be used for what it is made for. ` +
+    "Look which of them a visitor only chooses from (services, rooms, kinds): when the owner has no form to add to it, lib/data/<table>.ts must put its first rows in when the table is empty, the same entries the home page shows. The others fill by themselves once the form that needs those choices shows")
 
 // ---- 5 pages that are not for everybody ----
 await walk()
