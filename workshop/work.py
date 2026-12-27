@@ -53,12 +53,13 @@ def put_back(job, keep):
 def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None, repair=False):
     """`checks`: lines to run in the cage, or functions of the folder. What held the last time the same error came is shown with it."""
     seconds, tools, said, wrong, was = 0, [], "", "", looks(job.folder)
-    order = f"Today is {time.strftime('%A %Y-%m-%d')}.\n{order}{repairs.before(role)}"  # he thinks it is an older year, and tests with dates of then failed
+    today, before_now = f"Today is {time.strftime('%A %Y-%m-%d')}.\n", repairs.before(role)  # he thinks it is an older year, and tests with dates of then failed
     for number in range(1, (rounds or SETTINGS["rounds"]) + 1):
         with Cage(job.folder, gate=True, packages=job.has_packages, skills=[role] if skills is None and role else skills or []) as cage:
             step = Step(cage, role, tell=tell)
             watch(step)
-            result = step.do(order if not wrong else f"{order}\n\nThis was tried already, the files are as that attempt left them. It still fails:\n\n{wrong}{repairs.known(wrong)}")
+            told = f"{today}{order() if callable(order) else order}{before_now}"  # a function: every round gets the files as they are then
+            result = step.do(told if not wrong else f"{told}\n\nThis was tried already, the files are as that attempt left them. It still fails:\n\n{wrong}{repairs.known(wrong)}")
         seconds, said = seconds + result.seconds, result.said
         tools += result.tools
         if result.why == "you said stop":

@@ -285,6 +285,11 @@ def code_problem(folder, only=None):
                     found.append(f"{rel}: the title stands in the centre. The owner never wants that: put the words at the start")
             if text.lstrip().startswith(("'use server'", '"use server"')) and (m := re.search(r"export (?:const|function|class|let)\b", text)):
                 found.append(f"{rel}: a file with 'use server' may export only async functions. It says: {m[0]}")
+            if not text.lstrip().startswith(("'use client'", '"use client"')):  # the compiler accepts it, and Next.js breaks with "a bug in React"
+                for one in re.finditer(r"\basync function ([A-Z]\w*)[\s\S]*?(?=\n(?:export |async |function |const )|\Z)", text):
+                    if hook := re.search(r"\b(useTranslations|useFormatter|useLocale)\(", one[0]):
+                        name = {"useTranslations": "getTranslations", "useFormatter": "getFormatter", "useLocale": "getLocale"}[hook[1]]
+                        found.append(f"{rel}: {one[1]} is async, and there {hook[1]} makes every page crash. Write await {name}(...) from 'next-intl/server'")
             for page in re.finditer(r"grid-cols-3\b", text):
                 near = text[page.start():page.start() + 900]
                 if len(re.findall(r"rounded-box", near)) >= 3:

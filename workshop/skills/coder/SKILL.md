@@ -48,7 +48,7 @@ export function addBooking(b: Omit<Booking, 'id'>): boolean {
 - Table and column names exactly as in `plan.json`. Money in whole cents. Days `YYYY-MM-DD`, times `HH:MM`.
 
 ## Forms
-- `actions.ts` beside the page, `'use server'` on top, exports only async functions. Check EVERY value there: length, format, that a choice is one that is offered, that a day is not in the past. Then `revalidatePath('/', 'layout')`.
+- `actions.ts` beside the page, `'use server'` on top, exports only async functions. The type and the first value of the state stand in `state.ts` beside it, never in `actions.ts`: Next.js breaks on it, and the compiler doesn't see it. Check EVERY value there: length, format, that a choice is one that is offered, that a day is not in the past. Then `revalidatePath('/', 'layout')`.
 - `useActionState`, an error text at each field, every typed value comes back as `defaultValue`, the button switched off only while it is sending. A choice comes back as `defaultChecked`. After success the visitor reads what happened, with the real values in it, in an element with `role="status"` right ABOVE THE BUTTON: that is where he looks.
 - Real fields with a `name` and a `<label htmlFor>`: a choice of times is a group of radio inputs, a day `<input type="date" min>`. A round button that is hidden (`sr-only`) needs a label that shows the choice: `has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent`. Never a `<div onClick>`. A choice that decides what comes next (the day) is a `<form method="get">`, read from `searchParams`.
 - A button in a list ("Cancel") is a small form of its own with a hidden `id`.

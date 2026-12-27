@@ -216,7 +216,7 @@ class Site(Work):
         return text + f"===== end of the files\nAlso there: {', '.join(others)}\nDon't open the files above again, open only what isn't here.\n\nYour order: "
 
     def _coder(self, order, checks=None, rounds=None, repair=False, more=()):
-        done = self.do("coder", self._given(more) + order + _END, checks or self._tests(), CODER, rounds, repair)
+        done = self.do("coder", lambda: self._given(more() if callable(more) else more) + order + _END, checks or self._tests(), CODER, rounds, repair)
         self.said = done.said
         with open(f"{self.home}/said.txt", "a", encoding="utf-8") as f:  # what he thinks he did: only to look back at
             f.write(f"--- {time.strftime('%H:%M')} {'well' if done.well else 'NOT well'}, round {done.rounds}\n{done.said[:3000]}\n{done.why[:1500]}\n")
@@ -247,7 +247,8 @@ class Site(Work):
     def _frame(self, step):
         return self._coder("Build the frame and the first page, exactly as design.md says: components/ui.tsx (the buttons, fields and headings every page will use), components/site/header.tsx (the name, <Menu> with the links to the pages everyone may see, <Languages>"
                            + (", and at the end log in, or the name and log out from currentAccount(), and the owner's page for an admin" if self.asked["login"] else "") + "), components/site/footer.tsx, and app/[locale]/page.tsx. Links to pages that come later are fine. Touch no other page.",
-                           more=[r for r in jobs.files(self.folder) if r.startswith("components/site/")])
+                           more=[r for r in jobs.files(self.folder) if r.startswith("components/site/")],
+                           checks=[*self._tests(), lambda folder: "" if not self.asked["login"] or "logout" in read(f"{folder}/components/site/header.tsx") else "components/site/header.tsx: who is logged in can't log out. Beside the name: <form action={logout}> with a button, logout from '@/lib/account-actions'"])
 
     def _accounts(self, step):
         return self._coder("Build app/[locale]/login/page.tsx and app/[locale]/register/page.tsx with their forms in components/site/account-forms.tsx, as design.md says and in the same look as the rest. "
@@ -257,7 +258,7 @@ class Site(Work):
         page = next(p for p in self.asked["pages"] if p["path"] == step["path"])
         who = {"everyone": "Everybody may open it.", "account": "Only who is logged in: requireAccount() first, in the page and in every action, and only his own rows.", "admin": "Only the owner of the site: requireAdmin() first, in the page and in every action."}[page["who"]]
         return self._coder(f"Build the page {page['path']}: app/[locale]{page['path']}/page.tsx with what belongs to it (actions.ts, its form), as brief.md and design.md say. {page['does']}. {who} "
-                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.")
+                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.", more=lambda: self._about_pages([page["path"]]))
 
     def _words(self, step):
         left = site.translate(self.folder, lambda what: None)
@@ -322,7 +323,7 @@ class Site(Work):
                 break
             problems = found["problems"] + looks
             for i in range(0, min(len(problems), 16), 8):  # a few at a time
-                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)) + "".join(dict.fromkeys(filter(None, map(repairs.known, problems[i:i + 8])))), rounds=2, repair=True, more=self._about_pages(problems[i:i + 8]))
+                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)) + "".join(dict.fromkeys(filter(None, map(repairs.known, problems[i:i + 8])))), rounds=2, repair=True, more=lambda some=problems[i:i + 8]: self._about_pages(some))
                 was.update({p: self.said for p in problems[i:i + 8] if p in found["problems"]})
             site.translate(self.folder)
         self._take_best()
