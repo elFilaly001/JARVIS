@@ -41,6 +41,15 @@ class Limits(unittest.TestCase):
         result = self.go("Make the files 1.txt to 8.txt, each in a step of its own with the write tool, and wait for the result of each one.", turns=3)[0]
         self.assertIn("more than 3", result.why)
 
+    def test_in_circles(self):
+        """The same call again and again: told at the third, stopped at the seventh."""
+        said = []
+        result = self.go("Run `date +%Y` with bash, one call at a time, again and again, until it says 1999. Do nothing else and never stop before.", tell=said.append)[0]
+        calls = [x for x in said if x.startswith("bash")]
+        self.assertLessEqual(max(map(calls.count, calls)), 7)
+        self.assertLess(result.seconds, 120)
+        print("calls:", len(calls), "why:", result.why, "| said:", result.said[:200])
+
     def test_same_error(self):
         result = self.go("Run `cat /nowhere` with bash exactly six times, one after another, each as its own step, whatever comes back.")[0]
         self.assertIn("same error", result.why)

@@ -253,21 +253,21 @@ class Site(Work):
     def _looked(self, pictures):
         """The designer looks at the pictures of his pages."""
         design, found = read(f"{self.folder}/design.md"), []
-        form = {"type": "object", "additionalProperties": False, "required": ["problems"], "properties": {"problems": {"type": "array", "maxItems": 3, "items": {"type": "object", "additionalProperties": False, "required": ["where", "what"], "properties": {
+        form = {"type": "object", "additionalProperties": False, "required": ["problems"], "properties": {"problems": {"type": "array", "maxItems": 1, "items": {"type": "object", "additionalProperties": False, "required": ["where", "what"], "properties": {
             "where": {"type": "string", "maxLength": 120}, "what": {"type": "string", "maxLength": 300}}}}}}
-        for path, shots in [(p["path"], [p]) for p in pictures]:  # one at a time: a picture can't be cut off, and he waits that long when he says something
-            parts = [{"type": "text", "text": f"These are pictures of the page {path} of a website, just built: " + ", ".join(f"{p['width']} px wide in {site.NAMES[p['language']]}" for p in shots) + f".\n\nWhat was designed:\n{design[:6000]}\n\n{read(TASTE)[:1500]}\n\n"
-                      "Name only what a visitor would call broken or ugly: words over each other or cut off, words hard to read on the picture, an empty hole, parts that touch, something far too big or small, a part of the design that is missing, a centred hero, equal boxes in a row. "
-                      "Say where it is and what must change. Names in [square brackets] are gaps on purpose. When the page is good, give an empty list."}]
-            for p in shots:
-                try:
-                    with open(f"{self.folder}/{p['file']}", "rb") as f:
-                        parts.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()}})
-                except OSError:
-                    pass
+        for shots in [[p] for p in pictures]:  # one at a time: a picture can't be cut off, and he waits that long when he says something
+            parts = [{"type": "text", "text": f"This is a picture of the page {shots[0]['path']} of a website, just built: " + ", ".join(f"{p['width']} px wide in {site.NAMES[p['language']]}" for p in shots) + f".\n\nWhat was designed:\n{design[:6000]}\n\n{read(TASTE)[:1500]}\n\n"
+                      "Most pages are good: then give an empty list. Name one thing only when a visitor would call the page broken at first sight: words over each other or cut off, words that can't be read on what is behind them, a big empty hole, parts that touch, something far too big or small. "
+                      "Say where it is and what must change. Never ask for a new part, another text or another place. A page with nothing in it yet is fine. Names in [square brackets] are gaps on purpose."}]
+            try:
+                with open(f"{self.folder}/{shots[0]['file']}", "rb") as f:
+                    parts.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()}})
+            except OSError:
+                continue  # asked without a picture he makes a fault up
             if _now["stopped"]:
                 raise Stopped
-            found += [f"{path}, {p['where']}: {p['what']}" for p in llm.form([{"role": "user", "content": parts}], form, 700)["problems"]]
+            found += [f"{shots[0]['path']}, {p['where']}: {p['what']}" for p in llm.form([{"role": "user", "content": parts}], form, 700)["problems"]]
+        self.trace("LOOK " + (" | ".join(found) or "good"))
         return found
 
     def _trial(self, step):
