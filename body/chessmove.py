@@ -70,12 +70,12 @@ def mode(text):
         return ""
     if re.search(r"\bswitch (?:back )?to\b", text, re.I):
         return "how"  # taken out by the user: it sounds like "switch to the ... tab". He says the right words, so that nobody goes looking for a tab
-    return "off" if re.search(r"\b(?:leave|exit|end|stop|quit|close|deactivate|disable|off|finish|done|over|no more)\b", text, re.I) else "on"
+    return "off" if re.search(r"\b(?:(?:leav|exit|end|stop|quit|clos|deactivat|disabl|finish)(?:e|es|s|ed|d|ing)?|left|live|off|out of|done|over|no more)\b", text, re.I) else "on"
 
 
 def fresh(text):
     """Does he ask for a new game, and for nothing else?"""
-    return bool(re.fullmatch(r"\W*(?:please |can you |now )*(?:(?:start|play|begin|open) )?(?:a |the |an )?(?:new|another|next)(?: chess)? game(?: please| now| of chess)*\W*", re.sub(r"[,.]", "", text), re.I))
+    return bool(re.fullmatch(r"\W*(?:please |can you |now |okay |ok |and |i said |jarvis |lets )*(?:(?:start|play|begin|open)(?:s|ed)? )?(?:a |the |an )?(?:n )?(?:new|another|next)(?: chess)? game(?: please| now| of chess| not)*\W*", re.sub(r"[,.']", "", text), re.I))
 
 
 def whole(text):

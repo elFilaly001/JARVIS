@@ -363,6 +363,21 @@ class Brain(unittest.TestCase):
         self.him.hear("Knight to f3")  # no form was prepared: the model is not asked
         self.assertEqual(self.hands.did, [("chess.move", "knight to f3")])
 
+    def test_only_a_start_button_starts_a_game(self):
+        import numpy as np
+        from body import chessplay, look
+        page = np.full((1080, 1920, 3), (34, 37, 38), np.uint8)  # as after a game: the big green one is the review, the new game is a grey one below
+        for box, colour in (((816, 879, 1189, 1655), (106, 170, 70)), ((897, 935, 1188, 1418), (58, 57, 55)), ((897, 935, 1426, 1656), (58, 57, 55))):
+            page[box[0]:box[1], box[2]:box[3]] = colour
+        words = {816: "Bilan", 897: "Nouvelle en 5 min"}
+        self.assertEqual(len(chessplay.buttons(page)), 3)
+        with unittest.mock.patch.object(look, "_pixels", lambda w: page), unittest.mock.patch.object(chessplay, "_read", lambda cut: words[816] if cut.shape[1] > 300 else words[897]):
+            self.assertEqual(chessplay._start_button(None)[0][:2], (1188, 897))
+            words[897] = "Revanche"
+            self.assertIsNone(chessplay._start_button(None))
+        for text in ("Bilan", "Game Review", "Revanche", "Essai gratuit", "Play a bot", "Analyse"):
+            self.assertFalse(chessplay.STARTS.match(text), text)
+
     def test_a_job_in_another_program_steps_aside(self):
         import subprocess
         import tempfile
@@ -385,6 +400,7 @@ class Brain(unittest.TestCase):
                         self.assertEqual(chessmove.parse(chessmove.said(move)), move)
         self.assertEqual(chessmove.said(chessmove.parse("E to E four")), "e2 to e4")
         self.assertTrue(chessmove.fresh("Start a new game."))
+        self.assertTrue(chessmove.fresh("Okay, start a new game, please."))
         self.assertFalse(chessmove.fresh("is this a new game?"))
 
     def test_chess_mode_hears_only_moves(self):
@@ -406,7 +422,7 @@ class Brain(unittest.TestCase):
         self.assertEqual(len(kept), 3)
         self.assertFalse(him.chess)
         self.assertEqual([chessmove.whole(t) for t in ("knight to f3", "e2 to e4", "e two", "castle", "hello")], [True, True, False, False, False])
-        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("activate chess mod.", "on"), ("Uh starts with uh chess mo starts chess mode. Jarvis, activate chess mode.", "on"), ("activate chess", "on"), ("open chess", ""), ("activate chest mood", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
+        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("leaves the chess mode.", "off"), ("activate chess mod.", "on"), ("Uh starts with uh chess mo starts chess mode. Jarvis, activate chess mode.", "on"), ("activate chess", "on"), ("open chess", ""), ("activate chest mood", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
             self.assertEqual(chessmove.mode(text), right, text)
 
     def test_he_hears_of_clicking_only_where_he_may_click(self):

@@ -64,8 +64,7 @@ class Status:
             time.sleep(2)
 
 
-CHESS_SAID = ((re.compile(r"^\W*(?:i )?resign\W*$", re.I), "click resign"), (re.compile(r"^\W*(?:offer (?:a )?)?draw\W*$", re.I), "click draw"), (re.compile(r"^\W*rematch\W*$", re.I), "click rematch"),
-              (re.compile(r"^\W*(?:start (?:a )?)?new game\W*$", re.I), "start a new game"))  # the few words besides a move that count in chess mode
+CHESS_SAID = ((re.compile(r"^\W*(?:i )?resign\W*$", re.I), "click resign"), (re.compile(r"^\W*(?:offer (?:a )?)?draw\W*$", re.I), "click draw"), (re.compile(r"^\W*rematch\W*$", re.I), "click rematch"))  # with "new game" the few words besides a move that count in chess mode
 
 
 class Jarvis:
@@ -175,7 +174,7 @@ class Jarvis:
                 heard = self.ears.phrase(lambda: self.must_stop() or bool(waiting), 60)
                 rest = name.after(heard, near=True)
                 text = name.without(heard) if rest is None else rest
-                known = next((order for rx, order in CHESS_SAID if rx.match(text)), "")
+                known = "start a new game" if chessmove.fresh(text) else next((order for rx, order in CHESS_SAID if rx.match(text)), "")
                 if chessmove.mode(text) == "off":
                     self._keep("You", text)
                     self.say(self.chess_mode("off"))
