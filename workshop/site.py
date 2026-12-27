@@ -255,6 +255,7 @@ _RULES = [
     (r"(?<![\w.])fetch\(", "uses fetch: server components read lib/data directly, and a request from the browser uses axios"),
     (r"@ts-(?:ignore|nocheck|expect-error)|:\s*any\b|\bas any\b", "hides an error with any or @ts-ignore: repair its cause"),
     (r"\b(?:placeholder|aria-label|alt|title)=\"[A-Za-z][^\"]*[a-z]{2}[^\"]*\"", "has a text in the code (an attribute): put it in messages/en.json"),
+    (r"\bt\([^()\n]*:\s*(?:''|\"\")", "shows a text with an empty gap in it: give the real value, or a text without that gap"),
     (r"\bchild_process\b|\beval\(|new Function\(|dangerouslySetInnerHTML", "uses something dangerous: find another way"),
 ]
 _WORDS = re.compile(r">\s*([A-Z][a-z]+(?:[ ,.'’:;-]+[\w’']+)*[.?:]?|[A-Za-z][a-z]+(?: [a-z’']+)+[.?:]?)\s*<")

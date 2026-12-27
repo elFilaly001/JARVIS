@@ -71,6 +71,8 @@ def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None,
             wrong = f"{exc}. Put plain files and folders there."
         if not wrong and (repair or not result.well) and looks(job.folder) == was:  # all checks held before, too: that says nothing
             wrong = f"No file was changed{f', and {result.why}' if result.why else ''}. Nothing of the order is done. Open the file it is about, and write the change."
+        if wrong:
+            tell(f"BACK (round {number}): {' '.join(wrong.split())[:400]}")
         if before and repairs.key(before) != repairs.key(wrong):  # that error is gone: worth remembering how
             repairs.keep(before, said, role)
         if not wrong:  # without checks there is only what happened to him

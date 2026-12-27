@@ -125,7 +125,36 @@ const FILL = (at, n) => `(() => {
   }
   return typed
 })()`
+const TO_BUTTON = (at) => `[...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}]?.querySelector('button:not([type=button]), input[type=submit]')?.scrollIntoView({ block: 'center', behavior: 'instant' })`
 const SEND = (at) => `(() => { const f = [...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}]; const b = f.querySelector('button:not([type=button]), input[type=submit]'); if (!b) return 'no button'; if (b.disabled) return 'the button is switched off'; if (!f.noValidate && !f.checkValidity()) return 'the browser refuses: ' + [...f.elements].filter((e) => !e.checkValidity?.()).map((e) => e.name + ' (' + e.validationMessage + ')').join(', '); b.click(); return '' })()`
+
+/** Choices whose round button is hidden and that look the same when they are chosen. */
+const UNMARKED = (at) => `(async () => {
+  const form = [...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}], groups = new Map(), found = []
+  for (const e of form.querySelectorAll('input[type=radio], input[type=checkbox]')) if (e.name && !e.disabled && e.labels?.length && !groups.has(e.name)) groups.set(e.name, e)
+  const rest = () => new Promise((d) => setTimeout(d, 350))
+  const look = (e) => [e.labels[0], ...e.labels[0].querySelectorAll('*')].filter((x) => x !== e).map((x) => { const s = getComputedStyle(x); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.color, s.boxShadow, s.outlineStyle + s.outlineColor, s.fontWeight, s.opacity, s.display, s.visibility].join() }).join('|')
+  for (const [name, e] of groups) {
+    const box = e.getBoundingClientRect(), style = getComputedStyle(e)
+    if (e.checked || (box.width > 4 && style.opacity > 0.1 && style.appearance !== 'none')) continue // the browser shows it itself
+    const before = look(e)
+    e.click(); e.blur(); await rest()
+    if (e.checked && look(e) === before) found.push(name)
+  }
+  return found
+})()`
+/** What the page says after a form was sent, and whether the visitor sees it without scrolling. */
+const SAID = `(() => {
+  const all = [...document.querySelectorAll('main [role=alert], main [role=status], main [aria-live], main output')].filter((e) => e.innerText?.trim() && e.offsetParent !== null)
+  const seen = all.filter((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })
+  return { text: all.map((e) => e.innerText.trim()).join(' / ').slice(0, 200), seen: seen.length > 0 }
+})()`
+/** The fields that no longer hold what was typed. */
+const LOST = (at, typed) => `(() => {
+  const form = [...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}], typed = ${JSON.stringify(typed)}
+  if (!form) return []
+  return Object.keys(typed).filter((k) => { const e = form.elements[k]; return e && e.type !== 'password' && e.type !== 'checkbox' && e.value !== typed[k] })
+})()`
 
 // ---- the requests of the forms: let through, or caught to be sent by hand ----
 let caught = null
@@ -200,7 +229,7 @@ async function walk() {
     for (const link of page.links) if (![...known.keys()].some((p) => pattern(p) === pattern(link)) && !/\.\w+$/.test(link)) known.set(named(link), undefined)
   }
 }
-await size(1280, 900)
+await size(1280, 720) // a laptop
 await walk()
 
 // ---- 3, 4 and 5: every form ----
@@ -269,8 +298,11 @@ async function forms(path, who) {
     }
     // and once by hand, to see what the visitor sees
     await visit(path, who)
+    for (const name of (await run(UNMARKED(form.at))) ?? []) problem(where, `the choice "${name}" doesn't show what is chosen: its round button is hidden, and the label looks the same before and after. Give the label has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent (and no text colour of its own on what is inside)`)
+    await visit(path, who)
     const again = await run(FILL(form.at, ++n))
     await wait(250)
+    await run(TO_BUTTON(form.at)) // where the visitor is when he clicks
     before = rows()
     const no = await run(SEND(form.at))
     for (let i = 0; i < 30 && same(before, rows()) && !no; i++) await wait(100)
@@ -282,6 +314,25 @@ async function forms(path, who) {
     } else {
       found.tested.push(`${where}: sent, and the data is there`)
       if (after) judge(after, named(after.path), who)
+      if (after && form.fields.length && named(after.path) === named(path) && !register) {
+        const said = await run(SAID)
+        if (!said?.text) problem(where, 'was saved, but the page says nothing about it. Show what happened in an element with role="status", right above the button')
+        else if (!said.seen) problem(where, `says "${said.text}" where the visitor doesn't see it: he stands at the button at the end of the form. Put that message right above the button`)
+      }
+      if (ruleOf(news(before, rows())).length && !no) { // the same once more: refused, and what he typed must still be there
+        await visit(path, who)
+        before = rows()
+        const third = await run(FILL(form.at, n))
+        await wait(250)
+        await run(TO_BUTTON(form.at))
+        if (!(await run(SEND(form.at)))) {
+          await wait(500)
+          await settled()
+          const lost = same(before, rows()) && named(await run('location.pathname')) === named(path) ? await run(LOST(form.at, third)) : []
+          if (lost?.length) problem(where, `after "${((await run(SAID))?.text ?? '').slice(0, 80) || 'a refusal'}" the visitor must type everything again: ${lost.join(', ')} came back empty. The action gives the typed values back in its state (values), and each field gets them as defaultValue, a round button as defaultChecked`)
+          else if (same(before, rows())) found.tested.push(`${where}: refused the second time, and what was typed is still there`)
+        }
+      }
     }
     page = await visit(path, who)
   }

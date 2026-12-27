@@ -159,7 +159,7 @@ class Site(Work):
     def plan(self, asked):
         parts = [p for p in asked["pages"] if p["path"] not in ("/", "/login", "/register")]
         self.steps = [{"do": "set up", "say": "setting up the project"}, {"do": "brief", "say": "writing the texts"}, {"do": "design", "say": "designing the pages"},
-                      *([{"do": "data", "say": "making the database"}, {"do": "rules", "say": "testing the rules"}] if asked["things"] else []), {"do": "frame", "say": "building the home page"},
+                      *([{"do": "data", "say": "making the database"}] if asked["things"] else []), *([{"do": "rules", "say": "testing the rules"}] if asked["things"] and any(not r["once"] for r in asked["rules"]) else []), {"do": "frame", "say": "building the home page"},
                       *([{"do": "accounts", "say": "building the login"}] if asked["login"] else []), *({"do": "page", "say": f"building the page {p['path']}", "path": p["path"]} for p in parts),
                       {"do": "words", "say": "translating"}, {"do": "trial", "say": "trying every page and form"}, {"do": "hand over", "say": "bringing it to your projects"}]
         shutil.rmtree(self.home, ignore_errors=True)
@@ -203,8 +203,18 @@ class Site(Work):
     _code = [["tsc", "--noEmit"], site.code_problem]
     _rule_tests = ["bash", "-c", "DATABASE_FILE=:memory: node --test lib/data/*.test.ts"]  # an empty database every time
 
-    def _coder(self, order, checks=None, rounds=None, repair=False):
-        done = self.do("coder", order, checks or self._tests(), CODER, rounds, repair)
+    def _given(self, more=()):
+        """The files every step needs, handed over with the order. Opening them one by one cost more time than writing the page (50 answers for /book)."""
+        always = [r for r in ("plan.json", "brief.md", "design.md", "lib/db.ts", "components/ui.tsx") if os.path.exists(f"{self.folder}/{r}")]
+        data = sorted(r for r in jobs.files(self.folder) if r.startswith("lib/data/") and not r.endswith(".test.ts"))
+        names, text = dict.fromkeys([*always, *data, *more, "messages/en.json"]), f"The skill coder, read it well:\n{read(f'{HERE}/skills/coder/SKILL.md')}\n\n"
+        for rel in names:  # what never changes stands first: the model remembers a beginning it has read before
+            if os.path.isfile(f"{self.folder}/{rel}") and len(text) + len(one := read(f"{self.folder}/{rel}")) < 60000:
+                text += f"===== {rel}\n{one.rstrip()}\n\n"
+        return text + "===== end of the files\nThat is how these files are now. Don't open them again, open only what isn't here.\n\nYour order: "
+
+    def _coder(self, order, checks=None, rounds=None, repair=False, more=()):
+        done = self.do("coder", self._given(more) + order, checks or self._tests(), CODER, rounds, repair)
         self.said = done.said
         with open(f"{self.home}/said.txt", "a", encoding="utf-8") as f:  # what he thinks he did: only to look back at
             f.write(f"--- {time.strftime('%H:%M')} {'well' if done.well else 'NOT well'}, round {done.rounds}\n{done.said[:3000]}\n{done.why[:1500]}\n")
@@ -215,30 +225,37 @@ class Site(Work):
 
     def _data(self, step):
         return self._coder("Build only the data of this site: one file lib/data/<table>.ts for every entry of `things` in plan.json, with exactly those tables and columns, and the functions the pages of brief.md will need "
-                           "(add, list, change, remove, and which choices are still free). Every rule of plan.json with `once` is held by a UNIQUE index on exactly those columns. "
+                           "(add, list, change, remove, and which choices are still free). Every rule of plan.json with `once` is held by a UNIQUE index on exactly those columns; the other rules are looked at in the function that saves. "
+                           "account_id is a plain INTEGER NOT NULL, without REFERENCES: the table of the accounts belongs to lib/accounts.ts. "
                            "A table the visitors only choose from (services, rooms, kinds), which no page of the plan lets the owner fill, puts its first rows in by itself when it is empty: a new site must work at once. "
-                           "The pages read such a list from there, also the home page, so that it stands in one place. No pages yet.")
+                           "The pages read such a list from there, also the home page, so that it stands in one place. No pages yet, no tests, and nothing tried out by hand: when the files are written, run `tsc --noEmit` and `node /opt/trial/data.mjs` (it looks at your tables and says what is missing). When both say nothing, you are done.",
+                           [*self._code, ["node", "/opt/trial/data.mjs"]])
 
     def _rules(self, step):
-        rules = "\n".join(f"- {r['say']}" for r in self.asked["rules"]) or "- what is saved can be read again"
-        return self._coder(f"Write tests for the data of this site in lib/data/rules.test.ts, with node:test and node:assert/strict. The first line that is no import sets nothing: the tests run with DATABASE_FILE=:memory:. Import the functions from './<table>.ts'. "
-                           f"One test for each of these rules, and one for a value that is wrong:\n{rules}\nWhen the code breaks a rule, repair the code in lib/data, never bend the rule. An older test in lib/data that goes against a rule is wrong itself: repair that test. "
-                           "Dates in tests are worked out from today (new Date()), never written down. Touch nothing else.",
+        """Only for what code can't see. "Never twice" is held by the database (data.mjs looks), and the trial sends it six times at once."""
+        rules = [r["say"] for r in self.asked["rules"] if not r["once"]]
+        if not rules:
+            return ""
+        return self._coder("Write lib/data/rules.test.ts, with node:test and node:assert/strict: one short test for each rule below, and nothing else. It saves one value the rule allows and one it forbids. "
+                           "The tests run with DATABASE_FILE=:memory:, so nothing has to be prepared or cleaned up; any number will do as account_id. Import the functions from './<table>.ts'. "
+                           "Dates are worked out from today (new Date()), never written down.\n" + "\n".join(f"- {r}" for r in rules) +
+                           "\nWhen the code breaks a rule, repair the code in lib/data, never bend the rule. Touch nothing else.",
                            [*self._code, self._rule_tests])
 
     def _frame(self, step):
         return self._coder("Build the frame and the first page, exactly as design.md says: components/ui.tsx (the buttons, fields and headings every page will use), components/site/header.tsx (the name, <Menu> with the links to the pages everyone may see, <Languages>"
-                           + (", and at the end log in, or the name and log out from currentAccount(), and the owner's page for an admin" if self.asked["login"] else "") + "), components/site/footer.tsx, and app/[locale]/page.tsx. Links to pages that come later are fine. Touch no other page.")
+                           + (", and at the end log in, or the name and log out from currentAccount(), and the owner's page for an admin" if self.asked["login"] else "") + "), components/site/footer.tsx, and app/[locale]/page.tsx. Links to pages that come later are fine. Touch no other page.",
+                           more=[r for r in jobs.files(self.folder) if r.startswith("components/site/") or r == "app/[locale]/layout.tsx"])
 
     def _accounts(self, step):
         return self._coder("Build app/[locale]/login/page.tsx and app/[locale]/register/page.tsx with their forms in components/site/account-forms.tsx, as design.md says and in the same look as the rest. "
-                           "The actions are ready: login, register and logout from '@/lib/account-actions', noErrors from '@/lib/account-state', texts in the group `account`. Touch no other page.")
+                           "The actions are ready: login, register and logout from '@/lib/account-actions', noErrors from '@/lib/account-state', texts in the group `account`. Touch no other page.", more=("lib/account-actions.ts", "lib/account-state.ts"))
 
     def _page(self, step):
         page = next(p for p in self.asked["pages"] if p["path"] == step["path"])
         who = {"everyone": "Everybody may open it.", "account": "Only who is logged in: requireAccount() first, in the page and in every action, and only his own rows.", "admin": "Only the owner of the site: requireAdmin() first, in the page and in every action."}[page["who"]]
         return self._coder(f"Build the page {page['path']}: app/[locale]{page['path']}/page.tsx with what belongs to it (actions.ts, its form), as brief.md and design.md say. {page['does']}. {who} "
-                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.")
+                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.", more=("lib/accounts.ts",) if page["who"] != "everyone" else ())
 
     def _words(self, step):
         left = site.translate(self.folder, lambda what: None)
@@ -303,12 +320,17 @@ class Site(Work):
                 break
             problems = found["problems"] + looks
             for i in range(0, min(len(problems), 16), 8):  # a few at a time
-                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)) + "".join(dict.fromkeys(filter(None, map(repairs.known, problems[i:i + 8])))), rounds=2, repair=True)
+                self._coder("The finished site was opened in a real browser, every form was sent, and the designer looked at the pages. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(problems[i:i + 8], 1)) + "".join(dict.fromkeys(filter(None, map(repairs.known, problems[i:i + 8])))), rounds=2, repair=True, more=self._about_pages(problems[i:i + 8]))
                 was.update({p: self.said for p in problems[i:i + 8] if p in found["problems"]})
             site.translate(self.folder)
         self._take_best()
         step["found"] = {"problems": best[1]["problems"], "tested": best[1]["tested"], "untested": best[1]["untested"]}
         return "; ".join(best[1]["problems"][:3])
+
+    def _about_pages(self, problems):
+        """The files of the pages these remarks are about."""
+        paths = {m[1].rstrip("/") for p in problems if (m := re.match(r"(/[\w/\[\]-]*)", p))}
+        return [r for r in jobs.files(self.folder) if any(os.path.dirname(r) == f"app/[locale]{path}" for path in paths) or r.startswith("components/site/") and "the header" in " ".join(problems)]
 
     def _take_best(self):
         """A repair that made it worse doesn't count."""
