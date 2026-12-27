@@ -363,6 +363,19 @@ class Brain(unittest.TestCase):
         self.him.hear("Knight to f3")  # no form was prepared: the model is not asked
         self.assertEqual(self.hands.did, [("chess.move", "knight to f3")])
 
+    def test_a_move_written_down_is_read_the_same(self):
+        from body import chessmove
+        squares = [f + r for f in "abcdefgh" for r in "12345678"]
+        for to in squares:
+            for piece in ("pawn", "knight", "queen"):
+                for at in ("", *"abcdefgh"):
+                    if at != to[0] or piece != "pawn":
+                        move = {"piece": piece, "at": at, "to": to, "side": ""}
+                        self.assertEqual(chessmove.parse(chessmove.said(move)), move)
+        self.assertEqual(chessmove.said(chessmove.parse("E to E four")), "e2 to e4")
+        self.assertTrue(chessmove.fresh("Start a new game."))
+        self.assertFalse(chessmove.fresh("is this a new game?"))
+
     def test_chess_mode_hears_only_moves(self):
         import jarvis
         from body import chessmove
@@ -382,7 +395,7 @@ class Brain(unittest.TestCase):
         self.assertEqual(len(kept), 3)
         self.assertFalse(him.chess)
         self.assertEqual([chessmove.whole(t) for t in ("knight to f3", "e2 to e4", "e two", "castle", "hello")], [True, True, False, False, False])
-        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
+        for text, right in (("Switch to chess mode.", "how"), ("switch chess mode off", "off"), ("activate chess mod.", "on"), ("activate chest mood", "on"), ("activate chess mode", "on"), ("go into the chess mode for me", "on"), ("exit chess mode", "off"), ("turn chess mode off", "off"), ("We are done with chess mode", "off"), ("what is chess mode?", ""), ("start a chess game", "")):
             self.assertEqual(chessmove.mode(text), right, text)
 
     def test_he_hears_of_clicking_only_where_he_may_click(self):

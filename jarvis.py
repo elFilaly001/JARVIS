@@ -65,7 +65,7 @@ class Status:
 
 
 CHESS_SAID = ((re.compile(r"^\W*(?:i )?resign\W*$", re.I), "click resign"), (re.compile(r"^\W*(?:offer (?:a )?)?draw\W*$", re.I), "click draw"), (re.compile(r"^\W*rematch\W*$", re.I), "click rematch"),
-              (re.compile(r"^\W*(?:start (?:a )?)?new game\W*$", re.I), "start a chess game"))  # the few words besides a move that count in chess mode
+              (re.compile(r"^\W*(?:start (?:a )?)?new game\W*$", re.I), "start a new game"))  # the few words besides a move that count in chess mode
 
 
 class Jarvis:
