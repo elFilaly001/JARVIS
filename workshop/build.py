@@ -274,7 +274,7 @@ class Site(Work):
 
     def _trial(self, step):
         best, was = tuple(step["best"]) if step.get("best") and os.path.isdir(f"{self.home}/best") else None, {}  # after a restart the good one still counts
-        problems = []
+        problems = list(best[2]) if best else []
         for number in range(1, SETTINGS["looks"] + 1):
             found = self._tried()
             left = {repairs.key(p) for p in found["problems"]}
@@ -282,7 +282,7 @@ class Site(Work):
                 if repairs.key(problem) not in left:  # really gone in the browser: that is worth remembering
                     repairs.keep(problem, said)
             was = {}
-            again = [p for p in found["pictures"] if number == 1 or any(r.startswith((f"{p['path']}, ", f"{p['path']}: ")) for r in problems)]  # after a repair only the pages that had a remark
+            again = [p for p in found["pictures"] if not problems or any(r.startswith((f"{p['path']}, ", f"{p['path']}: ")) for r in problems)]  # after a repair only the pages that had a remark
             looks = self._looked(again) if again and self.in_time() and number < SETTINGS["looks"] else []
             log(f"TRIAL {self.name} {number}: {len(found['problems'])} problems, {len(looks)} of the look, {len(found['tested'])} things tested. " + " | ".join(" ".join(p.split())[:160] for p in found["problems"][:6]))
             score = len(found["problems"])

@@ -82,7 +82,7 @@ class Step:
         threading.Thread(target=self._listen, args=(records,), daemon=True).start()
         # A model may overlook a skill, so the one of the role is called by its name.
         self._send(type="prompt", message=(f"/skill:{self.role} " if self.role in self.cage.skills else "") + order)
-        well, broken, looked, waited, same = False, "", began, 0, ["", 0]
+        well, broken, looked, waited, same = False, "", began, 0, collections.Counter()
         try:
             while True:
                 if self._stop.is_set():
@@ -114,10 +114,12 @@ class Step:
                     self.doing = f"{record['toolName']} {what}"[:160]
                     self.tell(f"{record['toolName']} {json.dumps(args, ensure_ascii=False)[:700]}")
                     call = json.dumps([record["toolName"], args], sort_keys=True)
-                    same = [call, same[1] + 1 if call == same[0] else 1]
-                    if same[1] == 3:  # a model that reads the same file for ever: told once, stopped when it doesn't help
-                        self._send(type="steer", message=f"You did exactly the same three times now: {self.doing}. Its answer stays the same. Don't do it again. Decide with what you know, and make the change the order asks for.")
-                    elif same[1] >= 7:
+                    if record["toolName"] in ("edit", "write"):
+                        same.clear()  # after a change it may be worth another look
+                    same[call] += 1
+                    if same[call] == 3 and max(same.values()) == 3 and list(same.values()).count(3) == 1:  # a model that reads the same file for ever: told once, stopped when it doesn't help
+                        self._send(type="steer", message=f"You did exactly the same three times now: {self.doing}. Its answer stays the same. Don't do it again. You know enough: make the change the order asks for now, or say why nothing has to change.")
+                    elif same[call] >= 6:
                         self.stop(f"he went in circles with: {self.doing}")
                 elif kind == "tool_execution_end" and record.get("isError"):
                     self.tell(f"   ERROR {_text((record.get('result') or {}).get('content'))[:500]}")
