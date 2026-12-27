@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""The small moving sign at the bottom of the screen while you talk with Jarvis. jarvis.py starts it and tells it what he does; it never gets a word of what was said.
+"""The small moving circle at the right of the screen, half way up, while you talk with Jarvis. jarvis.py starts it and tells it what he does; it never gets a word of what was said.
 
     bars = he hears you (they follow your voice)    dots = he thinks    a wave = he speaks    amber, "Yes or no?" = he waits for your answer
 
@@ -17,10 +17,11 @@ import time
 
 from body.wayland import Client, read_uint, text, uint
 
-WIDE, HIGH, BOTTOM = 220, 56, 28  # its size, and how far above the edge or the dock
+ROUND, EDGE = 50, 24  # half the width of the circle, and how far it stays from the right edge
+WIDE, HIGH = 2 * ROUND + EDGE + 20, 2 * ROUND + 16  # its window: room to swing a little too far when it comes in
 SHOWN = ("hearing", "listening", "asking", "thinking", "speaking")
 DARK, LIGHT, AMBER = (0.114, 0.137, 0.169), (1, 1, 1), (0.96, 0.72, 0.26)
-BARS, QUIET = 6, -99  # bars on each side of the middle one; the loudness (dB) that means nobody speaks
+BARS, QUIET = 4, -99  # bars on each side of the middle one; the loudness (dB) that means nobody speaks
 
 
 class Popup:
@@ -43,7 +44,8 @@ class Sign:
     """What it looks like at this moment."""
 
     def __init__(self):
-        self.mode, self.face, self.since, self.seen, self.peak = "waiting", "hearing", 0.0, 0.0, -40.0
+        self.mode, self.face, self.since, self.seen, self.peak = "waiting", "hearing", 0.0, 0.0, -40.0  # seen: 0 = outside the screen, 1 = in its place
+        self.speed, self.big, self.last = 0.0, 1.0, None
         self.levels, self.now, self.moved = [0.0] * (BARS + 1), 0.0, 0.0
 
     def hear(self, line):
@@ -53,17 +55,26 @@ class Sign:
             self.now = 0.0 if loud <= QUIET else min(1.0, max(0.1, (loud - self.peak + 28) / 28))
         elif line != self.mode:
             self.mode, self.now = line, 0.0
-            if line in SHOWN:  # while it fades away it keeps its last face
+            if line in SHOWN:  # while it leaves it keeps its last face
                 self.face, self.since = line, time.time()
 
     def step(self, now):
-        """One picture further. False = it has faded away."""
-        wanted = 0.0 if self.mode not in SHOWN else 1.0 if self.mode != "listening" or max(self.levels) > 0.05 else 0.45
-        self.seen += (wanted - self.seen) * 0.25
+        """One picture further. False = it has left the screen."""
+        here = self.mode in SHOWN
+        passed, self.last = min(0.1, now - self.last) if self.last else 1 / 30, now
+        pull = 13 if here else 8  # it comes in quickly on a spring, and leaves a little slower
+        for _ in range(8):
+            self.speed += ((here - self.seen) * pull ** 2 - 1.2 * pull * self.speed) * passed / 8
+            self.seen += self.speed * passed / 8
         if now - self.moved > 0.05:  # the newest sound is in the middle and runs outwards
             self.moved = now
             self.levels = [self.levels[0] * 0.4 + self.now * 0.6, *self.levels[:-1]]
-        return wanted > 0 or self.seen > 0.02
+        calm = self.mode == "listening" and max(self.levels) <= 0.05
+        self.big += ((0.62 if calm else 1.0) - self.big) * min(1, passed * 8)
+        if not here and self.seen <= 0:
+            self.seen = self.speed = 0.0
+            self.last = None
+        return here or self.seen > 0
 
     def draw(self, c, now):
         import cairo
@@ -71,38 +82,38 @@ class Sign:
         c.paint()
         c.set_operator(cairo.OPERATOR_OVER)
         c.push_group()
-        half = HIGH / 2 - 6
-        wide = {"asking": 204, "listening": 144 + 16 * min(1, max(self.levels) * 3)}.get(self.face, 160)
-        self._pill(c, WIDE / 2, HIGH / 2, wide, half * 2, DARK)
+        size = self.big * (0.5 + 0.5 * min(1.0, max(0.0, self.seen)))  # it grows while it comes in
+        c.translate(WIDE + ROUND - self.seen * (2 * ROUND + EDGE), HIGH / 2)
+        c.scale(size, size)
+        c.arc(0, 0, ROUND, 0, 2 * math.pi)
+        c.set_source_rgb(*DARK)
+        c.fill()
         c.set_line_cap(cairo.LINE_CAP_ROUND)
-        middle, t = WIDE / 2, now - self.since
+        t = now - self.since
         if self.face == "thinking":
             for i in (-1, 0, 1):
-                c.arc(middle + i * 18, HIGH / 2 - 5 * max(0, math.sin(t * 5 - i * 0.8)), 4, 0, 2 * math.pi)
+                c.arc(i * 18, -6 * max(0, math.sin(t * 5 - i * 0.8)), 4.5, 0, 2 * math.pi)
                 c.set_source_rgb(*LIGHT)
                 c.fill()
         elif self.face == "speaking":
-            for x in range(-56, 57, 2):
-                high = 10 * math.cos(x / 56 * math.pi / 2) * (0.65 + 0.35 * math.sin(t * 4.1))
-                c.line_to(middle + x, HIGH / 2 + high * math.sin(x / 9 - t * 9))
+            for x in range(-34, 35, 2):
+                c.line_to(x, 15 * math.cos(x / 34 * math.pi / 2) * (0.65 + 0.35 * math.sin(t * 4.1)) * math.sin(x / 7 - t * 9))
             c.set_source_rgb(*LIGHT)
-            c.set_line_width(3)
+            c.set_line_width(3.5)
             c.stroke()
         else:
             asks = self.face == "asking"
             if asks:
                 c.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-                c.set_font_size(15)
+                c.set_font_size(13)
                 c.set_source_rgb(*AMBER)
-                c.move_to(24, HIGH / 2 + 5.5)
+                c.move_to(-c.text_extents("Yes or no?").x_advance / 2, -7)
                 c.show_text("Yes or no?")
-                middle = WIDE - 58
-            count, gap = (3, 9) if asks else (BARS, 9.5)
-            for i in range(-count, count + 1):
-                high = 2 + 26 * self.levels[abs(i)] * (1 - 0.09 * abs(i)) + (1.5 * math.sin(t * 3 - abs(i) * 0.7) + 1.5)  # it breathes a little: he is there
-                self._pill(c, middle + i * gap, HIGH / 2, 4, max(4, high), AMBER if asks else LIGHT)
+            for i in range(-BARS, BARS + 1):
+                high = 2 + (22 if asks else 46) * self.levels[abs(i)] * (1 - 0.13 * abs(i)) + 1.5 * math.sin(t * 3 - abs(i) * 0.7) + 1.5  # it breathes a little: he is there
+                self._pill(c, i * (7 if asks else 8.5), 15 if asks else 0, 4, max(4, high), AMBER if asks else LIGHT)
         c.pop_group_to_source()
-        c.paint_with_alpha(max(0.0, min(1.0, self.seen)))
+        c.paint_with_alpha(min(1.0, max(0.0, self.seen * 1.5)) * (0.6 + 0.4 * (self.big - 0.62) / 0.38))
 
     @staticmethod
     def _pill(c, x, y, wide, high, colour):
@@ -126,8 +137,7 @@ class Window:
             wl.send(maker, 0, uint(self.surface))
             wl.send(shell, 0, uint(self.layer, self.surface, 0, 3) + text("jarvis"))  # 3 = above everything
             wl.send(self.layer, 0, uint(WIDE, HIGH))
-            wl.send(self.layer, 1, uint(2))  # at the bottom, in the middle
-            wl.send(self.layer, 3, uint(0, 0, BOTTOM, 0))
+            wl.send(self.layer, 1, uint(8))  # at the right, half way up
             wl.send(self.layer, 4, uint(0))  # no keys
             wl.send(maker, 1, uint(nowhere))
             wl.send(self.surface, 5, uint(nowhere))  # no clicks
