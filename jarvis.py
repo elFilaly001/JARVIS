@@ -240,7 +240,7 @@ class Jarvis:
 
     # ---- asking ----
     def ask(self, question):
-        """True, False, or the words he said instead."""
+        """True, False, the words he said instead, or "" when he said something and it could not be understood."""
         if self.sure == question and not self.mind.heavy:  # the yes to this very question came a moment too late
             self.sure = ""
             return True
@@ -254,6 +254,7 @@ class Jarvis:
                 self.voice.keep_low(False)
 
     def _asked(self, question):
+        like = []  # per answer that wasn't understood: did it sound like a yes?
         for again in ("", "I didn't hear you, sir. Shall I?"):
             self.say(again or question)
             if self.hushed:
@@ -268,9 +269,14 @@ class Jarvis:
                 return False
             if kind == "else" and not (again and len(text.split()) > 6):  # the second time a long sentence about nothing is the television
                 return text
+            like.append(bool(text and not self.typing and self.ears.like_yes()))
+            if text and not self.typing:
+                log(f"ANSWER not understood: {text!r}, like a yes: {like[-1]}")
+        if like == [True, True]:  # 28 December: "Uh", "Uh" after "Shall I shut down?". Twice the same is no accident
+            return True
         if self.order:
             self.unheard = time.time(), self.order, question
-        return False
+        return "" if text else False
 
     def _go_on(self, text):
         """"No ... open Chrome": after a no alone he waits a moment for what is wanted instead, and doesn't talk over it."""
@@ -350,7 +356,7 @@ class Jarvis:
                 continue
             offers.append((text, yes))
             del offers[:-3]
-            if isinstance(answer, str):
+            if answer:
                 self.handle(re.sub(r"^\W*(?:no|nope|nah)\b[\s,.!]*", "", answer, flags=re.I) or answer)  # "no, open Chrome": the no was for the question
 
     # ---- the days ----

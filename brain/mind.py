@@ -33,6 +33,7 @@ OF = {"app": ("apps",), "site": ("sites",), "project": ("projects",), "game": ("
 UPDATE = re.compile(r"(?P<full>fully |completely )?(?:up ?date|up ?grade)s? ?(?:(?:the|my|this|of the) )*(?:(?:whole|entire) )?(?P<what>system|computer|pc|everything|)(?P<end> fully| completely)?")  # "update the system", "fully update my pc", "do a full update"
 FULL_UPDATE = re.compile(r"(?:i want you to )?(?:give (?:the|my) (?:system|computer|pc)|do|make|run) (?:a |the )?(?:full|complete) (?:system )?(?:up ?date|up ?grade)(?: of (?:the|my) (?:system|computer|pc))?")
 PLAIN = re.compile(r"(?:you can )?(?:(?P<open>open|opens|opened|open up|launch)|close|closes|closed|quit) (?:the |my )?(?P<name>.+?)(?: app)?(?: for me)?")  # "open Spotify": one verb, one name, nothing else
+POWER = re.compile(r"(?:(?P<shutdown>shut ?down|shut off|turn off|switch off|power off)|(?P<restart>restart|reboot)) (?:the |my |this )?(?:pc|p c|computer)|(?P<off>shut|turn|switch) (?:the |my |this )?(?:pc|p c|computer) (?:down|off)")  # he always asks before it
 SWITCH = re.compile(r"(?:switch|switched|switches|go|change) (?:back )?to (?:the |my )?(?P<name>.+?)(?: app| window)?")  # "switch to Chrome"; with "tab" in it, it is no name and is thought about
 WINDOW = re.compile(r"(?:(?:i want to |i want you to |let s )?(?:open|opens|opened|open up|launch|start) )?(?:me )?(?:a new|new|another|one more) (?P<name>.+?) window(?: for me)?")  # "open a new VS Code window"
 GAME = re.compile(r"(?:you can |let s |i want to )?(?:open|opens|opened|open up|launch|launches|start|starts|started|start up|play|plays|run|runs) (?:the |my )?(?:game )?(?P<name>.+?)(?: game)?(?: on steam)?(?: for me)?")
@@ -256,6 +257,7 @@ class Mind:
         self.unsure, self.unsure_at, self.unsure_said = [], 0, ""  # the steps he asked about just now: "Do you want me to ...?", and when
         self.open, self.agreed = None, set()  # (steps, question, those he was asked about) when he answered with more than yes or no; what of it he agreed to
         self.said, self.done, self.last = [], [], None  # the conversation; what he did, with results; (sentence, before) that was just understood
+        self.lost = self.refused = False  # he answered, and it could not be understood; he said no
         self.never, self.instead, self.heavy, self.form = (), "", False, None  # heavy: the question is about something that can't be taken back
 
     def forget_talk(self):
@@ -386,6 +388,7 @@ class Mind:
         answer = self.ask(question)
         self.said.append(f"You asked: {question}")
         self.instead = answer if isinstance(answer, str) else ""
+        self.lost, self.refused = answer == "", answer is False
         if self.instead:
             self.open = (list(steps), question, set(light))
         return answer is True
@@ -411,6 +414,8 @@ class Mind:
             called = {examples.plain(o): n for n in self.hands.names("apps") for o in (n, *SETTINGS["other_names"].get(n, []))}
             near = difflib.get_close_matches(w["name"], called, 1, 0.85)  # "VSCOD"; not "private Chrome": that is another window
             return self._not_corrected(text, [("window.new", called[near[0]])]) if near else None
+        if p := POWER.fullmatch(self._bare(text)):
+            return self._not_corrected(text, [("pc.restart" if p["restart"] else "pc.shutdown", "")])
         if FULL_UPDATE.fullmatch(self._bare(text)):
             return self._not_corrected(text, [("update.full", "")])
         if (u := UPDATE.fullmatch(self._bare(text))) and u["what"]:
@@ -439,7 +444,7 @@ class Mind:
         steps = self.quick(text)
         if steps is None and (steps := self.known.steps(self._bare(text))) and not self._simple(text, steps):
             steps = None
-        return bool(steps) and not any(re.search(r"close|stop|delete|forget|trash|undo|quit|update", a) for a, _ in steps)
+        return bool(steps) and not any(re.search(r"shutdown|pc\.restart|pc\.sleep|close|stop|delete|forget|trash|undo|quit|update", a) for a, _ in steps)
 
     def _meant_here(self, action, what, text):
         """"Run Prisma Studio" with Dor in front: the word that only this order has was said, and the project is the one he looks at."""
@@ -465,7 +470,7 @@ class Mind:
         return answer
 
     def _hear(self, text, open_=None):
-        done, answer, self.form = [], "", None
+        done, answer, self.form, self.lost, self.refused = [], "", None, False, False
         self.asked, self.unsure = self.unsure, []
         self.hands.heard(text)
         if not open_ and self.asked and time.time() - self.unsure_at < 40:
@@ -497,6 +502,10 @@ class Mind:
         else:
             answer = self._understand(text, done)
         self.open = self.open if self.instead else None
+        if self.lost and not answer:
+            answer = "I couldn't make out your answer, sir, so I left it."
+        elif self.refused and not answer and not done:
+            answer = "Very well, sir."
         if done and not answer:
             answer = " ".join(w for _, _, w in done if w)
         self.said.append(f"He: {text}")
@@ -572,7 +581,7 @@ class Mind:
                 self.examples.add(self.last[0], [f"{a} {w}".strip() for a, w in steps], self.last[1])
             self.last = (text, self._before())
             if not went:
-                return "" if done or self.instead else "Very well, sir."
+                return "" if done or self.instead or self.lost else "Very well, sir."
             if not got["look"]:
                 return ""
         if done:

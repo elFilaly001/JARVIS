@@ -120,7 +120,8 @@ class Ears:
         """These words win from others that sound alike. In the short clip that only answers "was that his name?" nothing like "java" may be pushed."""
         asr = self.model.asr
         plain, now = type(asr)._decode, {}
-        self._lists = {"all": Expected(asr._vocab, words, asr._vocab_size), "name": Expected(asr._vocab, [w for w in words if not w.lower().startswith("java")], asr._vocab_size)}
+        self._lists = {"all": Expected(asr._vocab, words, asr._vocab_size), "name": Expected(asr._vocab, [w for w in words if not w.lower().startswith("java")], asr._vocab_size),
+                       "answer": Expected(asr._vocab, [*words, "yes", "yeah", "yes please", "no"], asr._vocab_size)}
         self._list = "all"
 
         def decode(tokens, state, sound):
@@ -137,11 +138,11 @@ class Ears:
             return scores, step, new
         asr._decode = decode
 
-    def words(self, sound, for_name=False):
+    def words(self, sound, for_name=False, answer=False):
         if sound is None or len(sound) < 1600:
             return ""
         self._reading.acquire()  # one at a time: which words are pushed stands in self
-        self._list = "name" if for_name else "all"
+        self._list = "name" if for_name else "answer" if answer else "all"
         try:
             said = str(self.model.recognize(sound.astype(np.float32))).strip()
             if not said and not for_name and len(sound) < 2 * RATE:  # a "yes" of a quarter of a second gave nothing: once more, louder and with quiet around it (44 -> 50 of 60 short answers)
@@ -284,15 +285,21 @@ class Ears:
             if sound is None:
                 return ""
             if not self.who.stranger(sound):
+                self._last = sound
                 return self._known if self._known else self.words(sound)
             self.other(sound)
         return ""
+
+    def like_yes(self):
+        """Was the last short phrase perhaps a yes? With "yes" pushed: 68 of 72 instead of 56, but an "ah" or "huh" becomes one too, now and then. So one alone never counts."""
+        sound, self._last = self._last, None
+        return sound is not None and len(sound) < 2.5 * RATE and name.answer(self.words(sound, answer=True)) == "yes"
 
     def take(self, stop, wait):
         """One spoken sentence as sound."""
         return self._record(stop, wait)
 
-    _known, _over, _after = None, (), None
+    _known, _over, _after, _last = None, (), None, None
     whole = staticmethod(lambda text: False)  # one more test for "that is all of it"
 
     def _complete(self, order):

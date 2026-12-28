@@ -1055,6 +1055,7 @@ class Brain(unittest.TestCase):
             him.voice, him.last, him.hushed, him.typing = unittest.mock.Mock(), time.time(), False, False
             him.settings, him.status, him._keep, him.say = {}, unittest.mock.MagicMock(), lambda *_: None, lambda *_: None
             him._heard_you, him._answer = lambda named: [], lambda: answers.pop(0) if answers else ""
+            him.ears = unittest.mock.Mock(like_yes=lambda: False, phrase=lambda *_: "")
             him.mind = unittest.mock.Mock(form=None, heavy=heavy)
 
             def hear(text):
@@ -1403,6 +1404,29 @@ class Brain(unittest.TestCase):
             self.assertTrue(self.him.whole(text), text)
         for text in ("Skip the ad", "open the script", "what does this script do?", "skip two songs", "Don't skip this song", "the next tab", "script the garage", "subscribe"):
             self.assertIsNone(self.him.reflex(text), text)
+
+    def test_an_answer_that_was_not_understood(self):
+        """28 December: "Shut down the PC", "Shall I?", "Uh", "Uh", "Very well, sir."."""
+        import jarvis
+        ask = "I'll shut down the computer now. Shall I, sir?"
+        for said, like, right in ((["Uh", "Uh"], [True, True], True), (["Uh", "Uh"], [True, False], ""), (["Uh", "Uh"], [False, True], ""), (["Uh", "No."], [True], False), (["Uh", "Yes."], [False], True), (["", ""], [], False), (["Uh", ""], [True], False)):
+            him = object.__new__(jarvis.Jarvis)
+            him.typing, him.hushed, him.order, him.settings = False, False, "", {}
+            him.say, him._keep, him.mind = lambda *_: None, lambda *_: None, unittest.mock.Mock(heavy=True)
+            heard, sounds = list(said), list(like)
+            him._answer, him._go_on, him.ears = lambda: heard.pop(0), lambda t: t, unittest.mock.Mock(like_yes=lambda: sounds.pop(0))
+            with unittest.mock.patch("builtins.print"), unittest.mock.patch.object(jarvis, "log"):
+                self.assertIs(him._asked(ask) if right != "" else him._asked(ask) == "", True if right in (True, "") else False, (said, like))
+
+    def test_the_computer_goes_off_only_after_a_yes(self):
+        for text, step in (("shut down the P C please.", "pc.shutdown"), ("Turn off the computer.", "pc.shutdown"), ("turn my PC off", "pc.shutdown"), ("Restart the computer", "pc.restart")):
+            for answer, does, says in ((False, [], "Very well, sir."), ("", [], "I couldn't make out your answer, sir, so I left it."), (True, [(step, "")], "")):
+                self.hands.did.clear(), self.asked.clear()
+                self.him.ask = lambda question: self.asked.append(question) or answer
+                self.assertEqual((self.him.hear(text), self.hands.did, len(self.asked)), (says, does, 1), (text, answer))
+            self.assertFalse(self.him.whole(text))
+        for text in ("don't shut down the computer", "shut down the computer in ten minutes", "turn off the music", "shut down the garage"):
+            self.assertFalse(any(a.startswith("pc.") for a, _ in self.him.quick(text) or []), text)
 
     def test_a_song_called_loading(self):
         """28 December: "Loading" by Central Cee played, and he said "Spotify isn't playing anything"."""
