@@ -92,6 +92,7 @@ class Brain(unittest.TestCase):
         from voice import name
         from workshop import learn
         self.hands.question = lambda action, what: learn.ask_learn(what)
+        self.enterContext(unittest.mock.patch.object(learn.packages, "installed", dict))
         self.order(("self.learn", "Zod"), ("self.learn", "zod"))  # no docs of it here: only then the internet is asked for, once
         self.him.hear("teach yourself Zod, zod")
         self.assertEqual((len(self.asked), self.hands.did), (1, [("self.learn", "Zod")]))
@@ -379,11 +380,12 @@ class Brain(unittest.TestCase):
             self.skipTest("no graphics card")
         for name, opens, right in (("Z:\\home\\x\\High On Life.exe", node, "windows game (High On Life.exe)"), ("C:\\windows\\explorer.exe", node, None), ("C:\\setup.exe", "/dev/null", None), ("/usr/bin/cosmic-term", node, None)):
             with open(opens, "rb") as card, unittest.mock.patch.object(game, "_gamemode_active", lambda: False):
-                it = subprocess.Popen([name, "9"], executable="/usr/bin/sleep", stdin=card, env={})
+                it = subprocess.Popen(["/usr/bin/sleep", "9"], stdin=card, env={})  # under its real name: a pretend game stopped the real model, in the middle of a lesson (28 December)
                 self.addCleanup(it.wait)
                 self.addCleanup(it.kill)
                 time.sleep(0.05)
-                with unittest.mock.patch.object(game.os, "listdir", lambda at, it=it, real=os.listdir: [str(it.pid)] if at == "/proc" else real(at)):
+                with unittest.mock.patch.object(game.os, "listdir", lambda at, it=it, real=os.listdir: [str(it.pid)] if at == "/proc" else real(at)), \
+                        unittest.mock.patch.object(game, "_read", lambda path, name=name, real=game._read: name.encode() + b"\0009\0" if path.endswith("/cmdline") else real(path)):
                     self.assertEqual(game.game_running(), right, name)
 
     def test_he_learns_only_what_he_gets_wrong_twice(self):
@@ -412,6 +414,11 @@ class Brain(unittest.TestCase):
         self.assertFalse({"cache", "MiddlewareConsumer", "useState"} & made)
         for ask, why in (("It still shows the old value. Is this a bug?", True), ("Which hook runs before paint?", True), ("Why does it go up by 1?", True), ("Cancel the request when React has finished.", False), ("How do I turn the id of the address into a number?", False)):
             self.assertEqual(bool(practice._WHY.search(ask)), why, ask)
+        sql = {"code": "CREATE INDEX CONCURRENTLY orders_day_idx ON orders USING gin (tags jsonb_path_ops);", "must": ["USING gin", "CONCURRENTLY"]}
+        self.assertEqual([p for p in ("CONCURRENTLY", "orders_day_idx", "ON orders", "USING gin", "tags") if practice._own(p, sql["code"])], ["CONCURRENTLY", "USING gin"])
+        self.assertTrue(practice.right(sql, "create index concurrently x on y using gin (z);"))  # SQL doesn't know capitals, TypeScript does
+        self.assertFalse(practice.right({"code": "useActionState(save, null);", "must": ["useActionState"]}, "useactionstate(save, null)"))
+        self.assertTrue(practice._own("$queryRaw", "const rows = await prisma.$queryRaw`\nSELECT * FROM orders`;"))
         self.assertFalse(practice._own("ThemeContext", "use(ThemeContext)", {"ThemeContext"}))
         at = tempfile.mkdtemp()
         with unittest.mock.patch.object(practice, "SKILLS", at):
@@ -421,54 +428,6 @@ class Brain(unittest.TestCase):
             self.assertIn("useActionState", practice.fitting(["react", "none"], "a form with useActionState"))
             self.assertEqual(practice.fitting(["react"], "open the garage"), "")
 
-    def test_vram_is_the_memory_of_the_card(self):
-        """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""
-        self.assertTrue(mind.sounds_like("pc.health", "", "how much v ram is free"))
-        self.assertFalse(mind.sounds_like("pc.health", "", "what am I to do from here"))
-        from body import files, pc
-        with unittest.mock.patch.object(pc, "_card", lambda: [17 * 10**9, 16 * 10**9, 5]), unittest.mock.patch.object(pc.time, "sleep"), unittest.mock.patch.dict(files.heard):
-            for text, card, memory in (("How much VRAM is used?", True, False), ("how much V RAM is free", True, False), ("the V-RAM, please", True, False), ("the V. RAM", True, False), ("video memory", True, False), ("how much RAM is free", False, True), ("how much memory is used", False, True), ("VRAM and RAM", True, True)):
-                files.heard["text"] = text
-                said = pc.health()
-                self.assertEqual(("graphics card" in said and "in use" in said, "of memory" in said), (card, memory), f"{text}: {said}")
-
-    def test_a_new_model_gets_his_instructions_from_the_disk(self):
-        """Read once and kept; from the disk the next time; read anew when they change; and never kept when another question came in between."""
-        at, asked, saved = tempfile.mkdtemp(), [], [7]
-
-        def told(path, body):
-            asked.append(path.split("=")[-1].strip("/"))
-            if "template" in path:
-                return {"prompt": f"<{body['messages'][0]['content']}>{body['messages'][1]['content']}"}
-            if "save" in path:
-                open(f"{at}/{body['filename']}", "w").close()
-                return {"n_saved": saved[0]}
-            return {"n_restored": 7} if "restore" in path else {"tokens_evaluated": 7}
-        with unittest.mock.patch.multiple(llm.model, READ=at, up=lambda: False, ready=lambda **k: None, line=lambda: ["x"]), unittest.mock.patch.dict(llm.model.SETTINGS, file=__file__), unittest.mock.patch.object(llm, "_told", told):
-            for text, right, files in (("one", ["completion", "save"], 1), ("one", ["restore"], 1), ("two", ["completion", "save"], 1), ("two", ["restore"], 1)):
-                asked.clear()
-                llm.read(text)
-                self.assertEqual((asked[2:], len(os.listdir(at))), (right, files), text)
-            saved[0] = 9
-            llm.read("three")
-            self.assertEqual(os.listdir(at), [])
-
-    def test_a_question_waits_for_the_instructions(self):
-        order = []
-        sql = {"code": "CREATE INDEX CONCURRENTLY orders_day_idx ON orders USING gin (tags jsonb_path_ops);", "must": ["USING gin", "CONCURRENTLY"]}
-        self.assertEqual([p for p in ("CONCURRENTLY", "orders_day_idx", "ON orders", "USING gin", "tags") if practice._own(p, sql["code"])], ["CONCURRENTLY", "USING gin"])
-        self.assertTrue(practice.right(sql, "create index concurrently x on y using gin (z);"))  # SQL doesn't know capitals, TypeScript does
-        self.assertFalse(practice.right({"code": "useActionState(save, null);", "must": ["useActionState"]}, "useactionstate(save, null)"))
-        self.assertTrue(practice._own("$queryRaw", "const rows = await prisma.$queryRaw`\nSELECT * FROM orders`;"))
-
-        def slow(**_):
-            time.sleep(0.2)
-            order.append("read")
-            raise llm.model.NoModel("enough")
-
-        def reading():
-            with self.assertRaises(llm.model.NoModel):
-                llm.read("x")
     def test_he_learns_the_versions_his_projects_have(self):
         """28 December: the docs of Prisma without /v7/ are about Prisma 8; Dor has 7. And what he learned must reach the coder."""
         from workshop import build, docs, learn
@@ -552,6 +511,86 @@ class Brain(unittest.TestCase):
             if asked and well:
                 self.assertEqual(kept[-1][3], "stackoverflow.com/a/1")
 
+    def test_he_learns_the_packages_of_his_projects(self):
+        """28 December (user: "make him learn about packages too"): the guide in the package itself, in the version of the project; its own repository only after a yes."""
+        from workshop import learn, packages, reader
+        at = tempfile.mkdtemp()
+        def package(name, version, text, repository=""):
+            os.makedirs(f"{at}/node_modules/{name}")
+            for file, inside in (("package.json", json.dumps({"version": version, "repository": repository})), ("README.md", text)):
+                with open(f"{at}/node_modules/{name}/{file}", "w", encoding="utf-8") as f:
+                    f.write(inside)
+        code = "# How\n```ts\na()\n```\n```ts\nb()\n```\n## Sponsors\n```\nmoney()\n```\n"
+        package("axios", "1.21.1", code)
+        package("@nestjs/throttler", "6.8.0", code, {"url": "git+https://github.com/nestjs/throttler.git"})
+        package("@reduxjs/toolkit", "2.16.0", "# Thin", {"url": "git+https://github.com/reduxjs/redux-toolkit.git"})
+        package("@base-ui/react", "1.6.0", "# Thin", "https://evil.example/x/y")
+        with open(f"{at}/package.json", "w", encoding="utf-8") as f:
+            json.dump({"dependencies": {n: "*" for n in ("axios", "@nestjs/throttler", "@reduxjs/toolkit", "@base-ui/react", "next", "not-installed", "../bad")}, "devDependencies": {"eslint": "9"}}, f)
+        with unittest.mock.patch.object(packages, "projects", lambda: {"x": at}), unittest.mock.patch.object(learn, "read_json", lambda path, empty: empty):
+            have = packages.installed()
+            self.assertEqual(set(have), {"axios", "nestjs-throttler", "reduxjs-toolkit", "base-ui-react"})
+            for said, tag in (("axios", "axios"), ("throttler", "nestjs-throttler"), ("Redux Toolkit", "reduxjs-toolkit"), ("React", "react"), ("next.js", "nextjs"), ("nestjs guards", "nestjs"), ("socket.io", ""), ("the packages I use", "")):
+                self.assertEqual(learn._subject(said)[1], tag, said)
+            self.assertEqual((learn.ask_learn("axios"), learn.ask_learn("the packages I use")), ("", ""))
+            self.assertIn("GitHub", learn.ask_learn("redux toolkit"))
+            (name, text), = packages.guide(have["axios"])
+            self.assertEqual((name, "money" in text), ("axios/1.21.1#0", False))
+            self.assertEqual(packages.guide(have["axios"], [name]), [])
+            self.assertEqual(packages.source(have["reduxjs-toolkit"])[1:3], ("reduxjs/redux-toolkit", ("v2.16.0", "2.16.0", "@reduxjs/toolkit@2.16.0")))
+            self.assertIsNone(packages.source(have["base-ui-react"]))  # only GitHub
+
+            def get(url, most=0):
+                if "/v2.16.0" in url:
+                    raise reader.No("no such version")
+                return json.dumps({"tree": [{"path": p, "type": "blob", "size": 9} for p in ("docs/usage.mdx", "docs/zh/usage.mdx", "CHANGELOG.md", "src/a.md")]}) if "api." in url else "# A\n```\nx()\n```"
+            seen = []
+            self.assertEqual(reader.pages("reduxjs-toolkit", (), get, lambda names: seen.append(names) or [0], packages.source(have["reduxjs-toolkit"]))[0][0], "reduxjs-toolkit/docs/usage.mdx#0")
+            self.assertEqual(seen, [["docs/usage.mdx"]])
+
+    def test_vram_is_the_memory_of_the_card(self):
+        """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""
+        self.assertTrue(mind.sounds_like("pc.health", "", "how much v ram is free"))
+        self.assertFalse(mind.sounds_like("pc.health", "", "what am I to do from here"))
+        from body import files, pc
+        with unittest.mock.patch.object(pc, "_card", lambda: [17 * 10**9, 16 * 10**9, 5]), unittest.mock.patch.object(pc.time, "sleep"), unittest.mock.patch.dict(files.heard):
+            for text, card, memory in (("How much VRAM is used?", True, False), ("how much V RAM is free", True, False), ("the V-RAM, please", True, False), ("the V. RAM", True, False), ("video memory", True, False), ("how much RAM is free", False, True), ("how much memory is used", False, True), ("VRAM and RAM", True, True)):
+                files.heard["text"] = text
+                said = pc.health()
+                self.assertEqual(("graphics card" in said and "in use" in said, "of memory" in said), (card, memory), f"{text}: {said}")
+
+    def test_a_new_model_gets_his_instructions_from_the_disk(self):
+        """Read once and kept; from the disk the next time; read anew when they change; and never kept when another question came in between."""
+        at, asked, saved = tempfile.mkdtemp(), [], [7]
+
+        def told(path, body):
+            asked.append(path.split("=")[-1].strip("/"))
+            if "template" in path:
+                return {"prompt": f"<{body['messages'][0]['content']}>{body['messages'][1]['content']}"}
+            if "save" in path:
+                open(f"{at}/{body['filename']}", "w").close()
+                return {"n_saved": saved[0]}
+            return {"n_restored": 7} if "restore" in path else {"tokens_evaluated": 7}
+        with unittest.mock.patch.multiple(llm.model, READ=at, up=lambda: False, ready=lambda **k: None, line=lambda: ["x"]), unittest.mock.patch.dict(llm.model.SETTINGS, file=__file__), unittest.mock.patch.object(llm, "_told", told):
+            for text, right, files in (("one", ["completion", "save"], 1), ("one", ["restore"], 1), ("two", ["completion", "save"], 1), ("two", ["restore"], 1)):
+                asked.clear()
+                llm.read(text)
+                self.assertEqual((asked[2:], len(os.listdir(at))), (right, files), text)
+            saved[0] = 9
+            llm.read("three")
+            self.assertEqual(os.listdir(at), [])
+
+    def test_a_question_waits_for_the_instructions(self):
+        order = []
+
+        def slow(**_):
+            time.sleep(0.2)
+            order.append("read")
+            raise llm.model.NoModel("enough")
+
+        def reading():
+            with self.assertRaises(llm.model.NoModel):
+                llm.read("x")
         with unittest.mock.patch.multiple(llm.model, up=lambda: False, ready=slow):
             first = threading.Thread(target=reading)
             first.start()

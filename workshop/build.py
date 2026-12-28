@@ -629,8 +629,10 @@ def _skills(folder, said=""):
 
 def _lessons(folder, order):
     """What he once got wrong and learned, when it fits this order. In the order itself: a model may overlook a file."""
-    from . import practice  # noqa: PLC0415
-    found = practice.fitting([s for s in _skills(folder) if s != "coder"], order)
+    from . import packages, practice  # noqa: PLC0415
+    pack = read_json(f"{folder}/package.json", {})
+    own = [packages.tag_of(n) for n in {**pack.get("dependencies", {}), **pack.get("devDependencies", {})}]  # what he learned about the packages of this project
+    found = practice.fitting([*dict.fromkeys(s for s in [*_skills(folder), *own] if s != "coder")], order)
     return f"\n\nYou got jobs like this wrong before. The right code from the official docs, only where it fits:\n{found}" if found else ""
 
 

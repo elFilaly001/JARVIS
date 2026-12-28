@@ -20,7 +20,7 @@ import zlib
 from body.common import ROOT, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
 from brain import llm
 
-from . import alone, build, docs, practice, reader
+from . import alone, build, docs, packages, practice, reader
 
 DB = f"{ROOT}/knowledge/docs.db"  # only read
 SKILLS, PAGES, KNOWN = practice.SKILLS, f"{STATE}/lessons", f"{STATE}/studied.json"
@@ -63,13 +63,13 @@ def subjects():
 
 def _subject(what):
     """(short name, what to look up, version) from "docker networking" or "Next.js version 16"."""
-    low = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9+#. -]", " ", what.lower().replace(".js", " js"))).strip(" .")
+    low = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9+# ]", " ", what.lower().replace(".js", " js"))).strip(" .")
     version = re.search(r"\b(?:version |v)(\d{1,3})\b", low)
     low = re.sub(r"\b(?:version |v)\d{1,3}\b", "", low).strip()
     low = re.sub(r"^(?:(?:please|learn|study|about|the|a|an|some)\s+)+", "", low)
     if not low:
         raise No("Which subject shall I learn, sir?")
-    for said, tag in sorted({**CALLED, **{s.replace("-", " "): s for s in {*subjects(), *reader.SOURCES}}}.items(), key=lambda x: -len(x[0])):
+    for said, tag in sorted({**packages.called(packages.installed()), **CALLED, **{s.replace("-", " "): s for s in {*subjects(), *reader.SOURCES}}}.items(), key=lambda x: -len(x[0])):
         if re.search(rf"\b{re.escape(said)}\b", low):
             rest = re.sub(rf"\b{re.escape(said)}\b", "", low).strip()
             return "-".join([tag, *rest.split()])[:50], tag, rest, version and int(version[1])
@@ -115,14 +115,18 @@ def _github_pages(name, words):
     return pages, repo["full_name"]
 
 
-def _fetched(tag, focus, seen):
-    """Docs that are not on this computer: he looks through the list of their files, chooses, and fetches only those."""
+def _chooser(tag, focus):
+    """He chooses from a list of files, or of parts of them."""
     def choose(names):
         got = llm.form([{"role": "system", "content": "Choose the files, or parts of files, with the most to learn for somebody who already works with this every day: what people get wrong, what makes it fast and safe, and above all what his own projects use, he asked about, or the question names. Different corners of the subject. No introductions, nothing about running a server."},
                         {"role": "user", "content": f"Subject: {tag} {focus}{practice.wishes(tag, PACKAGES.get(tag, []))}\n" + "\n".join(f"{n} {p}" for n, p in enumerate(names))}],
                        {"type": "object", "additionalProperties": False, "required": ["pages"], "properties": {"pages": {"type": "array", "minItems": min(4, len(names)), "maxItems": 8, "items": {"type": "integer", "minimum": 0, "maximum": len(names) - 1}}}}, 200)
         return list(dict.fromkeys(got["pages"]))
+    return choose
 
+
+def _fetched(tag, focus, seen, package=None):
+    """Docs that are not on this computer: he looks through the list of their files, chooses, and fetches only those."""
     def get(url, most):
         if HOSTS[0] not in url:
             return _get(url, most)
@@ -130,10 +134,13 @@ def _fetched(tag, focus, seen):
         if not os.path.exists(kept) or time.time() - os.path.getmtime(kept) > 7 * 86400:
             write_json(kept, {"tree": [{k: t.get(k) for k in ("path", "type", "size")} for t in json.loads(_get(url, most)).get("tree", [])]})
         return read(kept)
-    found = reader.pages(tag, seen, get, choose)
+    source = packages.source(package) if package else reader.SOURCES[tag]
+    if not source:
+        raise No(f"{package.name} doesn't say where its docs are, sir.")
+    found = reader.pages(tag, seen, get, _chooser(tag, focus), source)
     for name, text in found:
         write(f"{PAGES}/{tag}/{re.sub(r'[^\w.-]', '_', name)}", text)
-    return found, f"github.com/{reader.SOURCES[tag][1]}"
+    return found, f"github.com/{source[1]}"
 
 
 def _stop_here():
@@ -146,6 +153,10 @@ def ask_learn(what):
     name, tag, focus, version = _subject(what)
     if "learn" in busy:
         raise No(f"I'm still {busy['learn']}, sir. One subject at a time.")
+    if not tag and re.search(r"\bpackages?\b", name):
+        return ""
+    if (package := packages.installed().get(tag)) and tag not in subjects():
+        return "" if packages.guide(package, read_json(KNOWN, {}).get(tag, {}).get("pages", ())) else f"I have nothing new about {package.name} on this computer. Shall I read its docs on GitHub, sir?"
     if tag in reader.SOURCES:
         return f"The docs of {reader.SOURCES[tag][0]} are not on this computer. Shall I read them on GitHub, sir?"
     if tag and (not version or version <= STUDIED.get(tag, version)):
@@ -156,7 +167,12 @@ def ask_learn(what):
 @does("self.learn")
 def learn(what):
     name, tag, focus, version = _subject(what)
-    online = not tag or tag in reader.SOURCES or bool(version and version > STUDIED.get(tag, version))
+    if not tag and re.search(r"\bpackages?\b", name):  # "learn the packages I use": the next one
+        if not (tag := packages.next_one(read_json(KNOWN, {}))):
+            return "I've read the guides of all your packages, sir."
+        name, focus = tag, ""
+    package = packages.installed().get(tag) if tag not in subjects() else None
+    online = not packages.guide(package, read_json(KNOWN, {}).get(tag, {}).get("pages", ())) if package else not tag or tag in reader.SOURCES or bool(version and version > STUDIED.get(tag, version))
     said = f"{tag} {focus}".strip() if tag else focus
     if busy.get("learn") == f"learning {said}":
         return ""  # "Tailwind" and "Child Wind" in one sentence are the same subject
@@ -168,13 +184,21 @@ def study(name, tag, focus, version=None, online=False):
     """Reads, writes the skill, and keeps it only when it helps. What to say about it."""
     said, studied = f"{tag} {focus}".strip() if tag else focus, read_json(KNOWN, {})
     build._now["stopped"] = False
+    package = packages.installed().get(tag) if tag not in subjects() else None
+    exact = f"{package.name} {package.version}" if package else reader.SOURCES[tag][0] if tag in reader.SOURCES else said  # the lessons are about the version he has
     was = studied.get(name, {})
-    seen = was.get("pages", []) if not online or tag in reader.SOURCES else []
+    seen = was.get("pages", []) if not online or package or tag in reader.SOURCES else []
     try:
-        pages, source = _fetched(tag, focus, seen) if tag in reader.SOURCES else _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus, seen), "the docs on this computer")
+        if package and not online:
+            pages, source = packages.guide(package, seen), "the package itself"
+            if len(pages) > 6:
+                titles = [f"{', '.join(re.findall(r'^#+ (.+)', text, re.M)[:6])[:160]}" for _, text in pages]
+                pages = [pages[n] for n in _chooser(tag, focus)(titles)]
+        else:
+            pages, source = _fetched(tag, focus, seen, package) if package or tag in reader.SOURCES else _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus, seen), "the docs on this computer")
         if not pages:
             return f"I found nothing {'new ' if seen else ''}about {said} in my docs, sir."
-        lessons, score = practice.study(said, pages, _stop_here, lambda line: log(f"LESSON {name}: {line}"))
+        lessons, score = practice.study(exact, pages, _stop_here, lambda line: log(f"LESSON {name}: {line}"))
     except build.Stopped:
         return f"I've stopped learning {said}, sir."
     score["kept"] = len(lessons)

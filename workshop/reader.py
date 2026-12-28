@@ -127,10 +127,17 @@ def _list(get, url):
     raise No("The list of the docs arrived broken, sir.")
 
 
-def pages(tag, seen, get, choose):
-    """choose(names) = the numbers of the files, or of the parts, he wants to read."""
-    _, repo, branch, folder, which = SOURCES[tag]
-    tree = _list(get, f"https://api.github.com/repos/{repo}/git/trees/{branch}:{folder}?recursive=1")
+def pages(tag, seen, get, choose, source=None):
+    """source = another place than those of SOURCES, with several branches to try (packages.py). choose(names) = the numbers of the files, or of the parts, he wants to read."""
+    _, repo, branches, folder, which = source or SOURCES[tag]
+    for branch in [branches] if isinstance(branches, str) else branches:
+        try:
+            tree = _list(get, f"https://api.github.com/repos/{repo}/git/trees/{urllib.parse.quote(branch, safe='')}{f':{folder}' if folder else ''}?recursive=1")
+            break
+        except No:
+            continue
+    else:
+        raise No("I couldn't get the list of its docs, sir.")
     # of a long file there are more parts to read; a short one is read once
     done = {}
     for name in seen:
@@ -138,7 +145,7 @@ def pages(tag, seen, get, choose):
     paths = [t["path"] for t in tree if t.get("type") == "blob" and re.fullmatch(which, t["path"]) and re.fullmatch(r"[\w./-]+", t["path"]) and ".." not in t["path"] and done.get(f"{tag}/{t['path']}", 0) * LONG < t["size"]][:700]
     if not paths:
         return []
-    fetch = lambda path, most=600_000: get(f"{_AT}/{repo}/{branch}/{folder}/{urllib.parse.quote(path)}", most)  # noqa: E731
+    fetch = lambda path, most=600_000: get("/".join(filter(None, (_AT, repo, urllib.parse.quote(branch, safe=""), folder, urllib.parse.quote(path)))), most)  # noqa: E731
     asked, found = {}, []
 
     def bring(name):

@@ -115,7 +115,7 @@ def _solve(what, ask, lessons=()):
     """The code he types for a job, with nothing to choose from."""
     notes = "\n\nYour notes from the official docs:\n" + told(lessons) if lessons else ""
     try:
-        return llm.form([{"role": "system", "content": f"You write code with {what}, the newest version. Give only the code that does the job, as short as possible, with its imports; for a job in the terminal only the command. No explanation.{notes}"}, {"role": "user", "content": ask}],
+        return llm.form([{"role": "system", "content": f"You write code with {what}{'' if re.search(r"\d", what) else ", the newest version"}. Give only the code that does the job, as short as possible, with its imports; for a job in the terminal only the command. No explanation.{notes}"}, {"role": "user", "content": ask}],
                         {"type": "object", "additionalProperties": False, "required": ["code"], "properties": {"code": {"type": "string", "maxLength": 1400}}}, 600)["code"]
     except ValueError:
         return ""

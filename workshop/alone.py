@@ -45,7 +45,7 @@ def answered(question, answer):
 
 def next_subject():
     """What is asked most and what the projects are built with, but every round studied makes a subject less urgent. "" = nothing left."""
-    from . import learn
+    from . import learn, packages
     have, kept = learn.subjects(), _kept()
     used = []
     for folder in projects().values():
@@ -59,6 +59,8 @@ def next_subject():
         rounds = row.get("rounds", 0)  # what he "studied" before 28 December has none: that exam was too easy to find anything
         if row.get("empty", 0) < 2 or kept["tried"].get(tag, 0) < time.time() - 30 * 86400:  # twice nothing to learn: not again for a month
             tried[tag] = rank[tag] / (1 + rounds) ** 2
+    ready = learn.read_json(learn.KNOWN, {})
+    tried |= {t: p for t, p in packages.worth(ready).items() if t not in tried and kept["tried"].get(t, 0) < time.time() - 86400}
     return max(tried, key=tried.get, default="")
 
 
