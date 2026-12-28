@@ -36,6 +36,8 @@ PUSH, FIRST = 4.0, 0.4  # how much likelier a piece of a word he expects counts;
 _CUT = re.compile(r"\b(?:[jch]a\w{0,3}|jer|char|ner|ser)(?:v|b|f)\w*\W*(?:\w+\W+)?(?:st[aou][bp]\w*|quiet|enough|silence|shut\s+up)|\bja\w*v\w*st[aou]\w*", re.I)
 _CALLED = re.compile(r"\b(?:jarvis|jarvus|jarvas|javis|jervis|jarves|charvis)\b", re.I)
 _STOP = re.compile(r"(?:^|\W)(?:stop|quiet|enough|silence|shut\s+up)(?:\s+(?:it|talking|please|now))*\W*$", re.I)
+# "Skip" with his accent: "Script.", "Scub.", "Scoop.", "Scrib again." (28 December). s, k, a vowel and a sound made with the lips, and nothing else in the sentence but what belongs to a song
+_SKIP = re.compile(r"^(\W*(?:jarvis\W+)?)(?!skype)s(?:c|k|ck|ch|q)h?r?[aeiouy]{1,2}(?:pp?|bb?)(?:e|t|ts|s|ed)?((?:\W+(?:again|this|it|the|to|next|song|music|track|one|please))*\W*)$", re.I)
 
 
 class Microphone:
@@ -144,7 +146,7 @@ class Ears:
             said = str(self.model.recognize(sound.astype(np.float32))).strip()
             if not said and not for_name and len(sound) < 2 * RATE:  # a "yes" of a quarter of a second gave nothing: once more, louder and with quiet around it (44 -> 50 of 60 short answers)
                 said = str(self.model.recognize(self._loud(sound))).strip()
-            return said
+            return said if for_name else _SKIP.sub(r"\1Skip\2", said)
         finally:
             self._list = "all"
             self._reading.release()

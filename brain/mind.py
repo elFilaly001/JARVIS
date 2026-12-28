@@ -238,8 +238,8 @@ def games_called(names):
     return out
 
 
-# "Skip" as his ears write it down: 28 December "Scrib again." took 23.6 s and "Script." got a question. Only the whole sentence: "skip the ad" or "open the script" is something else.
-SKIP = re.compile(r"(?:skip(?:s|ped|ping)?|scrip(?:s|t|ts)?|s[ck]ribe?|skib|scip|skipp?e)(?: to)?(?: (?:it|this|that|the|a))?(?: next)?(?: (?:one|song|music|track))?(?: again)?|(?:play )?(?:the )?next (?:song|track|music)(?: again)?")
+# How he says "next song". The ears take care of what only sounds like "skip" (`listen._SKIP`). Only the whole sentence: "skip the ad" is something else.
+SKIP = re.compile(r"skip(?:s|ped|ping)?(?: to)?(?: (?:it|this|that|the|a))?(?: next)?(?: (?:one|song|music|track))?(?: again)?|(?:play )?(?:the )?next (?:song|track|music)(?: again)?")
 
 
 class Mind:

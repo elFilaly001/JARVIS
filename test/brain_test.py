@@ -1396,13 +1396,22 @@ class Brain(unittest.TestCase):
 
     def test_skip_is_never_thought_about(self):
         """28 December: "he still thinks about skipping, it shouldn't"."""
-        for text in ("Skip.", "Scrib again.", "Script.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
+        for text in ("Skip.", "Skip again.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
             self.hands.did.clear()
             self.him.hear(text)  # no form is left: the model isn't asked
             self.assertEqual(self.hands.did, [("music.next", "")], text)
             self.assertTrue(self.him.whole(text), text)
         for text in ("Skip the ad", "open the script", "what does this script do?", "skip two songs", "Don't skip this song", "the next tab", "script the garage", "subscribe"):
             self.assertIsNone(self.him.reflex(text), text)
+
+    def test_skip_with_his_accent(self):
+        """28 December: "the problem is not the reflex, the problem is the hearing"."""
+        from voice.listen import _SKIP
+        write = lambda said: _SKIP.sub(r"\1Skip\2", said)
+        for said, right in (("Script.", "Skip."), ("Scub.", "Skip."), ("Scoop.", "Skip."), ("Scrib again.", "Skip again."), ("Skab.", "Skip."), ("Jarvis, scrib this music.", "Jarvis, Skip this music."), ("skip", "Skip")):
+            self.assertEqual(write(said), right)
+        for said in ("Open the script.", "Script the garage.", "Skype.", "Escape.", "Scroll down.", "Stop.", "Sleep.", "Steam.", "Subscribe.", "Screen.", "What does this script do?", "Ship it.", "Keep it."):
+            self.assertEqual(write(said), said)
 
     def test_half_of_what_he_asked(self):
         docker, learn, chrome = ("project.start", "Dor"), ("self.learn", "Tailwind"), ("app.open", "chrome")
