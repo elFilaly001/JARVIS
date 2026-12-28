@@ -468,6 +468,33 @@ class Brain(unittest.TestCase):
         for text, hears in (("add this song to zho pro max", True), ("put it in my playlist", True), ("remove this from the playlist", True), ("add a login page", False), ("play the iris war iris playlist", False), ("save this song", False), ("did you add the song to the playlist?", False), ("can you add it to my playlist?", True)):
             self.assertEqual("music.add" not in self.him._hidden(text), hears, text)
 
+    def test_a_yes_does_what_he_asked_about(self):
+        """28 December: "Do you want me to open Prisma Studio ...?", "Yes, please.", and the same question twice more."""
+        say, both = "open a new terminal in VS Code and run npx Prisma Studio please", [("terminal.open", "1"), ("terminal.studio", "Dor")]
+        def asked(*steps):
+            self.him.forget_talk()
+            self.hands.did.clear()
+            self.order(*steps)
+            return self.him.hear(say)
+        for yes in ("Yes, please.", "Yeah.", "okay", "Do it, please.", "Mm-hmm."):
+            self.assertEqual(asked(("window.focus", "vscode"), *both), "Do you want me to open Prisma Studio of Dor, sir?")  # Chrome is in front: which project isn't sure
+            self.assertEqual((self.him.hear(yes), self.hands.did, self.forms), ("", [("window.focus", "vscode"), *both], []), yes)  # the model isn't asked again
+        asked(*both)
+        self.assertEqual((self.him.hear("No, thanks."), self.hands.did), ("Very well, sir.", []))
+        asked(*both)
+        self.assertEqual((self.him.hear("Okay, skip this."), self.hands.did.pop()), ("", ("music.next", "")))  # a new order is no yes
+        asked(*both)
+        self.him.unsure_at -= 60
+        self.forms.append({"meant": "", "kind": "noise", "steps": []})
+        self.assertEqual((self.him.hear("yes"), self.hands.did), ("", []))  # a minute later it is an answer to something else
+        self.hands.front = "code"  # Dor is what he looks at
+        self.assertEqual((asked(*both), self.hands.did), ("", both))
+        self.him.forget_talk()
+        self.order(("terminal.studio", "Taxi"))
+        self.assertIn("Do you want me to", self.him.hear("run Prisma Studio"))
+        self.assertTrue("studio" in mind.ONLY and not {"start", "stop", "open"} & mind.ONLY)
+        self.assertEqual(self.him.quick("skip again") or self.him.reflex("Skip again."), "music.next")
+
     def test_shuffle_goes_through_spotify_itself(self):
         from body import click
         state, asked = {"shuffle": "Off", "loop": "None"}, []
@@ -956,7 +983,7 @@ class Brain(unittest.TestCase):
         him, heard, lines = object.__new__(jarvis.Jarvis), [], []
         him.settings, him.must_stop, him.status = {"stay_awake": 30}, lambda: False, unittest.mock.Mock()
         him._keep = lambda who, text: lines.append(text)
-        him.mind = unittest.mock.Mock(form={"kind": "order"})
+        him.mind = unittest.mock.Mock(form={"kind": "order"}, unsure=[])
 
         def handle(text, named):
             heard.append(text)
@@ -972,6 +999,9 @@ class Brain(unittest.TestCase):
                 him.converse(said[0])
             return list(heard)
         self.assertEqual(talk("Uh", "can you start the game?", "Okay.", "skip"), ["can you start the game?", "skip"])
+        him.mind.unsure = [("terminal.studio", "Dor")]
+        self.assertEqual(talk("skip", "Okay."), ["skip", "Okay."])  # after "Do you want me to ...?" that is a yes
+        him.mind.unsure = []
         self.assertEqual(talk("blah one", "skip"), ["blah one", "skip"])
         self.assertEqual(talk("blah one", "blah two", "skip"), ["blah one", "blah two"])  # people talk in the room
         self.assertEqual(talk("skip", "thank you", "pause"), ["skip"])
@@ -1158,9 +1188,10 @@ class Brain(unittest.TestCase):
             self.hands.did.clear()
             self.order(step)
             self.assertEqual(self.him.hear("so the first video was"), "Do you want me to click on the first video, sir?")
-            self.order(step)
+            if text != "yes please":  # a plain yes needs no thought
+                self.order(step)
             self.him.hear(text)
-            self.assertEqual(len(self.hands.did), does, text)
+            self.assertEqual((len(self.hands.did), self.forms), (does, []), text)
         self.hands.did.clear()
         for _ in range(2):  # something else in between: the old question is over
             self.order(step)

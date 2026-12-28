@@ -21,7 +21,7 @@ other_names:             # what he also calls them, and what speech-to-text make
 
 # Exact orders that run at once, without the model. Never more than 30: a new wording is an example (examples.yaml), not a line here.
 reflexes:
-  music.next: [skip, skip this, skip this music, skip this song, next song]
+  music.next: [skip, skip again, skip this, skip this music, skip this song, next song]
   music.pause: [pause, pause the music, stop the music]
   music.play: [play, play the music, resume the music]
   music.previous: [previous song, go back to the previous song]

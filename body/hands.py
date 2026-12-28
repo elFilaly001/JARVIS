@@ -82,6 +82,11 @@ class Hands:
         return [("chess.move", move)] if (move := chessmove.heard(text)) else []
 
     @staticmethod
+    def here():
+        """The project of the VS Code window he looks at, or of the only one that is open."""
+        return vscode.current()
+
+    @staticmethod
     def there():
         return bool((now := windows.front()) and click._page(now))
 

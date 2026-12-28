@@ -397,7 +397,7 @@ class Jarvis:
             if name.BYE.match(text):
                 self._keep("You", text)
                 break
-            if name.NOTHING.match(text) and not offers and not (self.unheard and name.answer(text) in ("yes", "nod")):  # "uh", "okay": he goes on listening, without a thought
+            if name.NOTHING.match(text) and not offers and not ((self.unheard or self.mind.unsure) and name.answer(text) in ("yes", "nod")):  # "uh", "okay": he goes on listening, without a thought
                 self._keep("You", text)
             else:
                 well = self.handle(text, named)

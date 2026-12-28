@@ -4,7 +4,7 @@
     else: facts + similar earlier sentences -> the model fills in a form -> code checks every step -> does it -> looks at the result, decides again when it has to
 
 The body (`hands`) is given from outside: facts() -> text, names(what) -> what exists, do(action, what) -> (went well?, what to say),
-direct(text) -> [(action, what)] that code can tell for certain (a chess move) or [], there() -> is a window in front in which he may click?, routine(text) -> the long sentence behind a short order of his own, or "",
+here() -> the project he looks at or "", direct(text) -> [(action, what)] that code can tell for certain (a chess move) or [], there() -> is a window in front in which he may click?, routine(text) -> the long sentence behind a short order of his own, or "",
 question(action, what) -> a better question than the general one ("" = none), or (False, why it can't be done at all).
 Nothing here knows how an app is opened, and nothing there decides what was meant.
 """
@@ -12,8 +12,11 @@ import copy
 import difflib
 import os
 import re
+import time
 
 import yaml
+
+from voice import name as spoken
 
 from . import examples, known, llm
 
@@ -198,10 +201,11 @@ _DOCS = re.compile(r"\b(?:look|read|check|go through|see|search)\w*\b.*\b(?:docs
 _LIST = re.compile(r"\b(?:add|adds|added|put|save|remove|removes|removed|delete|deleted|take|drop|kick)\b(?=.*\b(?:play ?lists?|{})\b)".format("|".join(re.escape(n) for n in SETTINGS["music"])), re.I | re.S)  # "add this to Zho Pro Max"
 _ASKS = re.compile(r"(?:did|have|has|had|is|was|were|why|when|how|which|what)\b", re.I)  # "did you add the song to the playlist?" is no order
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
-SPOKEN = {"music.play": "play", "screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
+SPOKEN = {"music.play": "play", "terminal.studio": "open Prisma Studio of", "screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
 ALSO = {"self.learn": "teach yourself", "pc.health": "vram", "music.play": "start"}  # other words for an order; not in actions.yaml, because that is part of the prompt
 SAID = {"screen.click": re.compile(r"\b(?:(?:click|press|hit|tap|push|choose|select|pick|open)\w*|play|watch|start|put on)\b", re.I), "screen.scroll": re.compile(r"\b(?:scroll\w*|down|up|top|bottom|further)\b", re.I),
         "chess.move": re.compile(r"\b[a-h]\W?(?:[1-8]|one|two|three|four|five|six|seven|eight)\b|\bcastl", re.I)}
+ONLY = {a.split(".")[1] for a in ACTIONS if "." in a and sum(bool(re.search(rf"\b{a.split('.')[1]}\b", f"{b} {row[1]}".lower())) for b, row in ACTIONS.items()) == 1}  # words that name one order and no other: studio, not start
 LITTLE = {"the", "make", "and", "his", "him", "out", "that", "say", "what", "which", "them", "for", "one", "there", "are", "was", "with", "from", "how", "has", "you", "back", "right", "now", "this"}
 NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), 1)} | {"thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
 LITTLE_ONES = {"more", "less", "it", "that", "again", "them", "one", "first", "second", "third", "this", "there", "yes", "yeah", "sure", "okay"}
@@ -243,7 +247,7 @@ class Mind:
         self.examples = examples.Examples(learned)
         self.known = known.Known(os.path.join(os.path.dirname(learned), "known.json") if learned else None)
         self.did = []  # the steps of the last order
-        self.unsure = []  # the steps he asked about just now: "Do you want me to ...?"
+        self.unsure, self.unsure_at = [], 0  # the steps he asked about just now: "Do you want me to ...?", and when
         self.said, self.done, self.last = [], [], None  # the conversation; what he did, with results; (sentence, before) that was just understood
         self.never, self.instead, self.heavy, self.form = (), "", False, None  # heavy: the question is about something that can't be taken back
 
@@ -407,6 +411,11 @@ class Mind:
             steps = None
         return bool(steps) and not any(re.search(r"close|stop|delete|forget|trash|undo|quit|update", a) for a, _ in steps)
 
+    def _meant_here(self, action, what, text):
+        """"Run Prisma Studio" with Dor in front: the word that only this order has was said, and the project is the one he looks at."""
+        word = action.split(".")[1]
+        return ACTIONS[action][2:3] == ["project"] and word in ONLY and word in examples.plain(text).split() and what == self.hands.here()
+
     def _simple(self, text, steps):
         """May this be done without a thought the next time? Free, whole and the same every time."""
         if any(a == "project.about" for a, _ in steps):
@@ -429,7 +438,13 @@ class Mind:
         done, answer, self.form = [], "", None
         self.asked, self.unsure = self.unsure, []
         self.hands.heard(text)
-        if action := self.reflex(text):
+        plain = spoken.plain(text) if self.asked and time.time() - self.unsure_at < 40 else ""
+        if plain == "yes":  # just that, and not a new thought: 28 December he asked three times about Prisma Studio, because the steps came out a little different each time
+            self.did = self.asked if self._run(self.asked, done) else []
+            self.last = (text, self._before())
+        elif plain == "no":
+            answer = "Very well, sir."
+        elif action := self.reflex(text):
             self._run([(action, "")], done)
             self.last = (text, self._before())
         elif steps := self.hands.direct(text):  # "knight to f3": the clock is running
@@ -485,8 +500,8 @@ class Mind:
             insists = steps == self.asked  # "yes", or "on the window in front": the same question once more leads nowhere
             if insists and {"no", "nope", "not", "don"} & set(examples.plain(text).split()):
                 return "Very well, sir."
-            if not done and not insists and (odd := next(((a, w) for a, w in steps if (ACTIONS[a][0] in ("free", "order") or len(text.split()) < 4) and not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self.examples.knows(text, a, self.never)), None)):
-                self.unsure = steps
+            if not done and not insists and (odd := next(((a, w) for a, w in steps if (ACTIONS[a][0] in ("free", "order") or len(text.split()) < 4) and not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self._meant_here(a, w, text) and not self.examples.knows(text, a, self.never)), None)):
+                self.unsure, self.unsure_at = steps, time.time()
                 return f"Do you want me to {_order(*odd)}, sir?"
             again = got["wrong"] and not done and bool(self.did) and steps == self.did
             if again and not thought:  # the same once more: think again, once. If he does name just that, it is done again: "No, I said switch to VS Code"

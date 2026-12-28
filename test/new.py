@@ -52,6 +52,9 @@ class Hands:
     def direct(self, text):
         return []
 
+    def here(self):
+        return {"code": "Dor", "taxi": "Taxi"}.get(self.front, "")
+
     def there(self):
         return self.front in THERE
 
