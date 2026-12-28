@@ -3,19 +3,23 @@
 He keeps what you asked about and what he had no answer to (state/curious.json: subjects, and at most 30 open questions; only on this PC). In a quiet moment he studies ONE
 subject of these, or one your projects are built with, from pages of the official docs on this computer that he hasn't read yet, the same way as after "learn X".
 He never goes on the internet by himself: when he has no docs of something, he asks you.
+
+What you want him to learn over some days stands in state/learn-plan.json and comes first: [{"learn": "prisma", "about": "cli migrate", "online": false}, ...]. "online": true only for what you said yes to.
+A round is taken out when it is finished; one that was broken off (a game) comes again at the end, three times at most.
 """
+import http.client
 import json
 import os
 import re
 import time
 
-from body.common import STATE, behind, busy, does, later, listed, log, projects, read_json, write_json
+from body.common import STATE, No, behind, busy, does, later, listed, log, projects, read_json, write_json
 from brain import llm
 
 from . import model
 from .cage import SETTINGS
 
-FILE = f"{STATE}/curious.json"
+FILE, PLAN = f"{STATE}/curious.json", f"{STATE}/learn-plan.json"
 _NO_IDEA = re.compile(r"\bI(?: do not|'m not| don't| can't| am not) (?:really )?(?:know|sure|tell|find|have (?:any|that|notes))\b", re.I)
 _PRIVATE = re.compile(r"password|token|secret|\bkey\b|\b\d{6,}\b", re.I)
 _USED = {"next": "nextjs", "react": "react", "@nestjs/core": "nestjs", "prisma": "prisma", "tailwindcss": "tailwind", "typescript": "typescript", "expo": "expo", "react-native": "react-native", "mongoose": "mongoose", "mongodb": "mongodb", "@nestjs/mongoose": "mongodb", "pg": "postgres"}
@@ -81,9 +85,41 @@ def _offer():
     write_json(FILE, kept)
 
 
+def _planned():
+    """The next round of your plan. True when there was one."""
+    from . import learn
+    plan = read_json(PLAN, [])
+    if not plan:
+        return False
+    row, rest = plan[0], plan[1:]
+    again = [{**row, "tried": row.get("tried", 0) + 1}] if row.get("tried", 0) < 2 else []
+    write_json(PLAN, [*rest, *again])  # before he begins: whatever happens to him, it comes again
+    tag = row["learn"]
+    try:
+        said = learn.study(tag, tag, row.get("about", ""), None, bool(row.get("online")))
+    except (No, OSError, RuntimeError, ValueError, http.client.HTTPException, model.NoModel) as problem:  # a game took the card, or GitHub wants a pause: nothing you need to hear
+        log(f"ALONE broke off {tag}: {str(problem)[:150]}")
+        return True
+    if said.startswith("I've stopped"):
+        return True
+    write_json(PLAN, [r for r in read_json(PLAN, []) if (r["learn"], r.get("about", "")) != (tag, row.get("about", ""))])
+    _news(tag, said)
+    return True
+
+
+def _news(tag, said):
+    from . import learn
+    if said.startswith("I've learned"):
+        kept = _kept()
+        kept["news"] = [*kept.get("news", []), f"While you were away I practised {tag.replace('-', ' ')}, sir, and learned {read_json(learn.KNOWN, {})[tag]['last']['kept']} things I did wrong before."][-3:]
+        write_json(FILE, kept)
+
+
 def study():
     """One quiet lesson. Said only when you next talk to him."""
     from . import learn
+    if _planned():
+        return None
     tag = next_subject()
     if not tag:
         return _offer()
@@ -95,10 +131,7 @@ def study():
         done = read_json(learn.KNOWN, {})
         done[tag] = {**done.get(tag, {}), "empty": 2}
         write_json(learn.KNOWN, done)
-    if said.startswith("I've learned"):
-        kept = _kept()
-        kept["news"] = [*kept.get("news", []), f"While you were away I practised {tag}, sir, and learned {read_json(learn.KNOWN, {})[tag]['last']['kept']} things I did wrong before."][-3:]
-        write_json(FILE, kept)
+    _news(tag, said)
     return None
 
 
@@ -111,16 +144,28 @@ def news():
     return " ".join(said[-2:])
 
 
+def _today():
+    """[the day, seconds he learned by himself on it, when the last round ended]. Kept in the file: a restart is no new day."""
+    was = _kept().get("today", [])
+    return was if was and was[0] == time.strftime("%Y-%m-%d") else [time.strftime("%Y-%m-%d"), 0, was[2] if was else 0]
+
+
+def _timed():
+    began, (day, spent, _) = time.time(), _today()
+    try:
+        return study()
+    finally:
+        write_json(FILE, {**_kept(), "today": [day, round(spent + time.time() - began), time.time()]})
+
+
 def watch(quiet_for, free):
     """In the background: quiet_for() = seconds since you last talked, free() = no game, no call, not asleep."""
-    began = []
     while True:
         time.sleep(60)
-        began = [t for t in began if time.time() - t < 86400]
-        if SETTINGS["learn_alone"] and len(began) < SETTINGS["lessons_a_day"] and quiet_for() > SETTINGS["quiet_minutes"] * 60 and not busy and free() and model.heat() < SETTINGS["go_on_at"]:
-            began.append(time.time())
+        _, spent, ended = _today()
+        if SETTINGS["learn_alone"] and spent < SETTINGS["learn_minutes_a_day"] * 60 and time.time() - ended > SETTINGS["lesson_pause"] * 60 and quiet_for() > SETTINGS["quiet_minutes"] * 60 and not busy and free() and model.heat() < SETTINGS["go_on_at"]:
             log("ALONE a quiet moment")
-            behind("alone", "learning something by myself", study)
+            behind("alone", "learning something by myself", _timed)
 
 
 @does("self.learned")
@@ -128,5 +173,6 @@ def learned(_=""):
     from . import learn
     rows = read_json(learn.KNOWN, {})
     good = [n.replace("-", " ") for n in rows if os.path.exists(f"{learn.SKILLS}/{n}/SKILL.md")]
-    nxt = next_subject()
+    plan = read_json(PLAN, [])
+    nxt = f"{plan[0]['learn'].replace('-', ' ')}, and {len(plan) - 1} more in my plan" if len(plan) > 1 else plan[0]["learn"].replace("-", " ") if plan else next_subject()
     return (f"I've studied {listed(good)}, sir." if good else "I haven't kept a lesson yet, sir.") + (f" Next, when it's quiet: {nxt}." if nxt and SETTINGS["learn_alone"] else "")

@@ -28,4 +28,5 @@ packages:                   # libraries a site may get beside its base. All of t
 search_errors: true         # an error that survived two of his repairs is looked up on Stack Overflow and GitHub: only its general words go out. false = never
 learn_alone: true           # in a quiet moment he studies a subject by himself, from the docs on this computer. The internet only after your yes
 quiet_minutes: 20           # so long nobody may have talked to him
-lessons_a_day: 2            # at most
+learn_minutes_a_day: 50     # 30 to 60 minutes a day (user, 28 December): no new round is begun after this many; one takes 4 to 6 minutes
+lesson_pause: 5             # minutes between two rounds, so that the card cools down

@@ -624,6 +624,34 @@ class Brain(unittest.TestCase):
             self.assertEqual(reader.pages("reduxjs-toolkit", (), get, lambda names: seen.append(names) or [0], packages.source(have["reduxjs-toolkit"]))[0][0], "reduxjs-toolkit/docs/usage.mdx#0")
             self.assertEqual(seen, [["docs/usage.mdx"]])
 
+    def test_he_works_through_a_plan_over_some_days(self):
+        """28 December (user: "split them across multiple days"): the plan comes first, a round that was broken off comes again, and he says what he learned."""
+        from workshop import alone, learn
+        at = tempfile.mkdtemp()
+        for module, name, new in ((alone, "PLAN", f"{at}/plan.json"), (alone, "FILE", f"{at}/curious.json"), (learn, "KNOWN", f"{at}/studied.json")):
+            self.enterContext(unittest.mock.patch.object(module, name, new))
+        alone.write_json(alone.PLAN, [{"learn": "prisma", "about": "cli"}, {"learn": "zod", "online": True}, {"learn": "axios"}])
+        alone.write_json(learn.KNOWN, {"prisma": {"last": {"kept": 6}}})
+        did, says = [], ["I've learned 6 things", RuntimeError("503"), "I tried 5 jobs", RuntimeError("503"), RuntimeError("503")]
+
+        def study(name, tag, focus, version=None, online=False):
+            did.append((name, focus, online))
+            if isinstance(said := says.pop(0), Exception):
+                raise said
+            return said
+        with unittest.mock.patch.object(learn, "study", study), unittest.mock.patch.object(alone, "next_subject", lambda: ""), unittest.mock.patch.object(alone, "_offer", lambda: "offer"):
+            self.assertIsNone(alone.study())
+            self.assertIn("learned 6 things", alone.news())
+            self.assertIn("zod, and 1 more in my plan", alone.learned())
+            self.assertEqual([alone.study() for _ in range(4)], [None] * 4)
+            self.assertEqual(did, [("prisma", "cli", False), ("zod", "", True), ("axios", "", False), ("zod", "", True), ("zod", "", True)])
+            self.assertEqual((alone.read_json(alone.PLAN, [1]), alone.study()), ([], "offer"))  # three times is enough
+            alone.write_json(alone.FILE, {"today": [time.strftime("%Y-%m-%d"), 1200, 5]})
+            alone._timed()
+            self.assertEqual(alone._today()[:2], [time.strftime("%Y-%m-%d"), 1200])  # his minutes of today go on after a restart
+            alone.write_json(alone.FILE, {"today": ["2026-01-01", 3000, 5]})
+            self.assertEqual(alone._today()[1:], [0, 5])
+
     def test_vram_is_the_memory_of_the_card(self):
         """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""
         self.assertTrue(mind.sounds_like("pc.health", "", "how much v ram is free"))
