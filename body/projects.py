@@ -46,7 +46,7 @@ def listeners():
     out = []
     for port, pid in re.findall(r"[:\]](\d{2,5})\s.*?pid=(\d+)", run("ss", "-ltnpH")[1]):
         command = vscode.read(f"/proc/{pid}/cmdline").replace("\0", " ")
-        if not re.search(r"qemu|/adb\b|netsim|prisma", command):
+        if not re.search(r"qemu|/adb\b|netsim|prisma|^\S*(?:/|^)claude(?:\s|$)", command):  # Claude Code listens too, in the folder it works in: "Dor on port 43253" was that
             out.append((int(port), vscode.folder_of(pid), command))
     return out
 

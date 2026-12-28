@@ -52,7 +52,7 @@ class Hears(unittest.TestCase):
         cls.ears = listen.Ears([*mind.SETTINGS["apps"], *mind.SETTINGS["sites"]])
         cls.ears.keep_volume = lambda *_: None  # never touches the real microphone
         cls.ears.who.voice = None  # these voices are not his
-        cls.ears.whole = him.opens
+        cls.ears.whole = him.whole
         cls.him = him
 
     def hear(self, voice, *parts):
@@ -69,11 +69,22 @@ class Hears(unittest.TestCase):
                 self.assertEqual([" ".join(s) for s in self.him.quick(text or "") or []], [step], text)
                 self.assertLessEqual(waited, SOON, text)
 
+    def test_words_that_worked_twice_are_heard_at_once(self):
+        """27 December: a second of quiet after every order. Not for what closes something, however often it was said."""
+        rows = {"open the garage project": ([["project.open", "garage"]], SOON + 2, 0), "close this window": ([["window.close", "current"]], 99, WHOLE_SECOND), "switch to chrome": (None, SOON + 2, 0)}
+        self.addCleanup(setattr, self.him.known, "rows", self.him.known.rows)
+        self.him.known.rows = {words: {"steps": steps, "times": 2} for words, (steps, _, _) in rows.items() if steps}
+        for voice in ("bm_lewis", "af_heart"):
+            for words, (_, most, least) in rows.items():
+                with self.subTest(voice=voice, words=words):
+                    text, waited = self.hear(voice, f"Jarvis, {words}.")
+                    self.assertTrue(least <= waited <= most, f"{waited} pieces: {text}")
+
     def test_the_rest_after_a_pause_is_the_next_sentence(self):
         for voice in ("bm_lewis", "af_heart", "am_michael"):
             with self.subTest(voice=voice):
                 text, _ = self.hear(voice, "Jarvis.", 0.5, "open Spotify", 0.8, "and play some music.")
-                self.assertTrue(self.him.opens(text or ""), text)
+                self.assertTrue(self.him.whole(text or ""), text)
                 self.assertRegex(self.ears.phrase(self.ears.mic.over, 5).lower(), r"^and play some music\W*$")
 
     def test_a_noise_does_not_wake_him(self):

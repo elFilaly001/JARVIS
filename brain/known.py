@@ -3,20 +3,31 @@
 state/known.json: {"open youtube": {"steps": [["site.open", "youtube"]], "times": 3}}. Take a line out and he thinks about it again.
 Only orders that ask nothing, and never a sentence with "it" or "that" in it: what those mean is another thing every time.
 """
+import re
+
 from body.common import read_json, write_json
 
 ENOUGH, MOST = 2, 300
+_VERB = re.compile(r"^(open|close|switch|play|start|show|turn|stop|skip)(?:p?ed|d|e?s)\b")  # with his accent "open" is written down as "opened": at the beginning it is the same order
+
+
+def _key(words):
+    return _VERB.sub(r"\1", words)
 
 
 class Known:
     def __init__(self, path):
-        self.path, self.rows = path, read_json(path, {}) if path else {}
+        self.path, self.rows = path, {}
+        for words, row in (read_json(path, {}) if path else {}).items():
+            same = self.rows.get(_key(words))
+            self.rows[_key(words)] = {**row, "times": row["times"] + (same["times"] if same and same["steps"] == row["steps"] else 0)}
 
     def steps(self, words):
-        row = self.rows.get(words)
+        row = self.rows.get(_key(words))
         return [tuple(s) for s in row["steps"]] if row and row["times"] >= ENOUGH else None
 
     def worked(self, words, steps):
+        words = _key(words)
         row, steps = self.rows.get(words), [list(s) for s in steps]
         times = row["times"] + 1 if row and row["steps"] == steps else 1
         self.rows.pop(words, None)
@@ -24,7 +35,7 @@ class Known:
         self._save()
 
     def wrong(self, words):
-        if self.rows.pop(words, None):
+        if self.rows.pop(_key(words), None):
             self._save()
 
     def _save(self):

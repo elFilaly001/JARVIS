@@ -65,7 +65,7 @@ What matters:
 """
 CLAIM = re.compile(r"\bI(?:'ll| will|'ve| have| did| just)?(?: just| now| already| right away)? (?:open|clos|play|start|stopp?|skip|switch|updat|go(?=ing)|went|go to|delet|creat|add|sav|set|run|ran|paus|studi|learn|install)(?:ed|d|ied|ing|ning|ping|e)?\b", re.I)  # "I opened it", "I'll play it"
 # "I'll kill whatever holds those ports" was said, and nothing was done (27 December). Only what is no action may follow "I'll".
-PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!keep (?:it|this|that) in mind)(?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|remember|have|need|give|take|bet|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
+PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!keep (?:it|this|that) in mind)(?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|remember|need|(?:have|take|give)(?! (?:(?:it|that|this|them) )?(?:a|an|another|one more) (?:\w+ )?(?:look|peek|glance|try|go|shot|check)\b)|bet|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
 TALK = """No form now: ANSWER him yourself, in words. It is spoken aloud: one to three short sentences, plain words, no lists, no markdown, no emoji. Dry, warm, a little like a butler; use contractions; never end with an offer to help. Say nothing about this computer, his projects or what you did that is not in the text above. If you don't know, say so. Speech-to-text may have written a wrong word: answer what he most likely meant after the talk above."""
 
 
@@ -347,9 +347,13 @@ class Mind:
         same = [r["right"] for r in self.examples.rows if examples.plain(r["say"]) == examples.plain(text)]
         return steps if all(right == [" ".join(steps[0])] for right in same) else None
 
-    def opens(self, text):
-        """Is this "open" and a name, so that the ears needn't wait for more? Not for "close": "close VS Code ... terminal" would end all of it."""
-        return any(a.endswith(".open") for a, _ in self.quick(text) or ())
+    def whole(self, text):
+        """Is this a complete order, so that the ears needn't wait for more? "Open" or "switch to" and a name, or words that did the same thing twice before.
+        Never one that closes, stops or deletes: "close VS Code ... terminal" would end all of it. What he says after a pause is heard as the next sentence."""
+        steps = self.quick(text)
+        if steps is None and (steps := self.known.steps(self._bare(text))) and not self._simple(text, steps):
+            steps = None
+        return bool(steps) and not any(re.search(r"close|stop|delete|forget|trash|undo|quit", a) for a, _ in steps)
 
     def _simple(self, text, steps):
         """May this be done without a thought the next time? Free, whole and the same every time."""

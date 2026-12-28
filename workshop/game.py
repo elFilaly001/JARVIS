@@ -4,13 +4,16 @@ Rules (launchers such as Steam itself never count, only the game):
   1. A process of yours with SteamAppId / SteamGameId set to a non-zero value
      (Steam sets this for every game, native or Proton).
   2. Steam's `reaper ... AppId=<n>` wrapper process.
-  3. GameMode reports active (if gamemoded is installed).
+  3. A process of a game that Lutris started (it carries LUTRIS_GAME_UUID), or gamescope.
+     Not Wine's own helpers: they can stay for a while after the game.
+  4. GameMode reports active (if gamemoded is installed).
 """
 import os
 import shutil
 import subprocess
 
 _STEAM_VARS = (b"SteamAppId=", b"SteamGameId=")
+_HELPERS = {"wineserver", "wineserver64", "services.exe", "winedevice.exe", "plugplay.exe", "explorer.exe", "svchost.exe", "rpcss.exe", "tabtip.exe", "conhost.exe", "start.exe"}
 
 
 def _read(path):
@@ -49,6 +52,8 @@ def game_running():
         cmd = _read(base + "/cmdline") or b""
         if comm == "reaper" and b"AppId=" in cmd:
             return "steam game (reaper)"
+        if comm.startswith("gamescope"):
+            return "gamescope"
 
         if env := _read(base + "/environ"):
             for item in env.split(b"\0"):
@@ -56,5 +61,7 @@ def game_running():
                     value = item.split(b"=", 1)[1]
                     if value not in (b"", b"0"):
                         return f"steam app {value.decode(errors='ignore')} ({comm})"
+                if item.startswith(b"LUTRIS_GAME_UUID=") and len(item) > 17 and comm.lower() not in _HELPERS:
+                    return f"lutris game ({comm})"
 
     return "gamemode active" if _gamemode_active() else None

@@ -3,6 +3,7 @@
 Your voice assistant, new from the start. He listens, understands with Qwen4 on your own graphics card, does things on this PC, and builds websites. Nothing leaves the PC.
 
 ## Start him
+He starts by himself when you log in. To turn that off, write `Hidden=true` in `~/.config/autostart/jarvis.desktop`. By hand:
 ```bash
 cd ~/Documents/JARVIS && ./start.sh
 ```
@@ -73,6 +74,16 @@ He clicks nowhere else than in those three. What costs money, signs in or out, d
 | `body/settings.yaml`, `brain/settings.yaml`, `voice/settings.yaml`, `workshop/settings.yaml` | everything you can set, with a note on each line |
 
 You can read and change all of them.
+
+### A backup
+
+His ears, his voice and all he has learned about you exist only on this disk. Plug in a USB disk (3 GB) and give its folder; the next time only what is new is copied:
+
+```bash
+cd ~/Documents/JARVIS && .venv/bin/python backup.py /media/sno7i/YOUR-DISK
+```
+
+Your keys are not in it.
 
 ## How a website is made
 1. He tells you the plan in two sentences and begins. He asks first only when you said it as a question ("can you build ...?").

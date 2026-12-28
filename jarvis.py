@@ -83,7 +83,7 @@ class Jarvis:
             names = [n for what in ("apps", "sites", "projects", "games") for n in self.hands.names(what)]
             self.ears = listen.Ears([*names, *(f"{p} project" for p in self.hands.names("projects")), *mind.SETTINGS["music"]])
             self.ears.other = self.not_him
-            self.ears.whole = self.mind.opens
+            self.ears.whole = self.mind.whole
             if self.settings["popup"]:
                 self.status.popup = popup.Popup()
                 self.ears.loud = self.status.popup.tell

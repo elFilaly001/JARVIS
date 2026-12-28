@@ -215,6 +215,52 @@ class Brain(unittest.TestCase):
         self.assertEqual({k.split(" @")[0] for k in his.often}, {"chess.play", "app.open spotify"})
         self.assertEqual(list(his.after), ["app.open spotify > chess.play"])
 
+    def test_no_promise_to_look(self):
+        """27 December: "I'll take a look now", and nothing was done."""
+        for text in ("I'll take a look now.", "Let me have a look at it.", "I'll give it a try.", "I'll take another quick look.", "I will have a check."):
+            self.assertTrue(mind.PROMISE.search(text), text)
+        for text in ("I'll take that as a compliment.", "I'll have to pass on that one.", "I'll give you that, sir.", "I'll take your word for it.", "I'll be here."):
+            self.assertFalse(mind.PROMISE.search(text), text)
+
+    def test_claude_code_is_no_project(self):
+        """27 December: "Dor on port 43253" was Claude Code, working in that folder."""
+        from body import projects
+        commands = {"1": "/home/x/claude-code/2.1/ab/claude\0--args", "2": "node\0/t/claude-shop/node_modules/.bin/next\0dev", "3": "claude\0"}
+        lines = "\n".join(f'LISTEN 0 511 127.0.0.1:{4000 + int(p)} 0.0.0.0:* users:(("x",pid={p},fd=3))' for p in commands)
+        with unittest.mock.patch.object(projects, "run", lambda *a, **k: (True, lines)), unittest.mock.patch.object(projects.vscode, "read", lambda path: commands[path.split("/")[2]]), unittest.mock.patch.object(projects.vscode, "folder_of", lambda pid: "/t"):
+            self.assertEqual([port for port, _, _ in projects.listeners()], [4002])
+
+    def test_a_game_of_lutris_is_a_game(self):
+        """It carries a mark, like those of Steam. What Wine leaves behind afterwards is none."""
+        import shutil
+        import subprocess
+        from workshop import game
+        at = tempfile.mkdtemp()
+        for name, right in (("DarkSouls.exe", "lutris game (DarkSouls.exe)"), ("wineserver", None)):
+            shutil.copy("/usr/bin/sleep", f"{at}/{name}")
+            it = subprocess.Popen([f"{at}/{name}", "9"], env={"LUTRIS_GAME_UUID": "a-b"})
+            self.addCleanup(it.wait)
+            self.addCleanup(it.kill)
+            time.sleep(0.05)
+            with unittest.mock.patch.object(game.os, "listdir", lambda _, it=it: [str(it.pid)]), unittest.mock.patch.object(game, "_gamemode_active", lambda: False):
+                self.assertEqual(game.game_running(), right)
+
+    def test_opened_and_open_are_one_order(self):
+        """His accent: "opened the garage project" and "open the garage project" were learned one by one."""
+        from brain import known
+        path = os.path.join(tempfile.mkdtemp(), "known.json")
+        steps = [("project.open", "garage")]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({w: {"steps": [["project.open", "garage"]], "times": 1} for w in ("opened the garage project", "open the garage project")}, f)
+        his = known.Known(path)
+        self.assertEqual(his.steps("opens the garage project"), steps)
+        his.wrong("opened the garage project")
+        self.assertIsNone(his.steps("open the garage project"))
+        his.worked("closed it", steps)
+        his.worked("close it", steps)
+        self.assertEqual((his.steps("closes it"), his.steps("the closed it")), (steps, None))
+        self.assertEqual([known._key(w) for w in ("skipped this", "stopped the music", "switches to chrome", "played a song", "plastic", "openers")], ["skip this", "stop the music", "switch to chrome", "play a song", "plastic", "openers"])
+
     def test_vram_is_the_memory_of_the_card(self):
         """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""
         self.assertTrue(mind.sounds_like("pc.health", "", "how much v ram is free"))

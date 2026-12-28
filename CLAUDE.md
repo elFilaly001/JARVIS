@@ -1,7 +1,7 @@
 # JARVIS: for agents
 
 A voice assistant for one person on this PC. The whole order is in `REBUILD_PROMPT.md`. Everything is written since 27 December 2026 (user: "stop testing build everything 1st then test").
-The first Jarvis was removed on 27 December 2026 (user: "everything that the new Jarvis doesn't use remove it and unify the folders"). What was still used of him is in `models/` (ears and voice), `knowledge/docs.db` (the docs, only read) and `state/my-projects.md`. None of it is in git: don't delete it, there is no other copy.
+The first Jarvis was removed on 27 December 2026 (user: "everything that the new Jarvis doesn't use remove it and unify the folders"). What was still used of him is in `models/` (ears and voice), `knowledge/docs.db` (the docs, only read) and `state/my-projects.md`. None of it is in git: don't delete it. The only other copy is the one the user makes with `backup.py`; a new thing that exists only once must not stand in its `SKIP`.
 
 One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/mind.py` -> `body/hands.py` (`do`) -> an action in `body/` or `workshop/` -> what to say -> `voice/speak.py`.
 
@@ -44,9 +44,9 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
   He sometimes writes his form in a frame above a good answer: `aloud` takes out only the frame. Before 27 December the whole answer was lost and he said "I don't know, sir." (Tailwind). "I don't know" is said only when the model says it.
 - "Yes, also a yes." is a yes (`name.answer`); two names for one subject are one order (`Mind._run`, `learn.learn`). "Can you create ...?" without a project is a question about what he can do; words heard wrongly in a question ("encoding" = "in coding") are handled in `mind.TALK`, which is not part of the form.
 - `Mind.quick` (user, 27 December: "the reflexs still take soooo much time"): "open" or "close" and the exact name of an app or a site is done without the model; the logs had 6.7 s for "open Spotify" and 14.5 for "close VS Code", of which 0.1 and 0.4 were the action. Only the whole sentence; what he corrected is stronger.
-  For "open" the ears don't wait the full second (`Ears.whole`), never for "close": cut short, it would end all of VS Code. From his last word to understood, artificial voices: 0.8 to 0.9 s instead of 1.2 to 1.5; words after a pause come as the next sentence.
+  For "open" the ears don't wait the full second (`Ears.whole`), nor for "switch to" and a name, nor for words that worked twice (`Mind.whole`); never for what closes, stops or deletes: cut short, "close VS Code ... terminal" would end all of VS Code. From his last word to understood, artificial voices: 0.8 to 0.9 s instead of 1.2 to 1.5; words after a pause come as the next sentence.
 - A strong sign of his name is read by speech-to-text as well (`Ears._called`; user, 27 December: "i said nothing and jaris started listning"): 2 of 72 noises gave a strong sign, and in 15 of 15 real calls with one the name could be read at once. What was refused stands in `state/talk.txt` as "(not for me?)" with its strength, a waking without a word as "(woke, nothing said)".
-- `known.py`: words that did the same thing twice are done without the model (0.1 s, not 2.5 s); a "no" takes them out. Only free actions, never with "it" or "that". No picture work until 40 s after he spoke.
+- `known.py`: words that did the same thing twice are done without the model (0.1 s, not 2.5 s); a "no" takes them out. "Opened X" and "open X" are one order there (`known._key`): his accent gave both, and each was learned alone. Only free actions, never with "it" or "that". No picture work until 40 s after he spoke.
 - What he calls wrong is never done a second time, and only a name he really said becomes a lesson (`mind.did`). A site in the making stands in `common.making`: it has a name before it has a folder.
 - An order for the workshop during a job is kept (`build._after`) and asked when the job is done.
 - A question must sound like one (user, 27 December: "how am i supposed to know it a questiion ?"): "Shall I ..., sir?". Never "Yes or no?" aloud (user, later that day: "remove YES or NO speech"; the sign on the screen still shows it). Until the answer the music stays low (`Voice.keep_low`): a "yes" was heard 8 of 30 times over a loud video, 25 over a low one.
@@ -64,7 +64,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - `popup.py` (user, 27 December: "an animated pop up when i talk"): a circle at the right edge, half way up, that comes in on a spring and leaves again (user: "make it as a circle", "an animation to entre and exit"). `jarvis.py` starts it and writes the mode and a loudness (only of speech, from `Ears._record`) into its pipe, never a word of what was said; it ends when the pipe closes. System Python, no package: `wl_shm` and the layer shell through `body/wayland.py`.
   It must never take a key or a click (`keys.py` and the clicks count on that), and `tell` must never wait. Test the real way with a transparent picture; `--show` only when he agreed.
 - To test his ears without the user: a pretend microphone (`module-null-sink`, linked with `pw-link`; `pactl move-source-output` is remembered by the system and once left him on the real one).
-- `quiet.why()`: game, call or sleep = the microphone is really closed. `.venv` was copied from the old one, nothing was downloaded.
+- `quiet.why()`: game, call or sleep = the microphone is really closed. A game is one of Steam, of Lutris (`LUTRIS_GAME_UUID`), gamescope or GameMode (`workshop/game.py`). `.venv` was copied from the old one, nothing was downloaded.
 
 ## The workshop (`workshop/`)
 - `build.py`: the jobs. `site.py`: what code decides (plan, base, colours, texts, rules of style). `trial/trial.mjs`: the judge, runs inside the cage. `learn.py`, `repairs.py`: what he learns.
@@ -114,7 +114,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
   and lets it go on at `go_on_at`, in the middle of an answer; nothing gets lost. `test/heat.py` measures it. Long tests run in batches. Never take the guard out.
 
 ## The brain (`brain/`)
-- Built before the garage (user: "no shut down jarvis until u build a new brain", "Brain first"). He does not start at login: only with the user's yes.
+- Built before the garage (user: "no shut down jarvis until u build a new brain", "Brain first"). He starts at login since 28 December (user: "make him start on login"): `~/.config/autostart/jarvis.desktop`, which runs `start.sh`; `Hidden=true` in it turns that off.
 - `mind.py`: a reflex, or facts + similar sentences -> the model fills in a form -> code checks -> does -> looks again. `actions.yaml`: all he can do, with permissions. `settings.yaml`: names, reflexes.
   `examples.py` + `examples.yaml`: his sentences with what was right. `llm.py`: the one door to the model. `chat.py`: typing without doing. The body (`hands`) comes from outside.
 - `body/routines.py`: his own short orders. Only his WORDS are kept; the brain hears the long sentence, so permissions and questions stay. Never store actions there.
