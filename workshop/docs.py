@@ -10,7 +10,8 @@ import sqlite3
 import sys
 
 DB, SHOW = "/opt/docs.db", 6000  # letters of one answer
-OLD = re.compile(r"/v6/|/migrating/|/02-pages/|release-notes|/blog/|previous-versions|legacy|/community/", re.I)
+OLD = re.compile(r"/v6/|^prisma/(?!.*/v7/)|/migrating/|/02-pages/|release-notes|/blog/|previous-versions|legacy|/community/", re.I)
+# ^ prisma without /v7/ is Prisma 8, not finished yet and quite different: his projects have 7
 SMALL = set("a an the in on of to for and or is are how do i with my after when what from it be by use using can you".split())
 
 

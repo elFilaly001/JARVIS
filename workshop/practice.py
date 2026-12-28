@@ -53,6 +53,16 @@ _PLAIN = set("export default const let var function class async await return imp
 _MADE = re.compile(r"\b(?:const|let|var|function|class|interface|type|enum|model)\s+([\w$]+)")
 
 
+_SQL = re.compile(r"\s*(?:--.*\n\s*)*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH|CREATE|ALTER|DROP|EXPLAIN|ANALYZE|VACUUM|COPY|GRANT|REVOKE|BEGIN|SET|LOCK|REFRESH|TRUNCATE)\b")
+_TABLE = re.compile(r"\b(?:TABLE|INTO|ON|INDEX|FROM|UPDATE|VIEW|JOIN|REFERENCES|CONCURRENTLY|EXISTS|ONLY|CONSTRAINT|TYPE|FUNCTION|TRIGGER|POLICY|ROLE|AS)\s+([a-z_]\w*)")
+_KINDS = set("int integer bigint smallint text varchar char numeric boolean date time timestamp timestamptz interval uuid json jsonb bytea serial bigserial real tsvector tsquery int4range tstzrange daterange gin gist brin btree hash".split())
+
+
+def _tables(code):
+    """In SQL the language is in capitals: a small word is a table or a column, unless it is a type or a function."""
+    return {*_TABLE.findall(code), *re.findall(r"\b[a-z_]\w*\b(?!\s*\()", code)} - _KINDS if _SQL.match(code) else set()
+
+
 def _chosen(code):
     """Names somebody chose for this example: he may call them something else."""
     names = set(_MADE.findall(code))
@@ -66,7 +76,7 @@ def _chosen(code):
 def _own(piece, code, made=()):
     """Does this piece belong to the library, and not to the example or to every program? made = what the pages themselves declare."""
     words = [w for w in re.findall(r"[A-Za-z_$][\w$-]*", piece) if w.lower() not in _PLAIN]
-    return bool(words) and not {*_chosen(code), *made}.intersection(words)
+    return bool(words) and not {*_chosen(code), *_tables(code), *made}.intersection(words)
 
 
 _WHY = re.compile(r"\b(?:why|which|is (?:this|it|that)|does (?:this|it|that)|what (?!do you (?:type|write)))\b[^.?]*\?", re.I)  # answered with a word or an explanation, not with code
@@ -81,7 +91,8 @@ def fair(job, text, made=()):
 
 
 def right(job, answer):
-    return all(bare(m) in bare(answer) for m in job["must"])
+    same = str.lower if _SQL.match(job["code"]) else str  # SQL doesn't know capitals
+    return all(same(bare(m)) in same(bare(answer)) for m in job["must"])
 
 
 def _jobs(what, pages, stop):
@@ -104,7 +115,7 @@ def _solve(what, ask, lessons=()):
     """The code he types for a job, with nothing to choose from."""
     notes = "\n\nYour notes from the official docs:\n" + told(lessons) if lessons else ""
     try:
-        return llm.form([{"role": "system", "content": f"You write code with {what}, the newest version. Give only the code that does the job, as short as possible, with its imports. No explanation.{notes}"}, {"role": "user", "content": ask}],
+        return llm.form([{"role": "system", "content": f"You write code with {what}, the newest version. Give only the code that does the job, as short as possible, with its imports; for a job in the terminal only the command. No explanation.{notes}"}, {"role": "user", "content": ask}],
                         {"type": "object", "additionalProperties": False, "required": ["code"], "properties": {"code": {"type": "string", "maxLength": 1400}}}, 600)["code"]
     except ValueError:
         return ""

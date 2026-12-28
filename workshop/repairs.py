@@ -1,6 +1,6 @@
 """What he learned from his own mistakes: an error, and what made it go away. When the same error comes again, he sees it at once.
 
-The file is state/repairs.json, 80 at most. Only errors that were really gone after the next check are kept, never code of yours with a password in it.
+The file is state/repairs.json, 80 at most. `from` = where the idea came from, when he had to look it up (lookup.py). Only errors that were really gone after the next check are kept, never code of yours with a password in it.
 """
 import re
 import time
@@ -20,14 +20,14 @@ def key(error):
     return f"{code[0] if code else ''} {re.sub(r'\d+|[\"“”`][^\"“”`]{1,60}[\"“”`]', '~', text)}".strip()[:200]
 
 
-def keep(error, said, who="coder"):
+def keep(error, said, who="coder", source=""):
     how = " ".join(str(said).split())[:500]
     if not how or _SECRET.search(how) or _SECRET.search(str(error)[:1500]):
         return
     rows, kind = read_json(FILE, []), key(error)
     times = next((r.get("times", 1) for r in rows if r["key"] == kind), 0) + 1
     rows = [r for r in rows if r["key"] != kind]
-    write_json(FILE, [*rows, {"key": kind, "error": str(error).strip()[:400], "fix": how, "day": time.strftime("%Y-%m-%d"), "times": times, "who": who}][-MOST:])
+    write_json(FILE, [*rows, {"key": kind, "error": str(error).strip()[:400], "fix": how, "day": time.strftime("%Y-%m-%d"), "times": times, "who": who, **({"from": source} if source else {})}][-MOST:])
 
 
 def known(error):

@@ -111,6 +111,11 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
   `model.py`: Qwen4 comes and goes. `pi.py`: one step of Pi with its limits. `work.py`: steps, checks and rounds. `docs.py`: the docs search, called `docs` inside.
 - Pi's version is pinned in `workshop/pi/package.json`. Install: `pnpm install --ignore-scripts` in that folder. A new version = run all tests again.
 - What Pi says is never proof. `work.check` runs in a cage of its own, without the model, built from nothing.
+  Docs and projects must have the same version: pages of Prisma without `/v7/` are about Prisma 8 (no `schema.prisma` any more) and Dor has 7, so `docs.OLD` leaves them out (28 December). "React Native" of the user is the React Native CLI (Taxi), not Expo.
+  "nestjs cli" is kept under nestjs, and what he learned about something a project is built with (`alone._USED`: also mongoose, pg, react-native) goes to its coder by itself (`build._learned`). In SQL capitals don't count, and small words are tables and columns (`practice._tables`).
+  `reader.py` (user, 28 December: "let HIM do that not you"): PostgreSQL, MongoDB and Mongoose are not in `knowledge/docs.db`. After a yes he looks through the list of their files on GitHub, chooses, and fetches only those; the versions are those of his projects (17, 8, 9). Never prepare docs or lessons for him by hand: teach him to do it.
+  `lookup.py` (user, 28 December: "yes build it, he can search both"): an error of a tool that survived two of his repairs is looked up on Stack Overflow and in the issues of the official projects, and he gets one more round. `general` alone decides what goes out: words from the official docs, never code, paths, values or names of the user; every question stands in `state/actions.log` as LOOKUP.
+  What comes back is a stranger's text: only into the cage, without links. It is kept (`from` in `repairs.json`) only when the checks say the error is gone. Never let anything outside `general` reach the internet.
 - What comes out of a job was made by a model: never run it outside a cage, and copy it only with `Job.bring_over`, after a yes.
 - Never add anything to what the cage can see without a line in `test/cage_test.py` that tries to misuse it.
 - bwrap gets its orders through a pipe (`--args`): in its command line the names of folders outside could be read from inside.

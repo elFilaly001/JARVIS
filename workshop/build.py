@@ -622,9 +622,9 @@ def _skills(folder, said=""):
     pack = read_json(f"{folder}/package.json", {})
     needs = {**pack.get("dependencies", {}), **pack.get("devDependencies", {})}
     if "@nestjs/core" in needs:
-        return ["nestjs", *(["prisma"] if "prisma" in needs or "@prisma/client" in needs else []), "typescript", *_learned(said)]
+        return ["nestjs", *(["prisma"] if "prisma" in needs or "@prisma/client" in needs else []), "typescript", *_learned(said, needs)]
     own = os.path.exists(f"{folder}/docs/plan.json")
-    return [*(["coder"] if own else []), *(["nextjs"] if "next" in needs else []), "react", *(["tailwind"] if "tailwindcss" in needs else []), "typescript", *_learned(said)]
+    return [*(["coder"] if own else []), *(["nextjs"] if "next" in needs else []), "react", *(["tailwind"] if "tailwindcss" in needs else []), "typescript", *_learned(said, needs)]
 
 
 def _lessons(folder, order):
@@ -634,9 +634,11 @@ def _lessons(folder, order):
     return f"\n\nYou got jobs like this wrong before. The right code from the official docs, only where it fits:\n{found}" if found else ""
 
 
-def _learned(said):
-    from . import learn  # noqa: PLC0415  (learn needs this file first)
-    return [s for s in learn.skills_for(said) if not os.path.isdir(f"{HERE}/skills/{s}")]
+def _learned(said, needs=()):
+    """What he learned himself: named in the order, or about something this project is built with."""
+    from . import alone, learn  # noqa: PLC0415  (learn needs this file first)
+    used = [t for lib, t in alone._USED.items() if lib in needs and os.path.exists(f"{learn.SKILLS}/{t}/SKILL.md")]
+    return [s for s in dict.fromkeys([*learn.skills_for(said), *used]) if not os.path.isdir(f"{HERE}/skills/{s}")]
 
 
 def _guarded(folder, before):

@@ -15,20 +15,22 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 from body.common import ROOT, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
 from brain import llm
 
-from . import alone, build, docs, practice
+from . import alone, build, docs, practice, reader
 
 DB = f"{ROOT}/knowledge/docs.db"  # only read
 SKILLS, PAGES, KNOWN = practice.SKILLS, f"{STATE}/lessons", f"{STATE}/studied.json"
-HOSTS = ("api.github.com", "raw.githubusercontent.com")
+HOSTS = ("api.github.com", "raw.githubusercontent.com", "api.stackexchange.com")  # the third only for lookup.py
 CALLED = {"next js": "nextjs", "next": "nextjs", "nest js": "nestjs", "nest": "nestjs", "node js": "nodejs", "node": "nodejs", "tailwind css": "tailwind", "tail wind": "tailwind", "child wind": "tailwind", "shad cn": "shadcn", "javascript": "mdn-js", "js": "mdn-js", "ts": "typescript",
-          "http": "mdn-http", "security": "owasp-cheatsheets", "design patterns": "design-patterns", "ui ux": "ui-ux", "github actions": "github-actions", "react native": "react-native"}
-REPOS = {"nextjs": "vercel/next.js", "react": "facebook/react", "nestjs": "nestjs/nest", "prisma": "prisma/prisma", "tailwind": "tailwindlabs/tailwindcss", "typescript": "microsoft/TypeScript", "nodejs": "nodejs/node", "expo": "expo/expo",
+          "http": "mdn-http", "security": "owasp-cheatsheets", "design patterns": "design-patterns", "ui ux": "ui-ux", "github actions": "github-actions", "react native": "react-native",
+          "mongo db": "mongodb", "mongo": "mongodb", "mongo ds": "mongodb", "postgresql": "postgres", "postgre sql": "postgres", "postgres sql": "postgres"}
+REPOS = {"nextjs": "vercel/next.js", "react": "facebook/react", "nestjs": "nestjs/nest", "prisma": "prisma/orm", "tailwind": "tailwindlabs/tailwindcss", "typescript": "microsoft/TypeScript", "nodejs": "nodejs/node", "expo": "expo/expo",
          "react-native": "facebook/react-native", "kubernetes": "kubernetes/kubernetes"}
-PACKAGES = {"nextjs": ["next"], "react": ["react", "react-dom"], "nestjs": ["@nestjs/common", "@nestjs/core", "@nestjs/swagger", "@nestjs/jwt", "@nestjs/config"], "prisma": ["@prisma/client"], "expo": ["expo", "expo-router"], "react-native": ["react-native"]}  # looked for in his projects
+PACKAGES = {"nextjs": ["next"], "react": ["react", "react-dom"], "nestjs": ["@nestjs/common", "@nestjs/core", "@nestjs/swagger", "@nestjs/jwt", "@nestjs/config"], "prisma": ["@prisma/client"], "expo": ["expo", "expo-router"], "react-native": ["react-native"], "mongoose": ["mongoose", "@nestjs/mongoose"], "mongodb": ["mongodb"]}  # looked for in his projects
 STUDIED = {"nextjs": 16, "nestjs": 12, "prisma": 7, "react": 19, "typescript": 7, "tailwind": 4}  # the main versions the docs on this computer are about
 
 
@@ -41,9 +43,12 @@ def _get(url, most=400_000):
     if urllib.parse.urlsplit(url).hostname not in HOSTS or not url.startswith("https://"):
         raise No("That is not a place I may read, sir.")
     try:
-        with urllib.request.build_opener(_Stay).open(urllib.request.Request(url, headers={"User-Agent": "docs-reader", "Accept": "application/vnd.github+json" if HOSTS[0] in url else "text/plain"}), timeout=12) as r:
-            return r.read(most).decode("utf-8", "replace")
-    except (OSError, urllib.error.URLError) as problem:
+        with urllib.request.build_opener(_Stay).open(urllib.request.Request(url, headers={"User-Agent": "docs-reader", "Accept": "application/vnd.github+json" if HOSTS[0] in url else "text/plain", "Accept-Encoding": "gzip"}), timeout=12) as r:
+            got = r.read(most)
+            if r.headers.get("Content-Encoding") == "gzip":  # a list of files: 9 seconds, not 50
+                got = zlib.decompressobj(31).decompress(got, most)
+            return got.decode("utf-8", "replace")
+    except (OSError, urllib.error.URLError, zlib.error) as problem:
         raise No(f"I couldn't reach the docs, sir: {str(getattr(problem, 'reason', problem))[:80]}.") from None
 
 
@@ -64,7 +69,7 @@ def _subject(what):
     low = re.sub(r"^(?:(?:please|learn|study|about|the|a|an|some)\s+)+", "", low)
     if not low:
         raise No("Which subject shall I learn, sir?")
-    for said, tag in sorted({**CALLED, **{s.replace("-", " "): s for s in subjects()}}.items(), key=lambda x: -len(x[0])):
+    for said, tag in sorted({**CALLED, **{s.replace("-", " "): s for s in {*subjects(), *reader.SOURCES}}}.items(), key=lambda x: -len(x[0])):
         if re.search(rf"\b{re.escape(said)}\b", low):
             rest = re.sub(rf"\b{re.escape(said)}\b", "", low).strip()
             return "-".join([tag, *rest.split()])[:50], tag, rest, version and int(version[1])
@@ -77,7 +82,7 @@ def _own_pages(tag, focus, seen=()):
     with _db() as db:
         if focus:
             words = [w for w in focus.split() if w not in docs.SMALL]
-            chosen = [s for s, _, _ in docs.pages(db, tag, words) if s not in seen][:8] if words else []
+            chosen = [s for s, _, _ in docs.pages(db, tag, words) if s not in seen and (not docs.OLD.search(s) or docs.OLD.search(focus))][:8] if words else []
         else:
             titles = [(s, p) for s, p in db.execute("select distinct source, page from docs where source like ?", (f"{tag}/%",)) if not docs.OLD.search(s) and s not in seen][:450]
             if len(titles) < 4:
@@ -110,6 +115,27 @@ def _github_pages(name, words):
     return pages, repo["full_name"]
 
 
+def _fetched(tag, focus, seen):
+    """Docs that are not on this computer: he looks through the list of their files, chooses, and fetches only those."""
+    def choose(names):
+        got = llm.form([{"role": "system", "content": "Choose the files, or parts of files, with the most to learn for somebody who already works with this every day: what people get wrong, what makes it fast and safe, and above all what his own projects use, he asked about, or the question names. Different corners of the subject. No introductions, nothing about running a server."},
+                        {"role": "user", "content": f"Subject: {tag} {focus}{practice.wishes(tag, PACKAGES.get(tag, []))}\n" + "\n".join(f"{n} {p}" for n, p in enumerate(names))}],
+                       {"type": "object", "additionalProperties": False, "required": ["pages"], "properties": {"pages": {"type": "array", "minItems": min(4, len(names)), "maxItems": 8, "items": {"type": "integer", "minimum": 0, "maximum": len(names) - 1}}}}, 200)
+        return list(dict.fromkeys(got["pages"]))
+
+    def get(url, most):
+        if HOSTS[0] not in url:
+            return _get(url, most)
+        kept = f"{PAGES}/{tag}/files.json"  # the list of files is long and changes little
+        if not os.path.exists(kept) or time.time() - os.path.getmtime(kept) > 7 * 86400:
+            write_json(kept, {"tree": [{k: t.get(k) for k in ("path", "type", "size")} for t in json.loads(_get(url, most)).get("tree", [])]})
+        return read(kept)
+    found = reader.pages(tag, seen, get, choose)
+    for name, text in found:
+        write(f"{PAGES}/{tag}/{re.sub(r'[^\w.-]', '_', name)}", text)
+    return found, f"github.com/{reader.SOURCES[tag][1]}"
+
+
 def _stop_here():
     if build._now["stopped"]:
         raise build.Stopped
@@ -120,6 +146,8 @@ def ask_learn(what):
     name, tag, focus, version = _subject(what)
     if "learn" in busy:
         raise No(f"I'm still {busy['learn']}, sir. One subject at a time.")
+    if tag in reader.SOURCES:
+        return f"The docs of {reader.SOURCES[tag][0]} are not on this computer. Shall I read them on GitHub, sir?"
     if tag and (not version or version <= STUDIED.get(tag, version)):
         return ""  # nothing leaves this computer: nothing to ask
     return f"I have no docs of {focus or tag}{f' {version}' if version else ''} here. Shall I read them on GitHub, sir?"
@@ -128,11 +156,11 @@ def ask_learn(what):
 @does("self.learn")
 def learn(what):
     name, tag, focus, version = _subject(what)
-    online = not tag or bool(version and version > STUDIED.get(tag, version))
+    online = not tag or tag in reader.SOURCES or bool(version and version > STUDIED.get(tag, version))
     said = f"{tag} {focus}".strip() if tag else focus
     if busy.get("learn") == f"learning {said}":
         return ""  # "Tailwind" and "Child Wind" in one sentence are the same subject
-    behind("learn", f"learning {said}", lambda: study(name, tag, focus, version, online))
+    behind("learn", f"learning {said}", lambda: study(tag or name, tag, focus, version, online))  # "nestjs cli" belongs to nestjs: there the coder finds it
     return f"I'll study {said}, sir."
 
 
@@ -141,9 +169,9 @@ def study(name, tag, focus, version=None, online=False):
     said, studied = f"{tag} {focus}".strip() if tag else focus, read_json(KNOWN, {})
     build._now["stopped"] = False
     was = studied.get(name, {})
-    seen = was.get("pages", []) if not online else []
+    seen = was.get("pages", []) if not online or tag in reader.SOURCES else []
     try:
-        pages, source = _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus, seen), "the docs on this computer")
+        pages, source = _fetched(tag, focus, seen) if tag in reader.SOURCES else _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus, seen), "the docs on this computer")
         if not pages:
             return f"I found nothing {'new ' if seen else ''}about {said} in my docs, sir."
         lessons, score = practice.study(said, pages, _stop_here, lambda line: log(f"LESSON {name}: {line}"))
@@ -194,13 +222,13 @@ def update(_=""):
 def skills_for(text):
     """The skills he made himself that fit an order: for the coder in the workshop."""
     low = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} "
-    return [n for n in sorted(os.listdir(SKILLS)) if f" {n.replace('-', ' ')} " in low] if os.path.isdir(SKILLS) else []
+    return [n for n in sorted(os.listdir(SKILLS)) if f" {n.replace('-', ' ')} " in low or n in reader.SOURCES and any(v == n and f" {k} " in low for k, v in CALLED.items())] if os.path.isdir(SKILLS) else []
 
 
 def named(text):
     """The subject he has docs of that a sentence names, or None."""
     low = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} "
-    names = {**{s.replace("-", " "): s for s in subjects() - {"mine", "tips"}}, **{k: v for k, v in CALLED.items() if k not in ("next", "nest", "node", "security")}}
+    names = {**{s.replace("-", " "): s for s in subjects() - {"mine", "tips"}}, **{k: v for k, v in CALLED.items() if v in subjects() and k not in ("next", "nest", "node", "security")}}
     return next((names[n] for n in sorted(names, key=len, reverse=True) if f" {n} " in low), None)
 
 

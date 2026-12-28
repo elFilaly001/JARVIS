@@ -112,6 +112,7 @@ only your yes brings it over. "Undo it" puts everything back.
 | the model that tells voices apart (WeSpeaker, 26 MB, CC BY 4.0) | `models/voiceid/` |
 | the docs he looks things up in, on this PC only. Not in git either | `knowledge/docs.db` |
 | your note about your projects, and an old `test-website` that existed nowhere else | `state/my-projects.md`, `state/kept/` |
+| which docs he fetches himself after your yes (PostgreSQL, MongoDB, Mongoose) | `workshop/reader.py` |
 | Qwen4 itself: 28 GB of files, and `download.sh` to get them again | `~/Models/qwen4/` |
 | What Pi knows of each subject, one page each | `workshop/skills/` |
 | The attempts to break out, which must all fail | `test/cage_test.py` |
