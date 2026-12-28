@@ -261,6 +261,36 @@ class Brain(unittest.TestCase):
         self.assertEqual((his.steps("closes it"), his.steps("the closed it")), (steps, None))
         self.assertEqual([known._key(w) for w in ("skipped this", "stopped the music", "switches to chrome", "played a song", "plastic", "openers")], ["skip this", "stop the music", "switch to chrome", "play a song", "plastic", "openers"])
 
+    def test_a_click_on_another_name_is_asked(self):
+        """28 December, on his own Spotify: for "Coldplay" the model called Adele right."""
+        from body import click
+        for what, words, wrong in (("Coldplay", "Adele Artist", True), ("liked songs", "Draganov", True), ("cold play", "Coldplay Artist", False), ("Adele", "Adele Artist", False), ("draganoff", "Draganov", False), ("the settings", "What do you want to play?", True),
+                                   ("the second playlist", "Daily Mix 01", False), ("the play button", "", False), ("Fairuz", "فيروز", False), ("the home button", "home", False)):
+            self.assertEqual(click.named_wrong(what, words), wrong, what)
+
+    def test_the_title_of_an_arabic_video(self):
+        """28 December: Chrome puts invisible signs around it, and he didn't see YouTube."""
+        from body import click, wayland
+        title = "\u200e\u202bكلمتين - YouTube - Google Chrome\u202c\u200e"
+        self.assertEqual(click._page({"app": "google-chrome", "title": wayland.read_text(wayland.text(title))[0]}), "youtube")
+
+    def test_shuffle_goes_through_spotify_itself(self):
+        from body import click
+        state, asked = {"shuffle": "Off", "loop": "None"}, []
+        def player(*words):
+            asked.append(words)
+            if len(words) == 2:
+                state[words[0]] = words[1]
+            return True, state.get(words[0], "")
+        with unittest.mock.patch.object(click.music, "_player", player):
+            self.assertTrue(click._player("the shuffle button"))
+            self.assertTrue(click._player("repeat"))
+            self.assertEqual(state, {"shuffle": "On", "loop": "Playlist"})
+            asked.clear()
+            self.assertFalse(click._player("the next episode of Lost"))
+            self.assertFalse(click._player("the second playlist"))
+            self.assertEqual(asked, [])
+
     def test_a_windows_game_without_a_launcher_is_a_game(self):
         """Only when it draws on the card, and never by its folder: a terminal in ~/Games is no game."""
         import subprocess

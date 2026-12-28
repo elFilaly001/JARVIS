@@ -31,11 +31,14 @@ def text(value):
     return uint(len(raw)) + raw + b"\0" * (-len(raw) % 4)
 
 
+_INVISIBLE = dict.fromkeys([0x200E, 0x200F, 0x061C, *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+
+
 def read_text(payload, offset=0):
-    """(string, offset just after it)."""
+    """(string, offset just after it). Without the invisible signs Chrome puts around an Arabic title: with them "- YouTube" was not the end any more."""
     size = read_uint(payload, offset)
     start = offset + 4
-    return payload[start:start + max(size - 1, 0)].decode("utf-8", "replace"), start + size + (-size % 4)
+    return payload[start:start + max(size - 1, 0)].decode("utf-8", "replace").translate(_INVISIBLE), start + size + (-size % 4)
 
 
 class Client:

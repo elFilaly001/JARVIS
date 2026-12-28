@@ -4,6 +4,7 @@ He says "click the second video". The local model finds it in a picture of that 
 Code decides whether it may be pressed (_MAY). Just before the click the spot is compared with the picture: when the page has moved, nothing is pressed.
 The chess board is painted over before the model sees the picture: moves have a file of their own (chessmove.py), where he always names the move.
 """
+import difflib
 import re
 import time
 
@@ -11,7 +12,7 @@ import numpy as np
 
 from brain import llm
 
-from . import keys, look, windows
+from . import keys, look, music, windows
 from .common import No, does, flat, later, until
 
 PAGES = {"youtube": keys.YOUTUBE, "spotify": keys.SPOTIFY, "chess.com": keys.CHESS}
@@ -27,6 +28,37 @@ _GAME = re.compile(r"^\W*(?:start(?: game)?|new game|play|rematch|jouer|commence
 _BOARD = re.compile(r"\b(?:knight|bishop|rook|queen|king|pawn|castle|square|piece|board|[a-h] ?[1-8])\b", re.I)
 
 _KEYS = ((r"\bfull ?screen", "video_full"), (r"\b(?:un)?mute\b", "video_mute"), (r"\btheat(?:er|re)\b", "video_wide"), (r"\b(?:subtitles?|captions?)\b", "video_text"))  # YouTube's own keys: quicker and surer than its tiny buttons
+
+_SWITCH = ((r"\bshuffle\b", "shuffle"), (r"\brepeat\b", "loop"))  # Spotify's own controls: he doesn't find its smallest signs
+_SKIP = re.compile(r"^(?:the )?(next|skip|previous)(?: (?:song|track))?(?: button)?$", re.I)
+_SEARCH = re.compile(r"^(?:the )?search(?: (?:bar|field|box))?$", re.I)
+_KIND = re.compile(r"\b(?:button|bar|field|box|icon|sign|menu|tab|link|arrow|picture|photo|cover|video|movie|song|track|album|playlist|artist|channel|result|one|thing|page|notifications?|home|search|play|pause|back|"
+                   r"first|second|third|fourth|fifth|sixth|last|top|bottom|left|right|middle|next|previous|red|green|blue|yellow|black|white)\b", re.I)  # says what it is or where, not what is written on it
+
+
+def named_wrong(what, words):
+    """He said a name ("Coldplay"), and what is written there is another one ("Adele"). Broken words of speech-to-text may differ a little."""
+    asked, there = re.findall(r"\w+", what.lower()), re.findall(r"\w+", words.lower())
+    asked = [w for w in asked if w not in ("the", "a", "an", "my", "on", "to", "of", "and", "please")]
+    if _KIND.search(what) or not asked or not there or not all(w.isascii() for w in there):
+        return False
+    whole = "".join(there)
+    return not ("".join(asked) in whole or any(difflib.SequenceMatcher(None, a, b).ratio() > 0.7 for a in asked if len(a) > 2 for b in there))
+
+
+def _player(what):
+    """Shuffle, repeat, next and previous without looking. True when it was done."""
+    what = what.strip(" .")
+    if skip := _SKIP.match(what):
+        (music.previous_song if skip[1].lower() == "previous" else music.next_song)()
+        return True
+    if not (name := next((n for rx, n in _SWITCH if re.search(rx, what, re.I)), "")):
+        return False
+    before = music._player(name)[1]
+    music._player(name, {"On": "Off", "Off": "On", "None": "Playlist"}.get(before, "None"))
+    if not until(lambda: music._player(name)[1] != before, 3, 0.2):
+        raise No("Spotify didn't take it, sir.")
+    return True
 
 
 def board(rgb):
@@ -95,10 +127,14 @@ def check(rgb, box, what):
     part = rgb[max(y0 - 12, 0):min(y1 + 12, h), max(x0 - 12, 0):min(x1 + 12, w)]
     schema = {"type": "object", "required": ["words", "it", "asked"], "properties": {"words": {"type": "string", "maxLength": 80}, "it": {"type": "string", "enum": [*_MAY]}, "asked": {"type": "boolean"}}}
     got = llm.form(look.message("A small piece of a page of YouTube, Spotify or Chess.com. In the middle is one thing that can be clicked. words: read the words that are written on it, or name its sign. it: what does a click on it do? The picture of a video, an album or a playlist, and any title, opens something, whatever it shows. It is an advert only when \"Sponsored\" or \"Ad\" is written there. "
-                                f"He asked for \"{what}\". asked = false only when this is clearly another button than that. You see only this piece, so a place (the second one, on the right) can't be judged here: then true.",
+                                f"He asked for \"{what}\". asked = false only when this is clearly another button than that. He names what it is or does, and the words on it may be others: a search bar says \"What do you want to play?\", a play button is only a triangle. You see only this piece, so a place (the second one, on the right) can't be judged here: then true.",
                                 look.png(look.small(part, 640))), schema, 110)
+    if _SEARCH.match(what.strip(" .")) and re.search(r"what do you want to play|search|recherche", got["words"], re.I):
+        return "yes", got["words"]
     if not got["asked"] and flat(what) not in flat(got["words"]):
-        return "other", got["words"]
+        return "other" if got["words"] else "ask", got["words"]  # a sign without words can't be told for sure
+    if named_wrong(what, got["words"]):
+        return "ask", got["words"]
     if got["it"] == "opens or plays something" and len(got["words"].split()) > 4:  # a title may hold any word: "I will never buy this"
         return "yes", got["words"]
     if _MONEY.search(got["words"]) or _MINE.search(got["words"]):
@@ -142,6 +178,8 @@ def click(what):
     if _page(window) == "youtube" and len(what.split()) < 6 and (key := next((k for rx, k in _KEYS if re.search(rx, what, re.I)), "")):
         keys.send(key, "youtube")
         return ""
+    if _page(window) == "spotify" and len(what.split()) < 6 and _player(what):
+        return ""
     rgb, cut = _picture(window)
     if not (box := find(rgb, what)):
         raise No("I don't see that on the page, sir.")
@@ -151,7 +189,7 @@ def click(what):
     if may == "no":
         raise No(f"I found {words or 'it'}, sir, but money, accounts, adverts and deleting I leave to you.")
     if may == "ask":
-        later(f"I found {words or 'something'}, sir. Shall I press it?", lambda: _press(window, rgb, cut, box))
+        later(f"I found {words or 'a sign without words'}, sir. Shall I press it?", lambda: _press(window, rgb, cut, box))
         return ""
     return _press(window, rgb, cut, box)
 
