@@ -1,36 +1,165 @@
 # JARVIS
 
-A voice assistant for one person on one Linux PC. You say "Jarvis, ..." and he opens apps, plays music, runs your projects, answers questions and builds websites.
-He thinks with Qwen4 on your own graphics card. No cloud AI: what you say, your files and your code stay on this PC.
+A voice assistant for your Linux PC. You say "Jarvis, ..." and he opens apps, plays music, runs your projects, answers questions and builds websites.
+He thinks with Qwen4 on your own graphics card. No cloud AI: what you say, your files and your code stay on your PC.
 
-**Contents:** [Start](#start-him) · [Your first five minutes](#your-first-five-minutes) · [What you can say](#what-you-can-say) · [Good to know](#good-to-know) · [Building websites](#building-websites) · [Learning](#what-he-does-by-himself) · [When something is wrong](#when-something-is-wrong) · [Change something](#change-something) · [How the repo is built](#how-the-repo-is-built) · [Your files](#your-files) · [Backup](#backup) · [Another PC](#setting-him-up-on-another-pc)
+> **Before you install him:** he was made for one person on one PC, with Pop!_OS and an AMD card. The download addresses were checked on 28 December 2026, but nobody has gone through all the steps on a fresh PC yet. He understands and speaks English only.
 
-## Start him
+**Install:** [What you need](#what-you-need) · [Step 1: type to him](#step-1-type-to-him) · [Step 2: talk to him](#step-2-talk-to-him) · [Step 3: let him build websites](#step-3-let-him-build-websites) · [Make him yours](#make-him-yours)
 
-He starts by himself when you log in. By hand:
+**Use:** [Your first five minutes](#your-first-five-minutes) · [What you can say](#what-you-can-say) · [Good to know](#good-to-know) · [Building websites](#building-websites) · [What he does by himself](#what-he-does-by-himself) · [When something is wrong](#when-something-is-wrong)
+
+**Change:** [Change something](#change-something) · [How the repo is built](#how-the-repo-is-built) · [Your files](#your-files) · [Backup](#backup)
+
+## What you need
+
+| | |
+|---|---|
+| Graphics card | 16 GB of memory, with Vulkan. Tried only on an AMD Radeon RX 7800 XT |
+| Memory | 32 GB is what he was tried with |
+| Disk | about 35 GB free, on an SSD |
+| System | Pop!_OS 24.04 with the COSMIC desktop. On another desktop he can't see or switch windows, and the circle on the screen may be missing |
+| Python | 3.12 |
+| Apps | Google Chrome (the `.deb` from Google, not Flatpak) and VS Code. If you use them: Spotify, Steam, Docker with Compose, the Android SDK |
+
+**Heat:** he pauses Qwen4 when the card gets hot, but he reads the temperature the way AMD cards give it. If yours gives none there, as with NVIDIA's own driver, this protection does nothing. Watch the temperature yourself.
+
+## Step 1: type to him
+
+After this step you can type to him, without a microphone.
+
+**1. The programs**
 
 ```bash
-cd ~/Documents/JARVIS && ./start.sh
+sudo apt install git curl python3-venv python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 libportaudio2 libvulkan1 mesa-vulkan-drivers bubblewrap playerctl pulseaudio-utils wireplumber alsa-utils poppler-utils stockfish yt-dlp
 ```
 
-To type instead of talking:
+**2. Jarvis.** Keep this folder: he takes every other folder in `~/Documents` for one of your projects.
+
+```bash
+git clone https://github.com/elFilaly001/JARVIS.git ~/Documents/JARVIS
+```
+
+**3. The Python packages**, in the versions he was tested with
+
+```bash
+cd ~/Documents/JARVIS && python3 -m venv .venv && .venv/bin/python -m pip install numpy==2.5.5 pyyaml==6.0.5 sounddevice==0.5.6 onnxruntime==1.32.0 "onnx-asr[cpu,hub]==0.13.0" openwakeword==0.4.0 kokoro-onnx==0.6.1 chess==2.0.0
+```
+
+**4. llama.cpp**, which runs the model (30 MB)
+
+```bash
+mkdir -p ~/Models/llama.cpp/b13729 && curl -fL https://github.com/ggml-org/llama.cpp/releases/download/b13729/llama-b13729-bin-ubuntu-vulkan-x64.tar.gz | tar xz -C ~/Models/llama.cpp/b13729
+```
+
+**5. Qwen4** (3 files, 28 GB). If it stops, run it again: it goes on where it was.
+
+```bash
+mkdir -p ~/Models/qwen4 && cd ~/Models/qwen4 && curl -fL --remote-name-all -C - \
+  https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5b8788d17dd22efd7ba0b78c05ac2d02ce35a121/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf \
+  https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf \
+  https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5b8788d17dd22efd7ba0b78c05ac2d02ce35a121/mmproj-Qwen4-35B-A3B-BF16.gguf
+```
+
+Check that they arrived whole. It must say OK three times:
+
+```bash
+cd ~/Models/qwen4 && sha256sum -c - <<'END'
+6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033  Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
+419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4  Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf
+93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a  mmproj-Qwen4-35B-A3B-BF16.gguf
+END
+```
+
+**6. An empty library.** He looks things up in `knowledge/docs.db`, a collection of programming docs that is not in this repo. Without the file, learning and building stop with an error. With an empty one they start, but he finds no docs in it.
+
+```bash
+cd ~/Documents/JARVIS && mkdir -p knowledge && .venv/bin/python -c 'import sqlite3; sqlite3.connect("knowledge/docs.db").execute("create virtual table if not exists docs using fts5(body, heading, page, source unindexed, boost unindexed, tokenize=\"porter unicode61\")")'
+```
+
+**7. Try him.** He does what you type for real. `quit` ends it. The first answer takes longer, because the model has to load.
 
 ```bash
 cd ~/Documents/JARVIS && .venv/bin/python jarvis.py --text
 ```
 
-| You want to | Do this |
+## Step 2: talk to him
+
+**1. His ears:** Parakeet, which turns speech into text (2.5 GB)
+
+```bash
+cd ~/Documents/JARVIS && HF_HOME="$PWD/models/hf" .venv/bin/python -c 'from huggingface_hub import snapshot_download as get; get("istupakov/parakeet-tdt-0.6b-v2-onnx", allow_patterns=["config.json", "vocab.txt", "encoder-model.onnx*", "decoder_joint-model.onnx"])'
+```
+
+**2. His voice:** Kokoro (350 MB)
+
+```bash
+cd ~/Documents/JARVIS && curl -fL --create-dirs --output-dir models/kokoro --remote-name-all https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+```
+
+**3. What tells your voice from others:** WeSpeaker (27 MB)
+
+```bash
+cd ~/Documents/JARVIS && curl -fL --create-dirs --output-dir models/voiceid -O https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/main/voxceleb_resnet34_LM.onnx
+```
+
+**4. Your microphone.** Open [start.sh](start.sh) and delete the line that begins with `amixer -c 1`: it sets the volume of one certain microphone. He also keeps the microphone at 46 percent; that is `mic_volume` in [voice/settings.yaml](voice/settings.yaml), and 0 leaves it alone.
+
+**5. Start him**
+
+```bash
+cd ~/Documents/JARVIS && ./start.sh
+```
+
+**6. Start him at every login**, if you want that:
+
+```bash
+mkdir -p ~/.config/autostart && printf '[Desktop Entry]\nType=Application\nName=Jarvis\nExec=%s/Documents/JARVIS/start.sh\nTerminal=false\n' "$HOME" > ~/.config/autostart/jarvis.desktop
+```
+
+To stop that again, delete `~/.config/autostart/jarvis.desktop`.
+
+## Step 3: let him build websites
+
+Only needed if you want him to build or change websites. You need Node 24 and `pnpm`.
+
+**1. The coding agent**
+
+```bash
+cd ~/Documents/JARVIS/workshop/pi && pnpm install --ignore-scripts
+```
+
+**2. The packages of a website.** He never downloads any while he builds, so they must be on your PC first. This fetches them once, in a temporary folder:
+
+```bash
+T=$(mktemp -d) && cp -r ~/Documents/JARVIS/workshop/start/next ~/Documents/JARVIS/workshop/start/nest "$T" && (cd "$T/next" && pnpm add --ignore-scripts recharts@^3.11.3 @tanstack/react-table@^9.3.8 @fullcalendar/react@^7.2.0 temporal-polyfill@^1.0.7 @daypicker/react@^10.0.3 embla-carousel-react@^8.6.0) && (cd "$T/nest" && pnpm install --ignore-scripts)
+```
+
+**3. Photos**, if you want more than ten searches a day: make a free account at Pixabay, open pixabay.com/api/docs and paste your key into `state/pixabay.key` (Pexels: `state/pexels.key`).
+
+## Make him yours
+
+The settings in this repo are those of the person who made him. Change these before you use him every day:
+
+| What | Where |
 |---|---|
-| restart him, for example after a change | say "Jarvis, restart yourself", or the robot in the top bar > Restart Jarvis |
-| have quiet for a while | say "go to sleep", or the robot > Sleep 30 minutes. Back with Wake up |
-| not start him at login | write `Hidden=true` in `~/.config/autostart/jarvis.desktop` |
+| your apps and sites | `apps:` and `sites:` in [body/settings.yaml](body/settings.yaml), and the same names in [brain/settings.yaml](brain/settings.yaml) |
+| your Spotify playlists | `music:` in the same two files |
+| the size of your screen, or he clicks in the wrong place | `screen:` in [body/settings.yaml](body/settings.yaml) |
+| your name on Chess.com | `chess:` in [body/settings.yaml](body/settings.yaml) |
+| folders with a database he may start and stop | `docker:` in [body/settings.yaml](body/settings.yaml) |
+| other words for a name | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |
+
+Your projects need no setting: every folder in `~/Documents` is one. He calls you "sir".
+
+**For quick clicks** in Spotify and Chrome, let Jarvis open them, or start them with `--force-renderer-accessibility`. Without it he has to look at the screen, which takes about 12 seconds and not 2.
 
 ## Your first five minutes
 
 1. Wait for "Ready when you are, sir."
 2. Say **"Jarvis, open YouTube"**. A small circle glides in at the right of the screen: he hears you.
 3. Go on without his name. He listens for 30 seconds after each answer: "play lofi", "volume 40".
-4. Ask about your work: "open the Dor project and start it", "what is this project for?".
+4. Ask about your work: "open the shop project and start it" (shop = a folder in `~/Documents`), "what is this project for?".
 5. Say **"learn my voice"** and repeat five sentences. After that he leaves the television and other people alone.
 6. When he gets it wrong, tell him: **"no, I meant ..."**. He remembers it.
 
@@ -44,6 +173,12 @@ What the circle shows:
 | amber, "Yes or no?" | waits for your answer |
 | small and dim | still listens, you don't need his name |
 
+| You want to | Do this |
+|---|---|
+| restart him, for example after a change | say "Jarvis, restart yourself", or the robot in the top bar > Restart Jarvis |
+| have quiet for a while | say "go to sleep", or the robot > Sleep 30 minutes. Back with Wake up |
+| silence him while he speaks | say "Jarvis, stop" |
+
 ## What you can say
 
 These are examples, not commands to learn by heart. Say it your own way.
@@ -53,7 +188,7 @@ These are examples, not commands to learn by heart. Say it your own way.
 | About | For example |
 |---|---|
 | Apps and windows | "open Spotify", "open a new VS Code window", "switch to Chrome", "minimize it", "go back to the last window", "close Discord" |
-| Sites and tabs | "open YouTube", "search the weather in Rabat", "go to the first tab", "close this tab" |
+| Sites and tabs | "open YouTube", "search the weather in London", "go to the first tab", "close this tab" |
 | Games | "open CS2", "how far are the downloads?" |
 | The PC | "how hot is it?", "volume 40", "lock the screen" |
 | Storage | "what takes the space?", "and in the games?", "what can I delete?" |
@@ -63,8 +198,8 @@ These are examples, not commands to learn by heart. Say it your own way.
 
 | About | For example |
 |---|---|
-| Projects | "open Dor", "run the Dor project", "show it", "stop it", "install the packages" |
-| What a project is | "what is this project for?", "what is the Taxi project made with?" |
+| Projects | "open the shop project", "run the shop project", "show it", "stop it", "install the packages" |
+| What a project is | "what is this project for?", "what is the shop project made with?" |
 | Phone app | "run the android project", "start the emulator", "stop the emulator" |
 | Files | "open the header file", "what's wrong with this file?", "change the title to ...", "undo it" |
 | Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?" |
@@ -75,7 +210,7 @@ These are examples, not commands to learn by heart. Say it your own way.
 
 | About | For example |
 |---|---|
-| Music and videos | "play Tame Impala", "play my liked songs", "add this song to Zho Pro Max", "take it out of the playlist", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
+| Music and videos | "play Tame Impala", "play my liked songs", "add this song to my gym playlist", "take it out of the playlist", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
 | Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "scroll down", "full screen" |
 | Chess.com | "start a chess game", "knight to f3", "e takes d5", "castle", "let's look at my last game" |
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
@@ -88,16 +223,17 @@ All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 ## Good to know
 
 - **When he asks.** What you order clearly he does at once. He asks "Shall I ..., sir?" when it can't be undone, needs the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts.
-- **Silence him.** "Jarvis, stop".
 - **Games and calls.** His microphone is closed and Qwen4 leaves the graphics card until you are done.
-- **How fast.** "Open" or "close" and a name takes about a second. Half of what he has to think about comes within 1.8 seconds. After five quiet minutes Qwen4 leaves the card, and the next question waits 8 to 15 seconds for it.
+- **How fast**, measured on the PC he was made on. "Open" or "close" and a name takes about a second. Half of what he has to think about comes within 1.8 seconds. After five quiet minutes Qwen4 leaves the card, and the next question waits 8 to 15 seconds for it.
 - **Heat.** Qwen4 pauses when the card reaches 75 degrees and goes on at 65.
-- **Stopping a project.** "Stop Taxi" stops everything of it: website, phone app, database and emulator.
+- **Stopping a project.** "Stop the shop project" stops everything of it: website, phone app, database and emulator.
 - **Clicks.** About 2 seconds in Spotify and YouTube, about 12 where he has to look at the screen. He never presses what costs money, signs in or out, deletes or is an advert. "Resign", "draw" and posting something he asks first.
 - **Chess.** You name the move, he plays it. He never suggests one during a game. When "e4" sounds like "a4" he asks; "echo four" and "alpha four" are always clear.
 - **Your files.** He reads text, PDF and Word in Documents, Downloads and on the Desktop when you ask. Files named password, key or token he leaves alone, and passwords inside others are hidden from the model. He never deletes a file; only the trash, after his question.
 
 ## Building websites
+
+This needs [step 3](#step-3-let-him-build-websites).
 
 1. He tells you the plan in two sentences and begins. He asks first only when you said it as a question ("can you build ...?").
 2. A writer makes the texts, a designer the look, a coder the pages. The set-up, the database door and the login are ready code.
@@ -111,13 +247,13 @@ All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 | "change the layout" | another layout. No site gets that of an earlier one, unless you say "like my garage" or "do what you want with the layout" |
 | "use real photos on the home page of garage" | photos from Pixabay, Pexels and Openverse, icons from Iconify. Only general words like "car engine" go out |
 
-For Pixabay he needs a free key: make an account there, open pixabay.com/api/docs and paste the key into `state/pixabay.key` (Pexels: `state/pexels.key`). Without it he has only Openverse, with ten searches a day. Where each photo is from stands in `public/pictures/credits.json` of the site.
+Where each photo is from stands in `public/pictures/credits.json` of the site.
 
 The coding agent (Pi) works in a cage: it sees a copy of one project and nothing else. No internet, no home folder, no passwords.
 
 ## What he does by himself
 
-- **Learns**, 30 to 60 minutes a day, after 20 quiet minutes. He sets himself jobs and types the code; what he gets wrong twice becomes a lesson, if he can do it afterwards. The docs are on this PC; for the internet he asks first.
+- **Learns**, 30 to 60 minutes a day, after 20 quiet minutes. He sets himself jobs and types the code; what he gets wrong twice becomes a lesson, if he can do it afterwards. He reads the docs in `knowledge/docs.db`; for the internet he asks first.
 - **Looks for new versions** once a week, of the packages your projects use. He tells you and learns what changed. He never updates a project.
 - **Learns your habits.** What you often ask helps him when he hears you badly. It fades after about ten days, so he follows you when you change.
 - **Does it without thinking** the third time, when you said the same words twice.
@@ -131,13 +267,15 @@ The coding agent (Pi) works in a cage: it sees a copy of one project and nothing
 | He doesn't react | look at the robot in the top bar: a game, a call or sleep closes his microphone. Call him twice within half a minute: the second time he always comes |
 | He hears you badly or ignores you | open `state/talk.txt`. "(not for me?)" = he wasn't sure it was his name; "(another voice?)" = he thinks it wasn't you. Then say "learn my voice" again |
 | "Something went wrong there, sir. It's in my log." | `state/actions.log`, the last lines. If he crashed: `state/jarvis.log` |
+| He says nothing sensible, or Qwen4 doesn't start | `journalctl --user -u jarvis-qwen4` says why: often a missing file or too little memory on the card |
+| "a package isn't on this computer yet" | do part 2 of [step 3](#step-3-let-him-build-websites) |
 | He is slow | the lines with TOOK in `state/actions.log` say where the time went |
 | A website takes long | `state/jobs/<name>/trace.txt` holds every step |
 | "Jarvis is running already." | only one can run. Restart him with the robot in the top bar |
 | You need the graphics card | the command below |
 
 ```bash
-cd ~/Documents/JARVIS && python3 -m workshop.model stop
+cd ~/Documents/JARVIS && .venv/bin/python -m workshop.model stop
 ```
 
 ## Change something
@@ -149,7 +287,7 @@ After a change say "restart yourself". If the new code doesn't load, he keeps th
 | another voice, speed, how long he listens, the circle off | [voice/settings.yaml](voice/settings.yaml) |
 | a new app or site | `apps:` or `sites:` in [body/settings.yaml](body/settings.yaml), and its name in the same list in [brain/settings.yaml](brain/settings.yaml) |
 | a new playlist | `music:` in the same two files |
-| another word for a name ("door" = Dor) | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |
+| another word for a name ("code" = VS Code) | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |
 | a new project | nothing: every folder in Documents is one |
 | a database he may start and stop | `docker:` in [body/settings.yaml](body/settings.yaml) |
 | when he learns, heat, limits of a job | [workshop/settings.yaml](workshop/settings.yaml) |
@@ -166,7 +304,9 @@ Every line in these files has a note.
 cd ~/Documents/JARVIS && .venv/bin/python test/brain_test.py
 ```
 
-Which test belongs to which change, and how well he understands (173 of 181 sentences): [test/README.md](test/README.md). The rules for who changes the code, a person or an AI: [CLAUDE.md](CLAUDE.md).
+On a new PC with the empty `docs.db`, 3 of its 96 tests fail: they look for pages in the docs.
+
+Which test belongs to which change, and how well he understands (173 of 181 sentences of the person he was made for): [test/README.md](test/README.md). The rules for who changes the code, a person or an AI: [CLAUDE.md](CLAUDE.md).
 
 ## How the repo is built
 
@@ -189,25 +329,24 @@ your voice -> voice/listen.py -> jarvis.py -> brain/mind.py -> body/hands.py -> 
 | `backup.py` | the copy to a USB disk |
 | `PLAN.md`, `REBUILD_PROMPT.md` | history: how he was planned |
 
-Not in git, and only on this disk:
+Not in git, and only on your disk:
 
 | Folder | What is in it |
 |---|---|
 | `models/` | his ears (Parakeet), his voice (Kokoro) and what tells voices apart (WeSpeaker). 2.7 GB |
-| `knowledge/docs.db` | the docs he looks things up in |
+| `knowledge/docs.db` | the docs he looks things up in; empty after a new installation |
 | `state/` | all he knows about you, his logs and his jobs |
 | `.venv/` | the Python packages |
-| `~/Models/qwen4/` | Qwen4, 27 GB. `download.sh` in there gets it again |
+| `~/Models/qwen4/` | Qwen4, 28 GB |
 
 ## Your files
 
-All of them are yours to read and change.
+He makes them while you use him. All of them are yours to read and change.
 
 | File in `state/` | What stands in it |
 |---|---|
 | `about_you.md` | what you asked him to remember |
 | `taste.md` | what you like in websites: read for every site |
-| `my-projects.md` | your note about your projects |
 | `routines.yaml` | your own short orders, one line each: `movie time: set the volume to 40, then open netflix` |
 | `examples.yaml` | what you corrected |
 | `my_voice.json` | your voice in 256 numbers, no recording. Delete it and he listens to everybody |
@@ -220,26 +359,10 @@ Some of these appear only when they are first needed.
 
 ## Backup
 
-His ears, his voice, the docs and all he learned about you exist only on this disk. Plug in a USB disk with 5 GB free and give its folder. The next time only what is new is copied.
+What he learned about you exists only on your disk. Plug in a USB disk with 5 GB free and give its folder. The next time only what is new is copied.
 
 ```bash
 cd ~/Documents/JARVIS && .venv/bin/python backup.py /media/$USER/YOUR-DISK
 ```
 
-Your keys are not in it. To bring it back, copy the folder to `~/Documents/JARVIS` and install the packages (below).
-
-## Setting him up on another PC
-
-He is made for one PC, and a fresh set-up was never tried: take this as a list of what he needs, not as an installer. A clone from git alone doesn't run, because `models/` and `knowledge/` are not in it. Take them from a backup.
-
-- **System:** Linux with Wayland and the COSMIC desktop (Pop!_OS), Python 3.12, a graphics card with about 17 GB. llama.cpp runs on it through Vulkan.
-- **Programs:** `bwrap`, `playerctl`, `pactl` and `wpctl`, `amixer`, `pdftotext`, `git`, Node 24 with `pnpm`, Docker with Compose, Google Chrome, VS Code. For some things also Spotify, Steam, `stockfish` and the Android SDK.
-- **Python packages in `.venv`:** `numpy`, `pyyaml`, `sounddevice`, `onnxruntime`, `onnx_asr`, `openwakeword`, `kokoro_onnx`, `chess`, `yt_dlp`. The icon and the circle use the system's own Python, with GTK, AyatanaAppIndicator3 and cairo.
-- **The model:** Qwen4 and llama.cpp at the paths in [workshop/settings.yaml](workshop/settings.yaml).
-- **The coding agent:**
-
-```bash
-cd ~/Documents/JARVIS/workshop/pi && pnpm install --ignore-scripts
-```
-
-- **Yours, not mine:** apps, sites, playlists, the size of the screen, Docker folders and the Chess.com name in `body/settings.yaml`, and the folder of your projects in `brain/settings.yaml`. `start.sh` sets the volume of one certain microphone (`amixer -c 1`): change or remove that line.
+Your keys are not in it. To bring it back, copy the folder to `~/Documents/JARVIS` and do parts 1, 3, 4 and 5 of [step 1](#step-1-type-to-him) and part 1 of [step 3](#step-3-let-him-build-websites).
