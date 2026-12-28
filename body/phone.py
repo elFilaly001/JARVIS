@@ -143,7 +143,8 @@ def half(folder):
 
 @asks("phone.start")
 def ask(name):
-    return f"Shall I start the {_which(name)[0]} app on the emulator, sir? Yes or no?"
+    _which(name)
+    return ""
 
 
 @does("phone.start")

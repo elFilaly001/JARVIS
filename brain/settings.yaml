@@ -29,5 +29,6 @@ reflexes:
   music.quieter: [volume down, quieter]
   self.quiet: [stop, stop talking, be quiet]
   self.sleep: [go to sleep]
+  self.restart: [restart yourself]
   time: [what time is it]
 polite: [please, jarvis, okay, sir, thanks, can you, could you, "no", now]   # left out before a sentence is compared with these

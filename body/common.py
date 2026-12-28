@@ -44,7 +44,7 @@ def does(*actions):
 
 
 def asks(*actions):
-    """The question before an action, better than the general one. It may raise No: then it isn't asked and not done."""
+    """The question before an action, better than the general one. It may raise No: then it isn't asked and not done. "" = nothing to ask, the order was clear."""
     def keep(function):
         QUESTION.update(dict.fromkeys(actions, function))
         return function

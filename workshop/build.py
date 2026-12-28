@@ -23,7 +23,7 @@ from body.memory import TASTE
 from brain import llm
 
 from . import job as jobs
-from . import repairs, site
+from . import adding, logo, photos, repairs, restyle, site
 from .cage import SETTINGS, Cage
 from .job import Job, Refused
 from .work import check, put_back, work
@@ -179,8 +179,12 @@ class Site(Work):
         shutil.rmtree(self.folder, ignore_errors=True)
         site.set_up(self.asked, self.base)
         taste = read(TASTE)
+        if mark := self.asked.get("logo file"):
+            os.makedirs(f"{self.base}/public", exist_ok=True)
+            shutil.copyfile(mark, f"{self.base}/public/logo{os.path.splitext(mark)[1].lower()}")
+            taste += f"\n## The logo\n\n- public/logo{os.path.splitext(mark)[1].lower()}: the header and the footer show it with an <img>, its alt is the name of the site\n- its colours: {', '.join(self.asked['logo']) or 'only black, white and grey'}. The accent is one of them\n"
         with open(f"{self.base}/taste.md", "w", encoding="utf-8") as f:
-            f.write((taste or "# What the owner likes and hates\n\nNothing special said yet.\n") + "\n## Used already, take something else\n" + (site.used() or "nothing yet") + "\n")
+            f.write((taste or "# What the owner likes and hates\n\nNothing special said yet.\n") + "\n## Used already, take something else\n" + site.used(self.asked) + "\n")
         self.job = Job(self.base, self.folder)
         self.job.packages()
         self.fixed = (*self.fixed, "app/globals.css", "app/fonts.ts", "plan.json", "taste.md")
@@ -199,6 +203,9 @@ class Site(Work):
         site.dress(self.folder)
         for rel in ("app/globals.css", "app/fonts.ts"):
             shutil.copyfile(f"{self.folder}/{rel}", f"{self.base}/{rel}")
+        if missing := site.pictures(self.folder, self.trace):
+            self.trace(f"PHOTOS not found: {', '.join(missing)}")
+        self.share("design.md")
         return "" if done.well else done.why
 
     _code = [["tsc", "--noEmit"], site.code_problem]
@@ -276,7 +283,7 @@ class Site(Work):
         form = {"type": "object", "additionalProperties": False, "required": ["problems"], "properties": {"problems": {"type": "array", "maxItems": 1, "items": {"type": "object", "additionalProperties": False, "required": ["where", "what"], "properties": {
             "where": {"type": "string", "maxLength": 120}, "what": {"type": "string", "maxLength": 300}}}}}}
         for shots in [[p] for p in pictures]:  # one at a time: a picture can't be cut off, and he waits that long when he says something
-            parts = [{"type": "text", "text": f"This is a picture of the page {shots[0]['path']} of a website, just built: " + ", ".join(f"{p['width']} px wide in {site.NAMES[p['language']]}" for p in shots) + f".\n\nWhat was designed:\n{design[:6000]}\n\n{read(TASTE)[:1500]}\n\n"
+            parts = [{"type": "text", "text": f"This is a picture of the page {shots[0]['path']} of a website, just built: " + ", ".join(f"{p['width']} px wide in {site.NAMES[p['language']]}" for p in shots) + f".\n\nWhat was designed:\n{design[:6000]}\n\n{read(TASTE)[:3000]}\n\n"
                       "Most pages are good: then give an empty list. Name one thing only when a visitor would call the page broken at first sight: words over each other or cut off, words that can't be read on what is behind them, a big empty hole, parts that touch, something far too big or small. "
                       "Say where it is and what must change. Never ask for a new part, another text or another place. A page with nothing in it yet is fine. Names in [square brackets] are gaps on purpose."}]
             try:
@@ -433,6 +440,16 @@ def _free(again=None):
         raise No(f"I'm still {busy['build']}, sir. {'I will come back to this when that is done.' if again else 'One thing at a time.'}")
 
 
+def _sure(plan):
+    """The question before a job. An order is an order: only "can you build ...?" may have been a mere question."""
+    return f"{plan} Shall I, sir?" if files.heard["text"].rstrip().endswith("?") else ""
+
+
+def _begun(plan):
+    """What he says when he begins. Without a question before it, he tells what he understood: "stop building" is still possible."""
+    return "I'm on it, sir." if _sure(plan) else f"{plan} I'm on it, sir."
+
+
 def next_order():
     """Said by the main loop when nothing is being built any more: what he had asked for in the meantime."""
     if not _after or "build" in busy:
@@ -444,7 +461,13 @@ def next_order():
     except No as why:
         later(str(why))
         return
-    later(f"You asked for one more thing, sir. {question}", lambda: DO[action](what))
+    if question:
+        later(f"You asked for one more thing, sir. {question}", lambda: DO[action](what))
+        return
+    try:
+        later(f"Now the other thing you asked for, sir. {DO[action](what)}")
+    except No as why:
+        later(str(why))
 
 
 def _planned(what):
@@ -464,7 +487,11 @@ def ask_site(what):
         raise No(" ".join(asked["ask"]))
     if os.path.lexists(f"{DOCUMENTS}/{asked['name']}"):
         raise No(f"There is a project called {asked['name']} already, sir. What shall I call the new one?")
-    return f"{asked['say'].rstrip(' .')}. It takes me up to {SETTINGS['hours']} hours. Shall I, sir?"
+    return _sure(_site_said(asked))
+
+
+def _site_said(asked):
+    return f"{asked['say'].rstrip(' .')}. It takes me up to {SETTINGS['hours']} hours."
 
 
 @does("build.site")
@@ -472,8 +499,12 @@ def build_site(what):
     _free()
     said, asked = _planned(what)
     him = Site(asked["name"], said, "site")
+    if "logo" in said.lower() and (mark := logo.find(asked["name"])):  # he spoke of it, and there is one with the name of the site
+        asked.update({"logo file": mark, "logo": logo.colours(mark)})
+    asked["like"] = site.like(said)
     him.plan(asked)
-    return _start(him)
+    _start(him)
+    return _begun(_site_said(asked))
 
 
 def _start(him):
@@ -508,13 +539,16 @@ def unfinished():
 
 
 # ---- a project that is there ----
-_CHANGE = {"type": "object", "additionalProperties": False, "required": ["part", "steps", "say", "ask"], "properties": {
-    "part": {"type": "string"}, "say": {"type": "string", "maxLength": 260}, "ask": {"type": "string", "maxLength": 160},
+_CHANGE = {"type": "object", "additionalProperties": False, "required": ["part", "restyle", "onto", "steps", "say", "ask"], "properties": {
+    "onto": {"type": "string", "maxLength": 80},
+    "restyle": {"type": "string", "maxLength": 80}, "part": {"type": "string"}, "say": {"type": "string", "maxLength": 260}, "ask": {"type": "string", "maxLength": 160},
     "steps": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["part", "do"], "properties": {"part": {"type": "string"}, "do": {"type": "string", "maxLength": 500}}}}}}
 _ORDER = """You plan a change in a project that is there. Fill in the form; a coder who knows nothing of this talk does each step.
-part = the part of the project it is mostly about. steps = what has to be made, in order, at most six and as few as possible, each complete by itself: what, where, with which fields, who may use it. Back end before front end.
+restyle = the address of the page ("/login", "/" for the home page) when he ONLY wants ONE page that is there to look different: another design, layout or look. "Change the layout" or "change it" without a page = "/". Else empty: also when something new is added, or more pages are meant.
+onto = the address of the page when he wants something ADDED to ONE page that is there (a chart, a table, a calendar, a gallery, photos, questions, prices), or its pictures changed. Without a page in his words: the page where it is needed most. Else empty: for a new page, a login, a new kind of thing to keep.
+part = the part of the project it is mostly about. steps = what has to be made, in order, at most six and as few as possible, each complete by itself: what, where, with which fields, who may use it. Back end before front end. One page with all that belongs to it (its form, its texts) is ONE step.
 Only what he asked for. A route or page is only for who is logged in, unless he says that everybody may use it. Never payments.
-say = for his ear, one or two short sentences: what you will make, with every field, and who can see it. ask = one question, only when it can't be done without the answer; else empty."""
+say = for his ear, one or two short sentences: what you will make, with every field, and who can see it. ask = one question, only when it can't be done without the answer; else empty. Never ask about taste, colours or the kind of look: you choose. A chart or a table shows what the project keeps already: choose the most useful of it, don't ask."""
 
 
 def _words(text):
@@ -552,11 +586,26 @@ def ask_change(what):
     form["properties"]["part"] = form["properties"]["steps"]["items"]["properties"]["part"] = {"enum": list(parts)}
     listing = "\n".join(f"{part}: {', '.join(r for r in jobs.files(at) if re.search(r'(?:page|controller|module|service|schema)[.]|^(?:app|src)/[^/]+$', r))[:3000]}" for part, at in parts.items())
     got = llm.form([{"role": "system", "content": _ORDER}, {"role": "user", "content": f'He said: "{said}" ({what})\n\nThe project {name}\n{_about(folder)[:5000]}\n\nIts files\n{listing}'}], form, 1500)
-    if got["ask"].strip().endswith("?"):
+    if got.get("restyle") and not restyle.parts_of(parts[got["part"]], got["restyle"])[0]:
+        got["restyle"] = ""  # no such page: then it is a change like any other
+    got = {"restyle": "", "onto": "", **got}
+    names = adding.kinds(f"{said} {what}")
+    if got["restyle"] or "login" in names or not names or not restyle.parts_of(parts[got["part"]], got["onto"])[0]:
+        got["onto"] = ""
+    asked = read_json(f"{parts[got['part']]}/docs/plan.json", {})
+    if names == ["login"] and asked.get("login") and not got["restyle"]:
+        raise No(f"{name} has a login already, sir. Say change the login page when you want another one.")
+    if got["ask"].strip().endswith("?") and not got.get("restyle"):  # which look is his to choose: he asked for another one, not for a talk about it
         raise No(got["ask"])
     _asked.clear()
-    _asked[what] = {"name": name, "folder": folder, "parts": parts, "said": said, **got}
-    return f"{got['say'].rstrip(' .')}. I'll make it in a copy of {name} and show you before it goes in. Shall I, sir?"
+    _asked[what] = {"name": name, "folder": folder, "parts": parts, "said": said, "add": [] if got["restyle"] else names, **got}
+    return _sure(_change_said(_asked[what]))
+
+
+def _change_said(plan):
+    if plan.get("restyle"):
+        return f"A new design for the page {plan['restyle']} of {plan['name']}, and nothing else changes. It goes in as soon as it works; say undo it when you don't like it."
+    return f"{plan['say'].rstrip(' .')}. I'll make it in a copy of {plan['name']} and show you before it goes in."
 
 
 @does("build.add", "build.form", "build.crud")
@@ -566,7 +615,7 @@ def build_change(what):
         ask_change(what)
     plan = _asked.pop(what)
     behind("build", f"working on {plan['name']}", lambda: _change(plan))
-    return "I'm on it, sir."
+    return _begun(_change_said(plan))
 
 
 def _skills(folder, said=""):
@@ -594,11 +643,81 @@ def _guarded(folder, before):
     return ""
 
 
+def _restyled(plan):
+    """One page, one new design: (what was made, what is wrong with it)."""
+    folder = plan["parts"][plan["part"]]
+    job, asked = Job(folder), read_json(f"{folder}/docs/plan.json", {})
+    job.packages()
+    if not job.has_packages:
+        raise Refused(f"the packages of {os.path.basename(folder)} aren't installed")
+    page = plan["restyle"] or plan["onto"]
+    mine = restyle.parts_of(job.folder, page)[0]
+    if plan["add"]:
+        adding.prepare(job, plan["add"], bool(asked))
+        mine = [*mine, *restyle._room(job.folder, page, plan["add"])[0]]
+    tests = [["tsc", "--noEmit"], *([lambda where: site.code_problem(where, only=mine)] if asked else [])]  # an old mistake on another page is no reason to stop
+    if wrong := check(job, tests[:1]):
+        raise Refused(f"it has mistakes already, before I began: {' '.join(wrong.split())[:160]}")
+    flaws = site.code_problem(job.folder, only=mine) if asked else ""  # older than a rule of his: put right on the way, no reason to refuse
+
+    trace = Work(plan["name"], plan["said"], "change").trace
+
+    def step(text):
+        if _now["stopped"]:
+            raise Stopped
+        _now.update(at=text, left=1)
+
+    code = "\n".join(read(f"{job.folder}/{r}") for r in mine)
+    if asked and (not plan["add"] or {"photos", "gallery"} & set(plan["add"]) or "<Drawing" in code):
+        step("looking for photos")
+        for part in ("photo", "icon"):
+            job.place(f"components/site/{part}.tsx", f"{site.START}/components/site/{part}.tsx")
+        about = f"{asked.get('kind', '')} {json.dumps(asked.get('pages', []))[:300]}"
+        want = photos.choose(plan["said"], page, code, about, 6 if "gallery" in plan["add"] else 3)
+        missing = photos.get(job.folder, want["photos"], want["icons"], about, plan["name"], trace)
+        if "photos" in plan["add"] and missing and not photos.new(job) and "Photos:" not in photos.there(job.folder):  # one the site has already is better than none
+            raise Refused(f"I couldn't find {listed(missing)}")
+
+    def trial(where):
+        if not asked:
+            return {"problems": [], "pictures": []}  # not a site of mine: nobody knows how to start it, so only the compiler looks
+        shutil.rmtree(f"{where}/.trial", ignore_errors=True)
+        found = try_out(where, asked)
+        shutil.rmtree(f"{JOBS}/{plan['name']}/pictures", ignore_errors=True)
+        shutil.copytree(f"{where}/.trial/pictures", f"{JOBS}/{plan['name']}/pictures", dirs_exist_ok=True) if os.path.isdir(f"{where}/.trial/pictures") else None
+        return found
+    wrong, idea, plan["layout"] = restyle.page(job, plan["name"], page, plan["said"], tests, trial, step, trace,
+                                               add=(plan["add"], f"You promised him: {plan['say']}\n\n" + adding.how(plan["add"], bool(asked))) if plan["add"] else None, layouts=site.free(plan["name"], page, plan["said"]) if asked and not plan["add"] else None, flaws=flaws)
+    if plan["add"]:
+        adding.settle(job)
+    photos.tidy(job.folder, job.before)
+    shutil.rmtree(f"{job.folder}/.trial", ignore_errors=True)
+    for rel, what in job.changes().items():  # what the compiler and Next.js wrote beside it
+        if jobs.UNTOUCHED.search(rel) or rel in ("next-env.d.ts", "tsconfig.json"):
+            os.remove(f"{job.folder}/{rel}") if what == "new" else job.place(rel, f"{folder}/{rel}")
+    log(f"{'ADD' if plan['add'] else 'RESTYLE'} {plan['name']} {page}: {' '.join(wrong.split())[:300] or 'works'}. {idea[:200]}")
+    return [(plan["part"], job, [f"{rel} ({what})" for rel, what in job.changes().items()])], [" ".join(wrong.split())[:200]] if wrong else []
+
+
+def _door(plan):
+    """A login that comes later gets a layout of its own too."""
+    return "The layout of the login page, one of these (register has the same):\n" + "\n".join(f"- {n}: {what}" for n, what in site.free(plan["name"], "/login", plan["said"]).items()) + "\n\n"
+
+
+def _of_this(problems, changed):
+    """The remarks about pages this job touched. It once began to repair the booking page when only the login was meant."""
+    pages = {"/" + re.sub(r"^(?:src/)?app/|\[locale\]/?|\([^)]+\)/", "", os.path.dirname(r)).strip("/") for r in changed if re.match(r"(?:src/)?app/", r)}
+    return [p for p in problems if not (m := re.match(r"(/[^:,]*)[:,]", p)) or m[1] in pages]
+
+
 def _change(plan):
-    """Works on a copy of every part. Gives back nothing: what was made is offered with a question."""
+    """Works on a copy of every part. Gives back nothing: what was made is offered with a question. Only a new design that works goes in by itself (user, 27 December: "not in a copy in itself")."""
     _now.update(stopped=False, step=None)
     made, notes = [], []
     try:
+        if plan.get("restyle") or plan.get("onto"):
+            made, notes = _restyled(plan)
+            plan["steps"] = []
         for part in [p for p in ("back", "front", *plan["parts"]) if p in plan["parts"] and any(s["part"] == p for s in plan["steps"])]:
             if part in [m[0] for m in made]:
                 continue
@@ -607,34 +726,39 @@ def _change(plan):
             job.packages()
             if not job.has_packages:
                 raise Refused(f"the packages of {os.path.basename(folder)} aren't installed")
-            before, protected = list(job.before), [r for r in job.before if jobs.UNTOUCHED.search(r)]
             own = os.path.exists(f"{folder}/docs/plan.json")
+            add = plan.get("add", []) if part != "back" else []
+            if add:
+                adding.prepare(job, add, own)
+            before, protected = list(job.before), [r for r in job.before if jobs.UNTOUCHED.search(r)]
             protected += [r for r in site.fixed() if own and r in job.before]
             clean = [line for line in (["tsc", "--noEmit"],) if os.path.exists(f"{job.folder}/tsconfig.json") and not check(job, [line])]  # a check that failed before says nothing about his work
             if not clean:
                 notes.append(f"{os.path.basename(folder)} had errors of the compiler before I began, so I could not check my work with it")
-            tests = [*clean, lambda where, old=before: _guarded(where, old), *([site.code_problem] if own else [])]
+            tests = [*clean, lambda where, old=before: _guarded(where, old), *([site.code_problem] if own else [lambda where, job=job: site.style_problem(job)])]
             steps, him = [s for s in plan["steps"] if s["part"] == part], Work(plan["name"], plan["said"], "change")
             him.job, him.keep = job, lambda protected=protected: protected
             for number, step in enumerate(steps):
                 _now.update(at=step["do"][:70].rstrip(" .").lower(), left=len(steps) - number)
                 role = "coder" if own else ""
                 order = (f"{_about(plan['folder'])[:6000]}\n\n" if _about(plan["folder"]) else "") + ("In the back end this was made just now:\n" + "\n".join(made[-1][2][:12]) + "\n\n" if made else "") \
-                    + f"The order: {step['do']}\n\nFirst look how the project does things like this and do it the same way: names, folders, style, texts. Change nothing that has nothing to do with it."
+                    + (f"{read(TASTE)[:2500]}\n\n" if part != "back" else "") + adding.how(add, own) + (_door(plan) if own and "login" in add else "") + f"The order: {step['do']}\n\nFirst look how the project does things like this and do it the same way: names, folders, style, texts. Change nothing that has nothing to do with it."
                 done = him.do(role, order, tests, _skills(job.folder, plan["said"]))
                 if not done.well:
                     notes.append(f"{step['do'][:80]}: {' '.join(done.why.split())[:160]}")
             for rel, what in job.changes().items():  # package lists, tasks and the like are not his to write
                 if jobs.UNTOUCHED.search(rel) or jobs.SECRET.search(rel):
                     os.remove(f"{job.folder}/{rel}") if what == "new" else job.place(rel, f"{folder}/{rel}")
+            if add:
+                adding.settle(job)
             if own:
                 site.translate(job.folder)
-                asked = read_json(f"{folder}/docs/plan.json", {})
+                asked = read_json(f"{job.folder}/docs/plan.json", {})
                 _now.update(at="trying the pages", left=1)
-                if (found := try_out(job.folder, asked))["problems"]:
-                    him.do("coder", "The site was opened in a real browser and every form was sent. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"- {p}" for p in found["problems"][:8]), tests, _skills(job.folder))
-                    found = try_out(job.folder, asked)
-                notes += [" ".join(p.split())[:200] for p in found["problems"]]
+                if problems := _of_this(try_out(job.folder, asked)["problems"], job.changes()):
+                    him.do("coder", "The site was opened in a real browser and every form was sent. Repair the cause of each of these, and nothing else:\n" + "\n".join(f"- {p}" for p in problems[:8]), tests, _skills(job.folder))
+                    problems = _of_this(try_out(job.folder, asked)["problems"], job.changes())
+                notes += [" ".join(p.split())[:200] for p in problems]
                 shutil.rmtree(f"{job.folder}/.trial", ignore_errors=True)
             made.append((part, job, [f"{rel} ({what})" for rel, what in job.changes().items()]))
     except Stopped:
@@ -648,7 +772,12 @@ def _change(plan):
     path = f"{STATE}/changes/{plan['name']}.diff"
     write(path, "\n\n".join(f"### {rel}\n{job.difference(rel)}" for _, job, _ in made for rel in job.changes()) + "\n")
     _offer.update(plan=plan, made=made, path=path)
+    if plan.get("restyle") and not notes:
+        said = bring()
+        site.moved(plan["name"], plan["restyle"], plan.get("layout"))
+        return f"The page {plan['restyle']} of {plan['name']} has its new design, sir. {said}"
     count = [w for _, job, _ in made for w in job.changes().values()]
+    own = any(os.path.exists(f"{job.project}/docs/plan.json") for _, job, _ in made)
     said = listed(f"{count.count(k)} {'file' if count.count(k) == 1 else 'files'} {v}" for k, v in (("new", "new"), ("changed", "changed"), ("gone", "taken away")) if count.count(k))
     wrong = f" It is not right yet: {notes[0]}." if notes else " It compiles, and every page and form works." if own else " It compiles."
     later(f"The work on {plan['name']} is done, sir: {said}.{wrong} Shall I bring it into your project?", bring)
@@ -679,12 +808,18 @@ def bring():
                 kept[os.path.relpath(path, plan["folder"])] = None if what == "new" else open(path, "rb").read()
         done = []
         for _, job, _ in made:
+            packs = adding.install(job.project, getattr(job, "needs", {}))  # first: without them the new files are of no use
+            kept.update({os.path.relpath(f"{job.project}/{n}", plan["folder"]): old for n, old in packs.items()})
             try:
                 job.bring_over()
                 done.append(job)
             except (Refused, OSError):
                 for old in reversed(done):
                     old.undo()
+                for n, old in packs.items():
+                    if old is not None:
+                        with open(f"{job.project}/{n}", "wb") as f:
+                            f.write(old)
                 raise
     except (Refused, OSError) as why:
         raise No(f"I left your project as it is, sir: {why}.") from None
@@ -714,7 +849,11 @@ def ask_backend(what):
     name, folder = _project(what)
     if "back" in projects.parts(folder):
         raise No(f"{name} has a back end already, sir. Say what it should do more.")
-    return f"A back end for {name}, in a new folder {name}-back: NestJS, with a PostgreSQL database in Docker, a login, and an admin role. Shall I, sir?"
+    return _sure(_back_said(name))
+
+
+def _back_said(name):
+    return f"A back end for {name}, in a new folder {name}-back: NestJS, with a PostgreSQL database in Docker, a login, and an admin role."
 
 
 @does("build.backend")
@@ -754,4 +893,4 @@ def build_backend(what):
         shutil.rmtree(os.path.dirname(base), ignore_errors=True)
         return f"The back end of {name} is there, sir, with a login. Add its folder to docker in body/settings.yaml, start its database, and say run the migration. Then tell me what it should keep."
     behind("build", f"making the back end of {name}", make)
-    return "I'm on it, sir."
+    return _begun(_back_said(name))

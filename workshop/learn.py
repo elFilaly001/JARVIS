@@ -25,7 +25,7 @@ from . import alone, build, docs
 DB = f"{ROOT}/knowledge/docs.db"  # only read
 SKILLS, PAGES, KNOWN = f"{STATE}/skills", f"{STATE}/lessons", f"{STATE}/studied.json"
 HOSTS = ("api.github.com", "raw.githubusercontent.com")
-CALLED = {"next js": "nextjs", "next": "nextjs", "nest js": "nestjs", "nest": "nestjs", "node js": "nodejs", "node": "nodejs", "tailwind css": "tailwind", "shad cn": "shadcn", "javascript": "mdn-js", "js": "mdn-js", "ts": "typescript",
+CALLED = {"next js": "nextjs", "next": "nextjs", "nest js": "nestjs", "nest": "nestjs", "node js": "nodejs", "node": "nodejs", "tailwind css": "tailwind", "tail wind": "tailwind", "child wind": "tailwind", "shad cn": "shadcn", "javascript": "mdn-js", "js": "mdn-js", "ts": "typescript",
           "http": "mdn-http", "security": "owasp-cheatsheets", "design patterns": "design-patterns", "ui ux": "ui-ux", "github actions": "github-actions", "react native": "react-native"}
 REPOS = {"nextjs": "vercel/next.js", "react": "facebook/react", "nestjs": "nestjs/nest", "prisma": "prisma/prisma", "tailwind": "tailwindlabs/tailwindcss", "typescript": "microsoft/TypeScript", "nodejs": "nodejs/node", "expo": "expo/expo",
          "react-native": "facebook/react-native", "kubernetes": "kubernetes/kubernetes"}
@@ -80,7 +80,7 @@ def _own_pages(tag, focus):
             chosen = [s for s, _, _ in docs.pages(db, tag, words)[:8]] if words else []
         else:
             titles = [(s, p) for s, p in db.execute("select distinct source, page from docs where source like ?", (f"{tag}/%",)) if not docs.OLD.search(s)][:450]
-            got = llm.form([{"role": "system", "content": "Choose the pages somebody must read to write good, up-to-date code with this subject: the ways of working used every day and the places where people go wrong. No introductions, no news, no rarely used corners."},
+            got = llm.form([{"role": "system", "content": "Choose the pages somebody must read to write good, up-to-date code with this subject: how to do the jobs that come up every day, and the places where people go wrong. No introductions, no news, no rarely used corners."},
                             {"role": "user", "content": f"Subject: {tag}\n" + "\n".join(f"{n} {p} ({s.split('/', 1)[1][-70:]})" for n, (s, p) in enumerate(titles))}],
                            {"type": "object", "additionalProperties": False, "required": ["pages"], "properties": {"pages": {"type": "array", "minItems": 4, "maxItems": 12, "items": {"type": "integer", "minimum": 0, "maximum": max(0, len(titles) - 1)}}}}, 200)
             chosen = [titles[n][0] for n in dict.fromkeys(got["pages"])]
@@ -109,36 +109,49 @@ def _github_pages(name, words):
 
 
 # ---- pages -> a skill ----
-_NOTES = """You read pages of the official docs and write down what somebody who writes code with this must know. Only what stands on the pages, nothing from memory.
-rules = short orders with their reason, most important first, with the exact names and commands in `backticks`. mistakes = what goes wrong often and what to do instead. example = the one short piece of code that shows the usual way, copied from a page."""
-_NOTE_FORM = {"type": "object", "additionalProperties": False, "required": ["rules", "mistakes", "example"], "properties": {
-    "rules": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 240}}, "mistakes": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 240}}, "example": {"type": "string", "maxLength": 900}}}
+_NOTES = """You read pages of the official docs and write a cheat sheet for somebody who has to write code with this TODAY. He knows what it is and what it is good for: he wants to know what to TYPE. Only what stands on the pages, nothing from memory.
+tasks = jobs that come up in daily work, the most frequent first. need = the job, beginning with a verb ("Show three columns that become one on a phone"). code = the shortest code that does it, copied from a page letter by letter, with its line breaks, complete enough to paste.
+mistakes = what people often type wrongly, and what to type instead, both in `backticks`.
+Never a definition, a history, a reason why it is good, or how it works inside."""  # user, 27 December: "learn the practice not 'tailwind help u design ur website'"
+_NOTE_FORM = {"type": "object", "additionalProperties": False, "required": ["tasks", "mistakes"], "properties": {
+    "tasks": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["need", "code"], "properties": {"need": {"type": "string", "maxLength": 110}, "code": {"type": "string", "maxLength": 420}}}},
+    "mistakes": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 240}}}}
+
+
+def _bare(code):
+    return re.sub(r"\s+", "", code)
 
 
 def _true(line, text):
     """Every name in `backticks` really stands on a page."""
-    return all(re.sub(r"\s+", "", code) in text for code in re.findall(r"`([^`]+)`", line))
+    return all(_bare(code) in text for code in re.findall(r"`([^`]+)`", line))
+
+
+def _copied(code, text):
+    """Every line of it really stands on a page."""
+    lines = [_bare(line) for line in code.splitlines() if len(_bare(line)) > 3]
+    return bool(lines) and all(line in text for line in lines)
 
 
 def _skill(name, what, pages):
-    everything = re.sub(r"\s+", "", "\n".join(t for _, t in pages))
-    rules, mistakes, examples = [], [], []
+    everything = _bare("\n".join(t for _, t in pages))
+    tasks, mistakes = [], []
     for i in range(0, len(pages), 3):
         _stop_here()
-        got = llm.form([{"role": "system", "content": _NOTES}, {"role": "user", "content": f"Subject: {what}\n\n" + "\n\n".join(f"=== {s} ===\n{t}" for s, t in pages[i:i + 3])}], _NOTE_FORM, 1600)
-        rules += [r for r in got["rules"] if _true(r, everything)]
-        mistakes += [m for m in got["mistakes"] if _true(m, everything)]
-        if got["example"].strip() and re.sub(r"\s+", "", got["example"].strip().strip("`"))[10:60] in everything:
-            examples.append(got["example"].strip().strip("`").strip())
-    if len(rules) < 3:
+        got = llm.form([{"role": "system", "content": _NOTES}, {"role": "user", "content": f"Subject: {what}\n\n" + "\n\n".join(f"=== {s} ===\n{t}" for s, t in pages[i:i + 3])}], _NOTE_FORM, 2200)
+        for task in got["tasks"]:
+            task["code"] = re.sub(r"^\s*```.*\n?|\n?```\s*$", "", task["code"]).strip("\n")
+        tasks += [t for t in got["tasks"] if _copied(t["code"], everything)]
+        mistakes += [m for m in got["mistakes"] if "`" in m and _true(m, everything)]
+    if len(tasks) < 3:
         raise No(f"I didn't get enough out of the docs of {what}, sir.")
-    keep = llm.form([{"role": "system", "content": "Choose the notes that help most: what is new, surprising or often done wrong. Leave out what every programmer knows, and what says the same twice. Give their numbers, the most important first."},
-                     {"role": "user", "content": "RULES\n" + "\n".join(f"{n} {r}" for n, r in enumerate(rules)) + "\n\nMISTAKES\n" + "\n".join(f"{n} {m}" for n, m in enumerate(mistakes))}],
-                    {"type": "object", "additionalProperties": False, "required": ["rules", "mistakes"], "properties": {"rules": {"type": "array", "minItems": 3, "maxItems": 12, "items": {"type": "integer", "minimum": 0, "maximum": len(rules) - 1}},
+    keep = llm.form([{"role": "system", "content": "Choose what helps most at work: the jobs that come up most often. Leave out what does the same twice. Give their numbers, the most useful first."},
+                     {"role": "user", "content": "TASKS\n" + "\n".join(f"{n} {t['need']}" for n, t in enumerate(tasks)) + "\n\nMISTAKES\n" + "\n".join(f"{n} {m}" for n, m in enumerate(mistakes))}],
+                    {"type": "object", "additionalProperties": False, "required": ["tasks", "mistakes"], "properties": {"tasks": {"type": "array", "minItems": 3, "maxItems": 10, "items": {"type": "integer", "minimum": 0, "maximum": len(tasks) - 1}},
                                                                                                                          "mistakes": {"type": "array", "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": max(0, len(mistakes) - 1)}}}}, 200)
-    bad = [mistakes[n] for n in dict.fromkeys(keep["mistakes"]) if n < len(mistakes)]
-    return (f"---\nname: {name}\ndescription: What the official docs say about {what}. Read before writing code with it.\n---\n# {what}\n\n## What matters most\n" + "\n".join(f"- {rules[n]}" for n in dict.fromkeys(keep["rules"]))
-            + ("\n\n## Mistakes made often\n" + "\n".join(f"- {m}" for m in bad) if bad else "") + (f"\n\n## The usual way\n```\n{min(examples, key=len)}\n```" if examples else "") + "\n")
+    good, bad = [tasks[n] for n in dict.fromkeys(keep["tasks"])], [mistakes[n] for n in dict.fromkeys(keep["mistakes"]) if n < len(mistakes)]
+    return (f"---\nname: {name}\ndescription: How to do the everyday jobs with {what}, with code from the official docs. Read before writing code with it.\n---\n# {what}\n\n"
+            + "\n\n".join(f"## {t['need']}\n```\n{t['code']}\n```" for t in good) + ("\n\n## Typed wrongly often\n" + "\n".join(f"- {m}" for m in bad) if bad else "") + "\n")
 
 
 def _helps(what, pages, skill):
@@ -146,7 +159,7 @@ def _helps(what, pages, skill):
     text = "\n\n".join(t[:2600] for _, t in pages[:6])
     form = {"type": "object", "additionalProperties": False, "required": ["questions"], "properties": {"questions": {"type": "array", "minItems": 6, "maxItems": 10, "items": {
         "type": "object", "additionalProperties": False, "required": ["question", "right", "wrong"], "properties": {"question": {"type": "string", "maxLength": 220}, "right": {"type": "string", "maxLength": 120}, "wrong": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string", "maxLength": 120}}}}}}}
-    asked = llm.form([{"role": "system", "content": "Make exam questions about daily work with this subject, from these pages. One answer is right, three are wrong but look right to somebody who only knows an older version."}, {"role": "user", "content": f"{what}\n\n{text}"}], form, 2600)["questions"]
+    asked = llm.form([{"role": "system", "content": "Make exam questions from these pages. Each one is a job at work (\"You want ... What do you write?\") and every answer is code, never a definition. One answer is right, three are wrong but look right to somebody who only knows an older version."}, {"role": "user", "content": f"{what}\n\n{text}"}], form, 2600)["questions"]
     score = []
     for notes in ("", skill):
         right = 0
@@ -172,7 +185,7 @@ def ask_learn(what):
     if "learn" in busy:
         raise No(f"I'm still {busy['learn']}, sir. One subject at a time.")
     if tag and (not version or version <= STUDIED.get(tag, version)):
-        return f"Shall I learn {tag}{f', about {focus}' if focus else ''}, from the docs on this computer, sir? Yes or no?"
+        return ""  # nothing leaves this computer: nothing to ask
     return f"I have no docs of {focus or tag}{f' {version}' if version else ''} here. Shall I read them on GitHub, sir?"
 
 
@@ -181,6 +194,8 @@ def learn(what):
     name, tag, focus, version = _subject(what)
     online = not tag or bool(version and version > STUDIED.get(tag, version))
     said = f"{tag} {focus}".strip() if tag else focus
+    if busy.get("learn") == f"learning {said}":
+        return ""  # "Tailwind" and "Child Wind" in one sentence are the same subject
     behind("learn", f"learning {said}", lambda: study(name, tag, focus, version, online))
     return f"I'll study {said}, sir."
 
@@ -250,7 +265,7 @@ def named(text):
 def notes(text):
     """For an answer: his skill and the best page of the docs, when the sentence names a subject he has docs of."""
     low = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} "
-    out = [read(f"{SKILLS}/{n}/SKILL.md")[:3000] for n in skills_for(text)[:1]]
+    out = [read(f"{SKILLS}/{n}/SKILL.md")[:4000] for n in skills_for(text)[:1]]
     alone.asked_about(text, tag := named(text))
     if tag:
         page = docs.main([tag, *(w for w in low.split() if w not in tag.split("-") and w not in ("js", "jarvis", "please", "tell", "explain"))], DB)

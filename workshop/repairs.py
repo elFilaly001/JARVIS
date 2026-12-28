@@ -38,4 +38,4 @@ def known(error):
 def before(who):
     """What he did wrong in earlier jobs, told BEFORE he starts: the most frequent and newest, five short lines."""
     rows = sorted((r for r in read_json(FILE, []) if r.get("who", "coder") == who), key=lambda r: (r.get("times", 1), r["day"]))[-5:]
-    return "\n\nMistakes you made in earlier work and that had to be repaired. Don't make them again:\n" + "\n".join(f"- {' '.join(r['error'].split())[:220]}" for r in reversed(rows)) if rows else ""
+    return "\n\nMistakes you made in earlier work and that had to be repaired. Don't make them again. They are done and over: never look for them in the files, never repair what your order doesn't name:\n" + "\n".join(f"- {' '.join(r['error'].split())[:220]}" for r in reversed(rows)) if rows else ""

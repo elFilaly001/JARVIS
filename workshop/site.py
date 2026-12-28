@@ -3,7 +3,8 @@
     plan(said, answers, tell)       what is asked for, as a form: name, pages, things, rules, and what he must be asked
     set_up(plan, folder)            the fixed base with its packages; Refused says why not
     brief_problem / design_problem / code_problem (folder, ...)    "" or what is wrong, in words for the one who made it
-    dress(folder)                   app/globals.css, app/fonts.ts and the pictures from design.json
+    dress(folder)                   app/globals.css and app/fonts.ts from design.json
+    pictures(folder, tell)          the photos and icons of design.json, from the internet
     translate(folder)               fr.json and ar.json from en.json: only what is new or changed
 """
 import colorsys
@@ -17,16 +18,19 @@ import subprocess
 from body.common import STATE, read, read_json, write_json
 from brain import llm
 
+from . import photos
 from .cage import SETTINGS
 from .job import Refused
+from .logo import chroma
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-START, PICTURES, USED = f"{HERE}/start/next", f"{HERE}/pictures", f"{STATE}/designs.json"
+START, USED = f"{HERE}/start/next", f"{STATE}/designs.json"
 NAMES = {"en": "English", "fr": "French", "ar": "Arabic"}
 FONTS = {"public-sans": "100 900", "schibsted-grotesk": "400 900", "bricolage-grotesque": "200 800", "big-shoulders-display": "100 900", "anton": "400"}  # the weights in each file
+KINDS = ["company", "shop", "place", "personal", "tool"]
 _TEXT = {"type": "string", "maxLength": 200}
-_FORM = {"type": "object", "additionalProperties": False, "required": ["name", "business", "login", "pages", "things", "rules", "parts", "languages", "ask", "say"], "properties": {
-    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,38}$"}, "business": _TEXT, "login": {"type": "boolean"},
+_FORM = {"type": "object", "additionalProperties": False, "required": ["name", "kind", "business", "login", "pages", "things", "rules", "parts", "languages", "ask", "say"], "properties": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,38}$"}, "kind": {"enum": KINDS}, "business": _TEXT, "login": {"type": "boolean"},
     "pages": {"type": "array", "minItems": 1, "maxItems": 9, "items": {"type": "object", "additionalProperties": False, "required": ["path", "does", "who"], "properties": {
         "path": {"type": "string", "pattern": "^/([a-z][a-z0-9-]*(/([a-z][a-z0-9-]*|\\[id\\]))*)?$"}, "does": _TEXT, "who": {"enum": ["everyone", "account", "admin"]}}}},
     "things": {"type": "array", "maxItems": 5, "items": {"type": "object", "additionalProperties": False, "required": ["table", "fields"], "properties": {
@@ -38,6 +42,7 @@ _FORM = {"type": "object", "additionalProperties": False, "required": ["name", "
     "ask": {"type": "array", "maxItems": 2, "items": _TEXT}, "say": {"type": "string", "maxLength": 330}}}
 _PLAN = """You plan a website with the man who wants it. Fill in the form. It is built with Next.js and a small database.
 name = the folder: lower case with dashes, from the name he gave, else from the business ("garage").
+kind = company (a firm, office, agency, bank, clinic, factory, lawyer: it sells trust), shop (sells things), place (people go there: a restaurant, a garage, a hotel), personal (one person), tool (people work with it).
 business = what it is for, in one sentence, with everything he said about it.
 login = true only when visitors need an account of their own, or the owner must see or change data on the site. A booking or an order without an account is fine when he did not ask for accounts; then the owner still needs login to see them.
 pages = what this business needs and nothing more: the home page "/", then usually 2 to 5 others. With login: "/login" and "/register" (everyone). The page where the owner sees what came in: who = admin. What belongs to one visitor: who = account.
@@ -72,7 +77,7 @@ def fixed():
 
 def install(folder):
     """The packages of package.json, only from what is on this computer: nothing is downloaded, and no package runs a program of its own."""
-    done = subprocess.run(["pnpm", "install", "--offline", "--ignore-scripts", "--package-import-method=copy"], cwd=folder, capture_output=True, text=True, timeout=300, env={**os.environ, "CI": "1", "NO_COLOR": "1"})
+    done = subprocess.run(["pnpm", "install", "--offline", "--ignore-scripts", "--no-frozen-lockfile", "--package-import-method=copy"], cwd=folder, capture_output=True, text=True, timeout=300, env={**os.environ, "CI": "1", "NO_COLOR": "1"})
     if done.returncode:
         missing = re.search(r"(?:Failed to resolve|No matching version|ERR_PNPM_NO_OFFLINE_\w+)[^\n]*", done.stdout + done.stderr)
         raise Refused(f"a package isn't on this computer yet: {missing[0][:160] if missing else (done.stdout + done.stderr).strip()[-200:]}")
@@ -118,6 +123,16 @@ def _texts(messages):
     return {f"{group}.{key}": text for group, rows in messages.items() if isinstance(rows, dict) for key, text in rows.items()}
 
 
+_FACTS = (("a phone number", r"\+?\d[\d ().-]{7,}\d"), ("a price", r"(?:[$€£]|\b(?:MAD|DH|EUR|USD)\b)\s?\d+|\d+\s?(?:[$€£]|\b(?:MAD|DH|EUR|USD|dirhams?|euros?|dollars?)\b)"), ("a year or a number of years", r"\b(?:since|est\.?|founded in)\s+\d{4}|\b\d+\+?\s+years\b"),
+                         ("a number of customers", r"\b\d[\d,.]*\+?\s+(?:happy|satisfied|customers|clients|reviews)\b"), ("opening hours", r"\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b.{0,12}\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b"), ("an email address", r"\b[\w.]+@(?!example\.com)[\w-]+\.\w+"))
+_FACTS += (("an address", r"\b\d{1,4},? (?:[A-Z][\w'-]+ ){1,3}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Square)\b"), ("opening hours", r"\b\d{1,2}[:h]\d\d\s?(?:-|–|to|until)\s?\d{1,2}[:h]\d\d\b"))
+
+
+def invented(text, known):
+    """A fact in a text that nobody told: 'a phone number nobody told you: "..."', or "". The coder made some up for a line of facts (27 December), so not only the texts of the writer are looked at."""
+    return next((f'{what} nobody told you: "{m[0]}"' for what, rx in _FACTS if (m := re.search(rx, text, re.I)) and m[0].lower() not in known), "")
+
+
 def brief_problem(folder, said):
     """Is the brief whole, are the texts in order, and is no fact made up?"""
     asked, brief = read_json(f"{folder}/plan.json", {}), read(f"{folder}/brief.md")
@@ -143,10 +158,8 @@ def brief_problem(folder, said):
     for key, text in _texts(messages).items():
         if key.startswith("account.") or key.startswith("site.") and key not in ("site.name", "site.description"):
             continue
-        for what, rx in (("a phone number", r"\+?\d[\d ().-]{7,}\d"), ("a price", r"(?:[$€£]|\b(?:MAD|DH|EUR|USD)\b)\s?\d+|\d+\s?(?:[$€£]|\b(?:MAD|DH|EUR|USD|dirhams?|euros?|dollars?)\b)"), ("a year or a number of years", r"\b(?:since|est\.?|founded in)\s+\d{4}|\b\d+\+?\s+years\b"),
-                         ("a number of customers", r"\b\d[\d,.]*\+?\s+(?:happy|satisfied|customers|clients|reviews)\b"), ("opening hours", r"\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b.{0,12}\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b"), ("an email address", r"\b[\w.]+@(?!example\.com)[\w-]+\.\w+")):
-            if (m := re.search(rx, text, re.I)) and m[0].lower() not in known:
-                return f'{key} in messages/en.json holds {what} nobody told you: "{m[0]}". Write a gap in square brackets, and a line under Open in brief.md'
+        if made_up := invented(text, known):
+            return f"{key} in messages/en.json holds {made_up}. Write a gap in square brackets, and a line under Open in brief.md"
         if m := re.search(r"\b(?:unlock|elevate|seamless\w*|one-stop|got you covered|state-of-the-art|cutting-edge|unleash)\b|!|[\U0001F300-\U0001FAFF]", text, re.I):
             return f'{key} in messages/en.json sounds like an advert ("{m[0]}"). Write what a real business would print'
     return ""
@@ -169,9 +182,96 @@ def _hue(colour):
     return h * 360, s
 
 
-def used():
-    """The looks of the last sites, for the designer: he may not make the same one again."""
-    return "\n".join(f"- {d['name']}: accent {d['accent']}, titles in {d['title']}, pictures {', '.join(d['pictures'])}. {d['look']}" for d in read_json(USED, [])[-6:])
+def colours_problem(design, logo=()):
+    """His taste (27 December): two or three colours at most, and those of the logo. White, black and greys carry the page; beside them there is ONE colour, or those of the logo."""
+    strong = {k: c for k, c in (design.get("colours") or {}).items() if chroma(c) > 0.16}
+    main = [design["colours"]["accent"], *logo]
+    far = lambda a, b: min(abs(_hue(a)[0] - _hue(b)[0]), 360 - abs(_hue(a)[0] - _hue(b)[0]))  # noqa: E731
+    if logo and min(far(main[0], c) for c in logo) > 20:
+        return f"design.json: the accent {main[0]} is not a colour of the logo. The logo has {', '.join(logo)}: take one of them, darker or lighter when the contrast needs it"
+    if odd := next((k for k, c in strong.items() if min(far(c, m) for m in main) > 25), None):
+        return f"design.json: {odd} {strong[odd]} is one colour too many. He wants 2 to 3 at most: make it white, black, a grey, or a shade of the accent {main[0]}"
+    return ""
+
+
+def layouts():
+    """The names of the guide of the designer: (first screens, parts, logins). One list, for him and for the check."""
+    guide = read(f"{HERE}/skills/designer/SKILL.md")
+    return tuple(re.findall(r"^- `([a-z-]+)`:", re.split(rf"\n{head}[^\n]*:\n", guide)[1].split("\n\n")[0], re.M) for head in ("First screens", "Parts", "Login"))
+
+
+def layout(text, path="/"):
+    """A page of design.md as the names of its parts, from top to bottom."""
+    page = re.search(rf"^## (?:[^\n/]*[^\n/\w])?{path}`?\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return [n.strip(" `*:").lower() for n in re.findall(r"^### (.+)$", page[1], re.M)] if page else []
+
+
+def _before(asked):
+    return [d for d in read_json(USED, []) if d["name"] not in (asked["name"], asked.get("like")) and asked.get("like") != ANY]
+
+
+def free(name, page, said=""):
+    """{layout: what it is} for a new design of the home page or the login of a site that is there: never the one it has now."""
+    at = {"/": 0, "/login": 1, "/register": 1}.get(page)
+    if at is None:
+        return {}
+    guide, now = read(f"{HERE}/skills/designer/SKILL.md"), next((d for d in read_json(USED, []) if d["name"] == name), {})
+    has = (now.get("layout") or [""])[0] if at == 0 else now.get("door")
+    taken = _taken({"name": name, "like": like(said)})[at]
+    return {n: re.search(rf"^- `{n}`: (.+)$", guide, re.M)[1] for n in layouts()[at * 2] if n != has and n not in taken}
+
+
+def moved(name, page, new):
+    """A page of a site got another layout: the next one is compared with that."""
+    rows = read_json(USED, [])
+    for d in rows:
+        if d["name"] == name and new:
+            d.update({"layout": [new, *(d.get("layout") or [""])[1:]]} if page == "/" else {"door": new})
+    write_json(USED, rows)
+
+
+def _taken(asked):
+    """(first screens, logins) of the earlier sites. Two of each stay free, so that he can still choose: the oldest comes back first."""
+    firsts, _, logins = layouts()
+    before = _before(asked)
+    return [d["layout"][0] for d in before if d.get("layout")][2 - len(firsts):], [d["door"] for d in before if d.get("door")][2 - len(logins):]
+
+
+def layout_problem(asked, text):
+    """"i nevver want the same layout" (user, 27 December): compared with every site he ever made. A first screen or a login comes back only when nearly all the others were used since, and then with other parts.
+    The one way around it: he names the site himself ("like my garage"). One line for each remark."""
+    firsts, parts, logins = layouts()
+    now, door, found = layout(text), (layout(text, "/login") or [""])[0], []
+    if not now or now[0] not in firsts:
+        return f"design.md: the first heading ### under ## / must be the name of a first screen and nothing else: {', '.join(firsts)}"
+    found += [f'design.md: "### {n}" under ## / is not a part of your guide{" (it is a first screen)" if n in firsts else ""}. Only its name stands in the heading: {", ".join(parts)}' for n in now[1:] if n not in parts]
+    if len(now) < 3 or len(set(now)) < len(now):
+        found.append("design.md: the home page needs two parts or more under the first screen, and none of them twice")
+    taken, doors = _taken(asked)
+    if now[0] in taken:
+        found.append(f"design.md: an earlier site has the first screen {now[0]}. Still free: {', '.join(f for f in firsts if f not in taken)}. Choose by what the visitor came to do, and write what stands under it anew")
+    before = [d for d in _before(asked) if d.get("layout")]
+    for old in before:
+        same = [n for n in now[1:] if n in old["layout"]]
+        if len(same) * 2 > len(now) - 1 and (old in before[-3:] or old["layout"][0] == now[0]) or set(now[1:]) == set(old["layout"][1:]):
+            found.append(f"design.md: the home page has mostly the parts of {old['name']} ({', '.join(same)}). Keep at most half of them. Not used there: {', '.join(n for n in parts if n not in old['layout'])}")
+            break
+    if asked.get("login") and door not in logins:
+        found.append(f"design.md: the first heading ### under ## /login must be the name of a login and nothing else: {', '.join(logins)}")
+    elif asked.get("login") and door in doors:
+        found.append(f"design.md: an earlier site has the login {door}. Still free: {', '.join(n for n in logins if n not in doors)}")
+    return "\n".join(found)
+
+
+def used(asked):
+    """The earlier sites and what is still free, for the designer: he may not make the same one again."""
+    firsts, _, logins = layouts()
+    (taken, doors), before = _taken(asked), _before(asked)
+    if not before:
+        return "nothing yet"
+    rows = [f"- {d['name']}: accent {d['accent']}, titles in {d['title']}, pictures {', '.join(d['pictures'])}{', home page ' + ' > '.join(d['layout']) if d.get('layout') else ''}{', login ' + d['door'] if d.get('door') else ''}. {d['look']}" for d in before[-8:]]
+    return "\n".join([*rows, f"- FREE first screens: {', '.join(f for f in firsts if f not in taken)}", f"- FREE logins: {', '.join(n for n in logins if n not in doors)}", f"- TAKEN as first picture: {', '.join(dict.fromkeys(d['pictures'][0] for d in before[-8:] if d['pictures']))}",
+                      f"- TAKEN accents: {', '.join(d['accent'] for d in before[-4:])}, and shades of them"])
 
 
 def design_problem(folder, taste=True):
@@ -193,23 +293,33 @@ def design_problem(folder, taste=True):
     if not all(re.fullmatch(r"\d*\.?\d+(?:rem|px)|0", str(corners.get(c))) for c in ("box", "button")):
         return 'design.json: corners.box and corners.button are sizes like "0.25rem"'
     pictures = design.get("pictures") or []
-    if not pictures or any(not os.path.exists(f"{PICTURES}/{p}.svg") for p in pictures if isinstance(p, str)):
-        return "design.json: pictures holds one or more names from your guide"
+    if not isinstance(pictures, list) or len(pictures) > 6 or any(not isinstance(p, dict) or not re.fullmatch(r"[A-Za-z]+(?: [A-Za-z]+){1,4}", str(p.get("search"))) or not all(isinstance(p.get(k), int) and 200 <= p[k] <= 1920 for k in ("width", "height")) for p in pictures):
+        return 'design.json: pictures holds up to six like {"search": "mechanic car engine", "width": 1920, "height": 800}: 2 to 5 plain words, and the size of its place on a wide screen (200 to 1920)'
+    if not all(isinstance(i, str) and re.fullmatch(r"[A-Za-z]+(?: [A-Za-z]+){0,2}", i) for i in design.get("icons") or []) or len(design.get("icons") or []) > 8:
+        return 'design.json: icons holds up to eight like "clock"'
     if not taste:
         return ""
+    found = [colours_problem(design, asked.get("logo") or ()), *(layout_problem(asked, text).split("\n"))]  # all at once: told one by one, he had no try left for the last (27 December)
+    if asked.get("kind") == "company" and any(not re.fullmatch(r"0(?:\.0*)?(?:rem|px)?", str(corners[c])) for c in ("box", "button")):
+        found.append('design.json: this is a company: square corners, corners.box and corners.button are "0"')
     hue, strong = _hue(colours["accent"])
     if strong > 0.25 and 255 <= hue <= 320:
-        return "design.json: a purple accent is what every machine-made site has. Choose a colour that belongs to this business"
-    for old in [d for d in read_json(USED, []) if d["name"] != asked["name"]][-4:]:
+        found.append("design.json: a purple accent is what every machine-made site has. Choose a colour that belongs to this business")
+    before = _before(asked)
+    if pictures and (old := next((d for d in before[-8:] if d["pictures"][:1] == [pictures[0]["search"]]), None)):
+        found.append(f"design.json: the first picture \"{pictures[0]['search']}\" is the one of {old['name']}: look for something else")
+    for old in before[-4:]:
         other, was_strong = _hue(old["accent"])
-        near = min(abs(hue - other), 360 - abs(hue - other)) < 25 and strong > 0.15 and was_strong > 0.15
-        if near and old["title"] == fonts["title"] or pictures[0] == old["pictures"][0]:
-            return f"this looks like the site {old['name']} made before: take another first picture, and another accent colour or typeface"
-    if missing := [p["path"] for p in asked["pages"] if not re.search(rf"^##+ .*{re.escape(p['path'])}(?=[\s,:)`*]|$)", text, re.M)]:
-        return f"design.md has no heading ## {missing[0]}"
+        if min(abs(hue - other), 360 - abs(hue - other)) < 25 and strong > 0.15 and was_strong > 0.15 and old["title"] == fonts["title"]:
+            found.append(f"design.json: the accent {colours['accent']} with titles in {fonts['title']} is the look of {old['name']} ({old['accent']}): " + ("the colour comes from the logo, so take another typeface for the titles" if asked.get("logo") else "take a clearly different colour, not a shade of it"))
+            break
+    found += [f"design.md has no heading ## {p['path']}" for p in asked["pages"] if not re.search(rf"^##+ .*{re.escape(p['path'])}(?=[\s,:)`*]|$)", text, re.M)]
+    known = (json.dumps(asked) + read(f"{folder}/brief.md") + read(f"{folder}/messages/en.json")).lower()
+    if made_up := next((what for quoted in re.findall(r'"([^"\n]{4,150})"', text) if (what := invented(quoted, known))), ""):
+        found.append(f"design.md holds {made_up}. Nobody knows that yet: a gap in [square brackets]")
     if "## Everywhere" not in text:
-        return "design.md has no part ## Everywhere"
-    return ""
+        found.append("design.md has no part ## Everywhere")
+    return "\n".join(filter(None, found))
 
 
 def dress(folder, design=None):
@@ -232,21 +342,52 @@ def dress(folder, design=None):
                 shutil.copyfile(f"{START}/app/fonts/{name}{end}", there)
             elif os.path.exists(there):
                 os.remove(there)
-    os.makedirs(f"{folder}/public/pictures", exist_ok=True)
-    for name in design["pictures"]:
-        for end in (".svg", "-colour.svg"):
-            shutil.copyfile(f"{PICTURES}/{name}{end}", f"{folder}/public/pictures/{name}{end}")
+
+
+def pictures(folder, tell=lambda what: None):
+    """The photos and icons of the design, from the internet (user, 27 December: "stop using svg for images look them up in the internet"). The coder reads in design.md what lies there. Back comes what was not found."""
+    design, asked = read_json(f"{folder}/design.json", {}), read_json(f"{folder}/plan.json", {})
+    missing = photos.get(folder, design["pictures"], design.get("icons") or [], f"{asked.get('kind', '')} {json.dumps(asked['pages'])[:250]}", asked["name"], tell)
+    _write(f"{folder}/design.md", read(f"{folder}/design.md").rstrip() + "\n\n## The pictures that are there\n" + photos.there(folder))
+    return missing
+
+
+ANY = "*"
+
+
+def like(said):
+    """The earlier site he wants this one to look like, ANY when he leaves the layout to me ("do what u want with the layout"), or None. Only then a layout may come back."""
+    if re.search(r"\b(?:what(?:ever)?|anything|however|any (?:one|layout|design)) (?:you|u) (?:want|like|wish|prefer|think)|\bup to (?:you|u)\b|\byour choice\b|\b(?:you|u) (?:choose|decide|pick)\b", said, re.I) and re.search(r"\b(?:layouts?|designs?|looks?)\b", said, re.I):
+        return ANY
+    return next((d["name"] for d in read_json(USED, []) if re.search(rf"\b(?:like|same|copy)\b.*\b{re.escape(d['name']).replace('-', '[ -]')}\b", said, re.I)), None)
 
 
 def remember(folder):
-    design, asked = read_json(f"{folder}/design.json", {}), read_json(f"{folder}/plan.json", {})
-    write_json(USED, [*(d for d in read_json(USED, []) if d["name"] != asked["name"]), {"name": asked["name"], "accent": design["colours"]["accent"], "title": design["fonts"]["title"], "pictures": design["pictures"], "look": str(design.get("look", ""))[:150]}])
+    design, asked, text = read_json(f"{folder}/design.json", {}), read_json(f"{folder}/plan.json", {}), read(f"{folder}/design.md")
+    write_json(USED, [*(d for d in read_json(USED, []) if d["name"] != asked["name"]), {"name": asked["name"], "accent": design["colours"]["accent"], "title": design["fonts"]["title"], "pictures": [p["search"] for p in design["pictures"]], "look": str(design.get("look", ""))[:150], "layout": layout(text), "door": (layout(text, "/login") or [""])[0]}])
 
 
 # ---- the coder ----
+def style_problem(job):
+    """In a project of his that has Tailwind: no CSS that wasn't there before. "" when all is well."""
+    if '"tailwindcss"' not in read(f"{job.folder}/package.json"):
+        return ""
+    for rel, what in job.changes().items():
+        if what == "gone":
+            continue
+        old, new = read(f"{job.project}/{rel}") if what == "changed" else "", read(f"{job.folder}/{rel}")
+        if rel.endswith((".css", ".scss", ".sass", ".less")):
+            return f"{rel}: he never wants CSS. Take the change out again and write Tailwind classes in the component"
+        if rel.endswith((".tsx", ".jsx")) and (m := next((m for m in (r"<style\b", r"\bstyle=\{\{", r"\bstyled\.", r"<select\b") if len(re.findall(m, new)) > len(re.findall(m, old))), None)):
+            return f"{rel}: holds a new {re.search(m, new)[0]}. " + ("Not the raw dropdown of the browser: use the select of this project's own components, or build one that takes its design" if "select" in m else "He never wants CSS: write Tailwind classes")
+    return ""
+
+
 _COLOURS = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose"
 _RULES = [
     (r"<style\b|@apply\b", "holds CSS of its own: Tailwind classes in the component only"),
+    (r"<(?:select|option|datalist)\b", "uses the raw list of the browser, which takes no design: <Choice name label options defaultValue error /> from '@/components/site/choice'"),
+    (r"<Drawing\b|<svg\b", "draws a picture: a real <Photo> from '@/components/site/photo' or an <Icon> from '@/components/site/icon', with the names that are there"),
     (r"\bstyle=\{\{", "uses style={{...}}: write Tailwind classes"),
     (r"\bbackdrop-blur|\bblur-(?:2xl|3xl|\[)|\bbg-clip-text\b|\banimate-(?:bounce|ping|pulse)\b|\bshadow-\w+-\d{3}\b", "has a glow, frosted glass, gradient text or a blinking part: the owner hates that"),
     (rf"\b(?:bg|text|border|from|to|via|ring|fill|stroke|outline|divide|accent)-(?:{_COLOURS})-\d{{2,3}}\b|\b(?:bg|text|border|from|to|via)-\[#", "uses a colour that is not in the theme: bg-paper, bg-surface, bg-accent, bg-dark, text-ink, text-quiet, text-bad, border-line"),
@@ -263,7 +404,7 @@ _WORDS = re.compile(r">\s*([A-Z][a-z]+(?:[ ,.'’:;-]+[\w’']+)*[.?:]?|[A-Za-z]
 
 def code_problem(folder, only=None):
     """What the compiler can't see: rules of the project and the owner's taste. The first few, with file and line."""
-    keep, found = set(fixed()), []
+    keep, found = {*fixed(), *(f"components/site/{n}" for n in os.listdir(f"{HERE}/start/parts"))}, []
     for base, dirs, names in os.walk(folder):
         dirs[:] = [d for d in dirs if d not in ("node_modules", ".next", ".trial") and os.path.join(base, d) != os.path.join(folder, "data")]
         for name in names:
@@ -295,6 +436,8 @@ def code_problem(folder, only=None):
                 if len(re.findall(r"rounded-box", near)) >= 3:
                     found.append(f"{rel}: three equal boxes in a row. Make the parts different from each other")
                     break
+    if asked := read(f"{folder}/plan.json"):  # only while the site is being made: later he fills in his real ones
+        found = [f"messages/en.json, {key}: holds {what}. Write a gap in [square brackets]" for key, text in _texts(read_json(f"{folder}/messages/en.json", {})).items() if not key.startswith("account.") and (what := invented(text, asked.lower()))] + found
     return "\n".join(found[:8])
 
 

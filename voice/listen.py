@@ -29,6 +29,7 @@ os.environ.update(HF_HOME=os.path.join(MODELS, "hf"), HF_HUB_OFFLINE="1")  # bef
 
 RATE, FRAME = 16000, 1280  # 80 ms, what the wake word model expects
 EARLY = 0.45  # seconds of quiet after which the words so far are looked at
+SURE = 0.6  # a sign of his name this strong counts with any word in it
 PUSH, FIRST = 4.0, 0.4  # how much likelier a piece of a word he expects counts; its first piece gets this share. More makes him invent words
 _CUT = re.compile(r"\b(?:[jch]a\w{0,3}|jer|char|ner|ser)(?:v|b|f)\w*\W*(?:\w+\W+)?(?:st[aou][bp]\w*|quiet|enough|silence|shut\s+up)|\bja\w*v\w*st[aou]\w*", re.I)
 _CALLED = re.compile(r"\b(?:jarvis|jarvus|jarvas|javis|jervis|jarves|charvis)\b", re.I)
@@ -105,6 +106,7 @@ class Ears:
         self.expect([*SETTINGS["hear"], *names])
         from .who import Who
         self.who, self.other, self._refused = Who(), lambda sound: None, 0
+        self.whole = lambda text: False  # is this a complete order, so that he needn't wait for more? ("open Spotify"; jarvis.py knows)
         self.loud = lambda decibels: None  # how loud he speaks, for the sign on the screen
         self.mic, self.score, self.cut, self._volume_at = None, 0.0, False, 0.0
 
@@ -204,15 +206,18 @@ class Ears:
         self._fresh()
         self.vad.reset_states()
         ring, looked = collections.deque(maxlen=50), time.time()  # the last 4 seconds
-        length = quiet = beat = calm = 0  # frames of the sentence so far, of quiet at its end; what a new weak sign has to beat, for so many frames
+        length = quiet = beat = calm = doubt = 0  # frames of the sentence so far, of quiet at its end; what a new weak sign has to beat, for so many frames
         hit = None  # [frames since a weak sign, how strong]
         while True:
             ring.append(frame := mic.read())
             top = float(max(self.wake.predict(frame).values(), default=0.0))
-            if top >= SETTINGS["wake"]:
+            doubt = max(0, doubt - 1)
+            if top >= SETTINGS["wake"] and not doubt and self._called(ring, top, unsure):
                 self.score = top
                 seen()
                 return self._rest(stop, list(ring)[-min(len(ring), max(length + 4, 20)):])
+            if top >= SETTINGS["wake"] and not doubt:
+                doubt = 6  # refused: not read again at every piece; as a weak sign it gets its second look below
             calm = max(0, calm - 1)
             if (speech := self._speech(frame)) or length:
                 length, quiet = length + 1, 0 if speech else quiet + 1
@@ -242,10 +247,20 @@ class Ears:
                 if stop() or news():
                     return None
 
+    def _called(self, ring, top, unsure):
+        """A strong sign is read too: 2 of 72 noises gave one, without a word in them. In all 15 real calls with a strong sign his name could be read at that moment. A very strong one needs only some word: his name is often written wrongly."""
+        heard = self.words(self._clear(list(ring)[-20:]), for_name=True)
+        if name.after(heard) is not None or top >= SURE and heard:
+            return True
+        unsure(f"{heard or 'a noise'} [{top:.2f}]")
+        return False
+
     def _rest(self, stop, before, rest=""):
         """What he said together with the name: "Jarvis, open Spotify" is one breath."""
-        self._after = sound = self._record(stop, SETTINGS["first_wait"])
-        whole = self.words(np.concatenate([self._joined(before), sound]) if sound is not None else self._joined(before))
+        self._after = sound = self._record(stop, SETTINGS["first_wait"], front=before)
+        if self._known and self._complete(self._known):
+            return self._known
+        whole = self._known or self.words(np.concatenate([self._joined(before), sound]) if sound is not None else self._joined(before))
         after = name.after(whole)
         if after is None:
             after = name.almost(whole)
@@ -258,7 +273,6 @@ class Ears:
         """Another voice is passed over, he goes on listening for the rest of the time."""
         end = time.time() + wait
         while (left := end - time.time()) > 0:
-            self._known = None
             sound = self._record(stop, left)
             if sound is None:
                 return ""
@@ -274,8 +288,12 @@ class Ears:
     _known, _over, _after = None, (), None
     whole = staticmethod(lambda text: False)  # one more test for "that is all of it"
 
-    def _record(self, stop, wait, most=15):
-        """One sentence. It ends after a second of quiet, or sooner when it is a complete short order."""
+    def _complete(self, order):
+        return bool(name.WHOLE.match(order)) or self.whole(order)
+
+    def _record(self, stop, wait, most=15, front=()):
+        """One sentence. It ends after a second of quiet, or sooner when it is a complete short order. front = the frames with his name: "Jarvis, open Spotify" is one breath and is read as one."""
+        self._known = None
         mic, tail = self.open(), SETTINGS["end_silence"]
         frames, before, started, quiet, looked, began = [], [], False, 0.0, False, time.time()
         self.vad.reset_states()
@@ -294,8 +312,12 @@ class Ears:
                 frames.append(frame)
             before = [*before[-2:], frame]
             if started and not looked and quiet >= EARLY:
-                looked, self._known = True, self.words(self._joined(frames))
-                if name.WHOLE.match(self._known) or self.whole(self._known):
+                looked, self._known = True, self.words(self._joined([*front, *frames]))
+                order = name.after(self._known) or self._known
+                if front and not self._complete(order) and name.after(self._known) is None:  # his name was read as "Java": only what came after it
+                    order = self.words(self._joined(frames))
+                if self._complete(order):
+                    self._known = order
                     break
             if started and quiet >= tail or not started and time.time() - began > wait or time.time() - began > most:
                 break

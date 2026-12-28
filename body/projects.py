@@ -170,7 +170,7 @@ def ask_start(name):
         return phone.ask(name)
     if not parts(folder) and not phone.app_of(folder):
         raise No(f"I see nothing in {name} that I can start, sir.")
-    return f"Shall I start {name}, sir? Yes or no?"
+    return ""
 
 
 @does("project.start")
@@ -208,7 +208,7 @@ def ask_stop(name):
     name, folder = pick(name)
     if not ports_of(folder) and not any(map(_of, _bases(folder))):
         raise No(f"Nothing of {name} is running, sir.")
-    return f"Shall I stop {name}, sir? Yes or no?"
+    return ""
 
 
 @does("project.stop")
@@ -271,7 +271,7 @@ def ask_migrate(name):
         raise No(f"I can't see which database {name} uses, sir: it isn't in a Docker on my list. Type {LINES['migrate'].split(' --name')[0]} there yourself.")
     if not _all_up(base):
         raise No(f"The database of {name} isn't running, sir. Start its Docker first.")
-    return f"This changes the tables in the database of {name}. Shall I run the migration, sir? Yes or no?"
+    return f"This changes the tables in the database of {name}. Shall I run the migration, sir?"
 
 
 @does("terminal.migrate")

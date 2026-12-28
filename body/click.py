@@ -151,7 +151,7 @@ def click(what):
     if may == "no":
         raise No(f"I found {words or 'it'}, sir, but money, accounts, adverts and deleting I leave to you.")
     if may == "ask":
-        later(f"I found {words or 'something'}, sir. Shall I press it? Yes or no?", lambda: _press(window, rgb, cut, box))
+        later(f"I found {words or 'something'}, sir. Shall I press it?", lambda: _press(window, rgb, cut, box))
         return ""
     return _press(window, rgb, cut, box)
 

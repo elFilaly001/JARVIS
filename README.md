@@ -39,11 +39,11 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
 | Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?" |
 
-He asks once before he starts, stops, writes or deletes something: "Shall I start the garage, sir? Yes or no?". The music stays low until you answered, and a "yes" up to 40 seconds late still counts.
+What you order clearly he does at once. He asks only when there is a reason: it can't be undone, it needs the internet, it goes into your project, or he isn't sure what you said ("Shall I ..., sir?"). The music stays low until you answered, and a "yes" up to 40 seconds late still counts.
 While he speaks, "Jarvis, stop" silences him. What you said twice in the same words he does at once the third time, without thinking.
 "Stop Taxi" stops everything of it: website, phone app, database and emulator.
 While a game or a call runs, his microphone is closed and Qwen4 leaves the graphics card.
-When he has to think longer than a second he says "One moment, sir.", so you know he heard you.
+"Open" or "close" and the name of an app or a website he does without thinking, in about a second. When he has to think longer than a second he says "One moment, sir.", so you know he heard you.
 
 When "e4" sounds like "a4" he asks; "echo four" and "alpha four" are always clear.
 He clicks nowhere else than in those three. What costs money, signs in or out, deletes or is an advert he never presses; "resign", "draw" and posting something he asks first.
@@ -75,12 +75,19 @@ He clicks nowhere else than in those three. What costs money, signs in or out, d
 You can read and change all of them.
 
 ## How a website is made
-1. He tells you the plan in two sentences and asks once.
+1. He tells you the plan in two sentences and begins. He asks first only when you said it as a question ("can you build ...?").
 2. A writer makes the texts, a designer the look, a coder the pages, one at a time. The project set-up, the database door and the login are ready code.
 3. Code decides whether it is finished: it opens every page in a real browser, sends every form, asks for the same thing six times at the same moment, and tries to get in as a stranger. It also looks as a visitor does: can I see what I chose, do I see that it worked, must I type it all again after a refusal?
 4. It goes into a new folder in Documents with a `jarvis.md` that says what it is and what is still open. "Undo it" puts it in the trash.
 
-A project you have already is worked on in a copy. You hear what changed, "show me" opens the lines, and only your yes brings it in.
+A project you have already is worked on in a copy. You hear what changed, "show me" opens the lines, and only your yes brings it in. Only a new design for one page ("change the design of the login page") goes in by itself as soon as it works; "undo it" takes it back.
+
+**Adding to a site.** "Add a chart to the admin page", "add a table", "add a calendar under the form", "add a gallery", "add a login", also questions, prices, reviews or a search. Each takes the colours, letters and corners of that site and shows its real data. He asks once, when it is finished, whether it may go in.
+
+**Photos and icons.** Real photos from the internet, never drawings: from Pixabay, Pexels and Openverse, icons from Iconify. He looks at them, and of the good ones he takes the one closest in size to its place. Also "use real photos on the home page of garage".
+Only general words like "car engine" go out, never your name or your project. For Pixabay he needs a key: make a free account there, open pixabay.com/api/docs and paste the key into `state/pixabay.key` (Pexels the same way in `state/pexels.key`, when it gives out keys again). Without it he has only Openverse, with ten searches a day. Where each photo is from stands in `public/pictures/credits.json` of the site.
+
+**Layouts.** No site gets the layout of an earlier one. It may come back only when you ask for it ("like my garage") or leave it to him ("do what you want with the layout"). "Change the layout" gives a site another one.
 
 ## The workshop
 Here the coding agent Pi works, with Qwen4 on your own graphics card. It works in a cage: it sees one folder, a COPY of the project, and nothing
@@ -97,6 +104,7 @@ only your yes brings it over. "Undo it" puts everything back.
 | Qwen4 itself: 28 GB of files, and `download.sh` to get them again | `~/Models/qwen4/` |
 | What Pi knows of each subject, one page each | `workshop/skills/` |
 | The attempts to break out, which must all fail | `test/cage_test.py` |
+| When he stops listening, with artificial voices and no sound | `test/ears_test.py` |
 
 ```bash
 cd ~/Documents/JARVIS && python3 test/cage_test.py

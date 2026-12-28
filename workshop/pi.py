@@ -114,7 +114,7 @@ class Step:
                     self.doing = f"{record['toolName']} {what}"[:160]
                     self.tell(f"{record['toolName']} {json.dumps(args, ensure_ascii=False)[:700]}")
                     call = json.dumps([record["toolName"], args], sort_keys=True)
-                    if record["toolName"] in ("edit", "write"):
+                    if record["toolName"] in ("edit", "write") and call not in same:  # the very same text again is no change: a designer once wrote one file thirty times
                         same.clear()  # after a change it may be worth another look
                     same[call] += 1
                     if same[call] == 3 and max(same.values()) == 3 and list(same.values()).count(3) == 1:  # a model that reads the same file for ever: told once, stopped when it doesn't help

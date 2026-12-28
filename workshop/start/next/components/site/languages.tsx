@@ -1,6 +1,7 @@
 'use client'
 
 import { useLocale, useTranslations } from 'next-intl'
+import { Choice } from '@/components/site/choice'
 import { usePathname, useRouter } from '@/i18n/navigation'
 import { routing } from '@/i18n/routing'
 import { cn } from '@/lib/cn'
@@ -17,9 +18,7 @@ export function Languages({ className }: { className?: string }) {
   const path = usePathname()
   const router = useRouter()
   return (
-    <select aria-label={t('language')} value={locale} onChange={(event) => router.replace(path, { locale: event.target.value as typeof locale })}
-      className={cn('h-10 rounded-button border border-line bg-transparent px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', className)}>
-      {routing.locales.map((one) => <option key={one} value={one} lang={one} className="bg-surface text-ink">{nameOf(one)}</option>)}
-    </select>
+    <Choice quiet name="language" label={t('language')} defaultValue={locale} className={cn('w-32 text-sm', className)} options={routing.locales.map((one) => ({ value: one, label: nameOf(one), lang: one }))}
+      onChoose={(one) => router.replace(path, { locale: one as typeof locale })} />
   )
 }

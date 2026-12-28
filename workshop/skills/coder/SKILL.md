@@ -9,7 +9,7 @@ One part at a time. Before you write, read `brief.md`, `design.md` and the files
 ## What is there already. Call it, never change it
 - `lib/db.ts`: `all<T>(sql, ...values)`, `get<T>(...)`, `run(...)` → `{ id, changes }`, `together(() => ...)`, `isTaken(error)`. SQLite, synchronous.
 - `lib/accounts.ts`: `requireAccount()`, `requireAdmin()`, `currentAccount()` → `{ id, email, name, role }`. `lib/account-actions.ts`: `login`, `register`, `logout` for forms. `lib/account-state.ts`: `noErrors`.
-- `components/site/`: `<Menu>` (links of the header; floats on a phone), `<Languages>`, `<Drawing name="car" className="absolute inset-0" />`, `<Reveal>` (comes in when scrolled to).
+- `components/site/`: `<Menu>` (links of the header; floats on a phone), `<Languages>`, `<Choice name label options={[{ value, label }]} defaultValue error />` (a list to choose from), `<Photo name="..." label={t('...')} focus="object-center" first className="absolute inset-0" />` (`first` for the one of the hero), `<Icon name="..." className="size-6" />`; the names that are there stand at the end of `design.md`, `<Reveal>` (comes in when scrolled to).
 - `i18n/navigation.ts`: `Link`, `redirect({ href, locale })`, `usePathname`, `useRouter`. ALWAYS these, never those of `next/link` and `next/navigation` (`notFound` is from `next/navigation`).
 - `app/[locale]/layout.tsx` draws `Header` and `Footer` of `components/site/header.tsx` and `footer.tsx`: those two are yours.
 
@@ -50,14 +50,14 @@ export function addBooking(b: Omit<Booking, 'id'>): boolean {
 ## Forms
 - `actions.ts` beside the page, `'use server'` on top, exports only async functions. The type and the first value of the state stand in `state.ts` beside it, never in `actions.ts`: Next.js breaks on it, and the compiler doesn't see it. Check EVERY value there: length, format, that a choice is one that is offered, that a day is not in the past. Then `revalidatePath('/', 'layout')`.
 - `useActionState`, an error text at each field, every typed value comes back as `defaultValue`, the button switched off only while it is sending. A choice comes back as `defaultChecked`. After success the visitor reads what happened, with the real values in it, in an element with `role="status"` right ABOVE THE BUTTON: that is where he looks.
-- Real fields with a `name` and a `<label htmlFor>`: a choice of times is a group of radio inputs, a day `<input type="date" min>`. A round button that is hidden (`sr-only`) needs a label that shows the choice: `has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent`. Never a `<div onClick>`. A choice that decides what comes next (the day) is a `<form method="get">`, read from `searchParams`.
+- Real fields with a `name` and a `<label htmlFor>`: a choice of times is a group of radio inputs, a day `<input type="date" min>`. A round button that is hidden (`sr-only`) needs a label that shows the choice: `has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent`. A list of more than six is `<Choice>`, never a `<select>`: the browser's own list takes no design. Never a `<div onClick>`. A choice that decides what comes next (the day) is a `<form method="get">`, read from `searchParams`.
 - A button in a list ("Cancel") is a small form of its own with a hidden `id`.
 
 ## Looks: Tailwind classes in the component, nothing else
 - Only the colours of the theme: `bg-paper bg-surface bg-accent bg-dark`, `text-ink text-quiet text-on-accent text-on-dark text-bad text-good`, `border-line`. `font-title` with `font-heading` (the weight), `rounded-box`, `rounded-button`. No hex values, no `gray-500`.
 - `start`/`end`, `ms-`/`me-`, `ps-`/`pe-`: Arabic runs from right to left. Never `left`, `ml-`, `text-left`.
 - Phone first, then `md:` and `lg:`. Nothing wider than the screen; long words break. Everything that can be clicked is at least 44 px high and shows its focus.
-- The hero: `relative isolate`, the `<Drawing>` or an `<img>` at `absolute inset-0 -z-10`, over it `bg-linear-to-r from-paper via-paper/85 to-transparent rtl:bg-linear-to-l`, the words at the start.
+- The hero: `relative isolate`, the `<Photo>` at `absolute inset-0 -z-10`, over it `bg-linear-to-r from-paper via-paper/85 to-transparent rtl:bg-linear-to-l`, the words at the start.
 - Same buttons and fields everywhere: put them once in `components/ui.tsx` and use them.
 
 ## Before you say you are done

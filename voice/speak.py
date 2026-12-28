@@ -19,7 +19,7 @@ from . import duck
 from .listen import MODELS, SETTINGS
 
 RATE = 24000
-USUAL = ("Yes, sir?", "Very well, sir.", "I didn't hear you, sir. Yes or no?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?", "Yes, sir.", "Let me see, sir.", "Still on it, sir.")  # made once and kept: they start at once
+USUAL = ("Yes, sir?", "Very well, sir.", "I didn't hear you, sir. Shall I?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?", "Yes, sir.", "Let me see, sir.", "Still on it, sir.")  # made once and kept: they start at once
 _SAY = [(re.compile(rf"(?<![\w-]){re.escape(k)}(?![\w-])", re.I), v) for k, v in SETTINGS["say_as"].items()]
 
 

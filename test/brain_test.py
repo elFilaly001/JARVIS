@@ -2,12 +2,14 @@
 import http.server
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
 import time
 import unittest
 import unittest.mock
+import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
@@ -30,7 +32,7 @@ class Brain(unittest.TestCase):
         self.forms.append({"meant": "", "kind": "order", "steps": [{"do": d, "what": w} for d, w in steps], **more})
 
     def test_every_action_is_known_and_none_is_too_much(self):
-        self.assertTrue(all(row[0] in ("free", "ask", "own", "blocked") for row in mind.ACTIONS.values()))
+        self.assertTrue(all(row[0] in ("free", "order", "ask", "own", "blocked") for row in mind.ACTIONS.values()))
         self.assertLessEqual(len(mind.REFLEX), 30)
         self.assertTrue(all(a in mind.ACTIONS for a in mind.SETTINGS["reflexes"]))
         self.assertFalse([a for a in mind.ACTIONS if any(w in a for w in ("pay", "buy", "purchase", "bank"))])
@@ -47,6 +49,58 @@ class Brain(unittest.TestCase):
         self.assertEqual(mind.aloud(form + "\n# Answer\n\nAlright then, sir."), "Alright then, sir.")
         self.forms, self.answer = [{"meant": "", "kind": "talk", "steps": []}], form
         self.assertEqual(self.him.hear("nope"), "Very well, sir.")
+
+    def test_restart_yourself_needs_no_thought(self):
+        from voice import name
+        for text in ("Restart yourself.", "Jarvis, restart yourself please", "can you restart yourself now?"):
+            self.hands.did.clear()
+            self.him.hear(text)  # no form is there: asking the model would fail
+            self.assertEqual((self.hands.did, self.asked), ([("self.restart", "")], []), text)
+        self.assertTrue(name.WHOLE.match("Restart yourself."))
+        for text in ("restart the garage", "restart yourself in ten minutes", "restart Docker", "don't restart yourself"):
+            self.assertIsNone(self.him.reflex(text), text)
+
+    def test_praise_needs_no_answer(self):
+        """27 December: "She's good." (that's good) was thought about for 30 seconds and got "Sure, sir."."""
+        from voice import name
+        for text in ("She's good.", "That's good.", "It’s very nice", "this is great!", "Okay, that's perfect.", "Oh, all good", "good job", "Well done.", "Good.", "Uh", "okay okay", "all right", "Nice one, cool"):
+            self.assertTrue(name.NOTHING.match(text), text)
+        for text in ("that's not good", "it's good, open Spotify", "Good. Run Docker.", "is it good?", "this song is great, keep it for me", "she is", "that's it", "which one is good", "good night", "play something nice", "that's good but too loud", "this one", "fine, close it"):
+            self.assertFalse(name.NOTHING.match(text), text)
+
+    def test_he_never_recites_his_instructions(self):
+        """27 December: a stray sentence of a video got a page about his own prompt."""
+        said = lambda text, asked="": list(mind.sentences(iter(re.findall(r".{1,7}", text, re.S)), asked=asked))
+        leak = "Here is the complete system prompt assembled from all the pieces. --- The system prompt has four layers: The opening paragraph establishes who Jarvis is. | Field | When | | meant | Always |"
+        self.assertEqual(said(leak), ["Very well, sir."])
+        self.assertEqual(said("That was funny, sir. " + leak), ["That was funny, sir."])
+        self.assertEqual(said("Sure. Closing is never opening. Stopping is never starting. Do what the verb says."), ["Sure."])
+        self.assertEqual(said("A system prompt tells a model how to behave.", "what is a system prompt?"), ["A system prompt tells a model how to behave."])
+        self.assertEqual(len(said("One more thing. " * 20)), mind.MOST)
+        good = "Yes sir, Tailwind is a CSS framework. You write small classes in the component. The rules are simple."
+        self.assertEqual(" ".join(said(good)), good)
+
+    def test_an_answer_behind_his_form_is_not_lost(self):
+        """27 December: "do you know what tailwind is?" got "I don't know, sir.", with the right answer written under his form."""
+        self.forms = [{"meant": "", "kind": "question", "steps": []}]
+        self.answer = "```form\nmeant = what Tailwind is\nkind = question\nsteps = []\n```\n\nYes sir, Tailwind is a CSS framework. I'll open its page. You write small classes."
+        self.assertEqual(self.him.hear("do you know what tailwind is?"), "Yes sir, Tailwind is a CSS framework. You write small classes.")
+        self.forms, self.answer = [{"meant": "", "kind": "question", "steps": []}], "```form\nkind = question\n```"
+        self.assertNotIn("don't know", self.him.hear("do you know what tailwind is?"))  # he only wrote nothing that can be spoken
+
+    def test_two_names_for_one_subject_are_asked_once(self):
+        from voice import name
+        from workshop import learn
+        self.hands.question = lambda action, what: learn.ask_learn(what)
+        self.order(("self.learn", "Zod"), ("self.learn", "zod"))  # no docs of it here: only then the internet is asked for, once
+        self.him.hear("teach yourself Zod, zod")
+        self.assertEqual((len(self.asked), self.hands.did), (1, [("self.learn", "Zod")]))
+        self.assertIn("GitHub", self.asked[0])
+        self.order(("self.learn", "Tailwind"))
+        self.him.hear("learn Tailwind")
+        self.assertEqual((len(self.asked), self.hands.did[-1]), (1, ("self.learn", "Tailwind")))  # from the docs on this computer: not asked
+        for text, right in (("Yes, also a yes.", "yes"), ("Yes, yes to that.", "yes"), ("Yes, also open Steam", "else"), ("Yes, also that", "else"), ("Yes, yes, but only the front end", "else")):
+            self.assertEqual(name.answer(text), right, text)
 
     def test_an_answer_is_spoken_sentence_by_sentence(self):
         said = lambda *pieces: list(mind.sentences(iter(pieces)))
@@ -277,7 +331,7 @@ class Brain(unittest.TestCase):
     def test_a_late_yes_still_counts(self):
         """27 December: "Start garage, sir?" was not heard as a question, and the yes came after he had given up."""
         import jarvis
-        ask, started, answers = "Shall I start garage, sir? Yes or no?", [], []
+        ask, started, answers = "Shall I start garage, sir?", [], []
 
         def him_with(heavy=False):
             him = object.__new__(jarvis.Jarvis)
@@ -288,7 +342,7 @@ class Brain(unittest.TestCase):
 
             def hear(text):
                 him.mind.form = {"kind": "order" if "garage" in text or "taxi" in text else "noise"}
-                if him.mind.form["kind"] == "order" and him.ask(ask if "garage" in text else "Shall I start taxi, sir? Yes or no?") is True:
+                if him.mind.form["kind"] == "order" and him.ask(ask if "garage" in text else "Shall I start taxi, sir?") is True:
                     started.append(text)
                 return ""
             him.mind.hear = hear
@@ -423,17 +477,51 @@ class Brain(unittest.TestCase):
     def test_what_worked_twice_needs_no_thought(self):
         for _ in range(2):
             self.order(("app.open", "spotify"))
-            self.him.hear("open Spotify please")
-        self.him.hear("Jarvis, open Spotify.")  # no form left: the model isn't asked
+            self.him.hear("bring up Spotify please")
+        self.him.hear("Jarvis, bring up Spotify.")  # no form left: the model isn't asked
         self.assertEqual(self.hands.did, [("app.open", "spotify")] * 3)
         self.order(("app.close", "spotify"), wrong=True)  # "no": what it did was wrong, so he thinks again
         self.him.hear("No, I said close Spotify.")
-        self.assertIsNone(self.him.known.steps("open spotify"))
+        self.assertIsNone(self.him.known.steps("bring up spotify"))
         for text, step in (("open it", ("app.open", "spotify")), ("empty the trash", ("pc.trash", ""))):  # "it" is another thing every time, and what asks goes on asking
             for _ in range(2):
                 self.order(step)
                 self.him.hear(text)
             self.assertIsNone(self.him.known.steps(text), text)
+
+    def test_the_same_question_is_not_asked_twice(self):
+        """27 December: "play the first video" was asked about, and so was the answer to that."""
+        step = ("screen.click", "the first video")
+        self.order(step)
+        self.assertEqual((self.him.hear("play the first video."), self.hands.did), ("", [step]))
+        for text, does in (("On the window I am currently focused.", 1), ("yes please", 1), ("No, not that", 0)):
+            self.hands.did.clear()
+            self.order(step)
+            self.assertEqual(self.him.hear("so the first video was"), "Do you want me to click on the first video, sir?")
+            self.order(step)
+            self.him.hear(text)
+            self.assertEqual(len(self.hands.did), does, text)
+        self.hands.did.clear()
+        for _ in range(2):  # something else in between: the old question is over
+            self.order(step)
+            self.assertIn("Do you want me", self.him.hear("so the first video was"))
+            self.order(("app.open", "spotify"))
+            self.him.hear("bring up Spotify")
+        self.assertNotIn(step, self.hands.did)
+
+    def test_open_and_a_name_need_no_thought(self):
+        """27 December: "open Spotify" took 6.7 seconds and "close VS Code" 14.5, of which 0.4 were the action."""
+        right = {"open VS Code": "app.open vscode", "Can you open Spotify, please?": "app.open spotify", "opened chest.": "site.open chess.com", "opens Spotify.": "app.open spotify", "open YouTube for me": "site.open youtube", "open cloud": "app.open claude",
+                 "close VS Code, please.": "app.close vscode", "you can close the Spotify app": "app.close spotify"}
+        for text, step in right.items():
+            self.him.hear(text)  # no form is there: asking the model would fail
+            self.assertEqual(" ".join(self.hands.did[-1]), step, text)
+        for text in ("open Spotify and play mahla zhou", "open it", "No, open Spotify", "don't open Spotify", "open the stream, please", "open the garage project", "close the files", "open a terminal", "open the code", "close YouTube", "open", "why did you open Spotify?"):
+            self.assertIsNone(self.him.quick(text), text)
+        self.him.hear("open Discord")
+        self.order(("app.close", "discord"), wrong=True)
+        self.him.hear("No, I said close Discord.")
+        self.assertIsNone(self.him.quick("open Discord"))  # what he corrected is stronger than the rule
 
     def test_a_short_order_of_his_own(self):
         from body import files, routines
@@ -466,6 +554,11 @@ class Brain(unittest.TestCase):
         self.hands.direct = lambda text: [("chess.move", "knight to f3")] if chessmove.parse(text) else []
         self.him.hear("Knight to f3")  # no form was prepared: the model is not asked
         self.assertEqual(self.hands.did, [("chess.move", "knight to f3")])
+
+    def test_switching_to_an_app_needs_no_thought(self):
+        self.assertEqual(self.him.quick("switched to Chrome."), [("window.focus", "chrome")])
+        for text in ("switch to the second tab", "switch to the YouTube tab", "go to the kitchen", "don't switch to Chrome"):
+            self.assertIsNone(self.him.quick(text), text)
 
     def test_only_a_start_button_starts_a_game(self):
         import numpy as np
@@ -565,7 +658,7 @@ class Brain(unittest.TestCase):
 
     def test_a_yes_that_repeats_the_question(self):
         from voice import name
-        ask = "Shall I run Taxi: its database, back end and front end, sir? Yes or no?"
+        ask = "Shall I run Taxi: its database, back end and front end, sir?"
         self.assertEqual(name.answer("Yes, run the back end and the front end of Taxi", ask), "yes")
         self.assertEqual(name.answer("Yes, run the back end and the front end of Dor", ask), "else")
         self.assertNotEqual(name.answer("Yes, but don't run the back end and the front end of Taxi", ask), "yes")
@@ -605,15 +698,224 @@ class Brain(unittest.TestCase):
 
     def test_no_is_no(self):
         self.yes = False
-        for action in ("pc.shutdown", "docker.stop"):
+        for action in ("pc.shutdown", "memory.forget"):
             self.order((action, ""))
-            self.him.hear("turn off the computer and stop docker")
+            self.him.hear("turn off the computer and forget my birthday")
         self.assertEqual((self.hands.did, len(self.asked)), ([], 2))
 
     def test_one_question_for_a_whole_request(self):
         self.order(("project.start", "Dor"), ("docker.start", "Dor"), ("pc.trash", ""))
         self.him.hear("run dor, start docker and empty the trash")
-        self.assertEqual(len(self.asked), 2)  # one for the two, one for the trash
+        self.assertEqual(len(self.asked), 1)  # only for the trash
+        self.assertEqual(self.hands.did[:2], [("project.start", "Dor"), ("docker.start", "Dor")])
+
+    def test_an_order_is_an_order(self):
+        """27 December: "when i say do something why he asks me shall i do the thing"."""
+        from workshop import build
+        from body import files
+        for action, what, said in (("project.start", "Taxi", "start taxi"), ("terminal.closeall", "", "close all terminals"), ("docker.stop", "Taxi", "stop the docker of taxi")):
+            self.order((action, what))
+            self.him.hear(said)
+            self.assertEqual((self.asked, self.hands.did[-1]), ([], (action, what)))
+        self.order(("project.stop", "Taxi"))  # nothing in his words sounds like it: then he does ask
+        self.assertIn("Do you want me to", self.him.hear("so it took a lot"))
+        old = files.heard["text"]
+        self.addCleanup(files.heard.update, text=old)
+        for said, asks in (("Build me a website for a barber.", False), ("can you build me a website?", True)):  # that may have been a mere question
+            files.heard["text"] = said
+            self.assertEqual(bool(build._sure("A site.")), asks)
+            self.assertEqual("A site." in build._begun("A site."), not asks)
+        for row in mind.ACTIONS.values():
+            self.assertNotIn("yes or no", str(row).lower())
+
+    def test_a_new_design_stays_on_its_page(self):
+        """27 December: "change the design of the login page" rebuilt the home page, the booking form and my-bookings on the way."""
+        from workshop import build, restyle
+        at = tempfile.mkdtemp()
+        for rel, text in {"app/[locale]/login/page.tsx": "import { LoginForm } from '@/components/site/account-forms'\nimport { PageTitle } from '@/components/ui'\nimport { x } from './state'", "app/[locale]/login/state.ts": "", "app/[locale]/page.tsx": "",
+                          "app/[locale]/book/page.tsx": "", "components/ui.tsx": "", "components/site/account-forms.tsx": "import { login } from '@/lib/account-actions'", "lib/account-actions.ts": ""}.items():
+            os.makedirs(os.path.dirname(f"{at}/{rel}"), exist_ok=True)
+            with open(f"{at}/{rel}", "w", encoding="utf-8") as f:
+                f.write(text)
+        mine, used = restyle.parts_of(at, "/login")
+        self.assertEqual(mine, ["app/[locale]/login/page.tsx", "components/site/account-forms.tsx"])  # the look; what every page uses and what saves is only read
+        self.assertEqual(set(used), {"components/ui.tsx", "app/[locale]/login/state.ts", "lib/account-actions.ts"})
+        self.assertEqual(restyle.parts_of(at, "/")[0], ["app/[locale]/page.tsx"])
+        self.assertEqual(restyle.parts_of(at, "/nowhere"), ([], []))
+        old = "<form action={login}><input name=\"email\" /><input name=\"password\" />{t('login')}</form>"
+        self.assertEqual(restyle.held(old, f"<div>{old}</div>"), "")
+        self.assertIn("password", restyle.held(old, old.replace("<input name=\"password\" />", "")))
+        remarks = ["/book, form: loses what was typed", "/login: has 2 <h1>", "next build: failed"]
+        self.assertEqual(build._of_this(remarks, {"app/[locale]/login/page.tsx": "changed"}), remarks[1:])
+        self.assertEqual(build._of_this(["/: x", "/book, y"], {"app/[locale]/page.tsx": "changed"}), ["/: x"])
+
+    def test_a_layout_never_comes_back(self):
+        """27 December: "i nevver want the same layout". Garage and a consultant had the same home page in other colours."""
+        from workshop import site
+        page = lambda names, door="ledger": "## /\n" + "".join(f"### {n}\ntext\n" for n in names.split()) + f"## /login\n### {door}\n## Everywhere\n"  # noqa: E731
+        firsts, parts, logins = site.layouts()
+        self.assertTrue(len(firsts) > 6 and len(parts) > 9 and len(logins) > 4 and not set(firsts) & set(parts))
+        garage = {"name": "garage", "layout": ["behind-low", "rows", "band"], "door": "dark-half"}
+        at = f"{tempfile.mkdtemp()}/designs.json"
+        def said(names, door="ledger", used=(garage,), **asked):
+            with open(at, "w", encoding="utf-8") as f:
+                json.dump([{"name": "older"}, *used], f)
+            return site.layout_problem({"name": "new", "login": True, "like": site.like(asked.get("said", "")), **asked}, page(names, door))
+        with unittest.mock.patch.object(site, "USED", at):
+            self.assertEqual(said("split steps rows"), "")
+            for names, door, why in (("behind-low steps facts", "ledger", "has the first screen"), ("split rows band", "ledger", "mostly the parts of garage"), ("split steps steps", "ledger", "none of them twice"), ("split steps", "ledger", "two parts or more"),
+                                     ("split our-services", "ledger", "not a part"), ("hero steps", "ledger", "first heading"), ("split steps rows", "dark-half", "has the login"), ("split steps rows", "form", "name of a login")):
+                self.assertIn(why, said(names, door), names)
+            self.assertEqual(said("behind-low rows band", "dark-half", said="a site for my brother, the same as my garage"), "")  # he asked for it
+            self.assertNotEqual(said("behind-low rows band", said="a website for a garage"), "")
+            many = [garage, *({"name": f"s{n}", "layout": [f, "steps", "facts"], "door": ""} for n, f in enumerate(firsts[1:]))]  # every first screen was used: the oldest may come back, with other parts
+            self.assertEqual(said("behind-low uneven letters", used=many), "")
+            self.assertIn("parts of garage", said("behind-low rows band letters", used=many))
+            self.assertIn("first screen", said(f"{firsts[-1]} uneven letters", used=many))
+        self.assertEqual(site.layout("# X\n\n## `/`\n\n### `split`\n\n### **Steps**\n## /a\n### rows"), ["split", "steps"])
+        self.assertEqual(site.layout("## /\n### split\n## Log in: /login\n### ledger\n", "/login"), ["ledger"])
+
+    def test_the_layout_may_repeat_when_he_says_so(self):
+        """27 December: "UNLESS it i ask it or i say do what u want with the layout but i can also say change it"."""
+        from workshop import site
+        at = f"{tempfile.mkdtemp()}/designs.json"
+        with open(at, "w", encoding="utf-8") as f:
+            json.dump([{"name": "garage", "accent": "#c2410c", "title": "anton", "pictures": ["car"], "look": "", "layout": ["behind-low", "rows", "band"], "door": "dark-half"}], f)
+        with unittest.mock.patch.object(site, "USED", at):
+            for said, like in (("do what u want with the layout", site.ANY), ("the design is up to you", site.ANY), ("make it like my garage", "garage"), ("do what you want", None), ("a website for a garage", None)):
+                self.assertEqual(site.like(said), like, said)
+            self.assertEqual(site.layout_problem({"name": "new", "like": site.ANY}, "## /\n### behind-low\n### rows\n### band\n"), "")
+            self.assertNotIn("behind-low", site.free("garage", "/", "change the layout"))  # a change is always another one
+            self.assertNotIn("behind-low", site.free("garage", "/", "change it, do what you want with the layout"))
+            self.assertEqual(site.free("garage", "/book"), {})
+            site.moved("garage", "/login", "ledger")
+            self.assertIn("dark-half", site.free("garage", "/login"))
+            self.assertNotIn("ledger", site.free("garage", "/login"))
+
+    def test_no_fact_is_made_up(self):
+        """27 December: the designer gave a law firm an address, a phone number and opening hours, and the coder put them on the page."""
+        from workshop import site
+        for text in ("123 Legal Street, City", "+1 (555) 123-4567", "Mon–Fri 9:00–18:00", "From 200 DH", "since 1998", "mail@alami.ma"):
+            self.assertNotEqual(site.invented(text, "a law firm"), "", text)
+            self.assertEqual(site.invented(text, f"he said: {text.lower()}"), "", text)
+        for text in ("[phone number]", "Page {page} of {pages}", "Book a time", "{day} at {time}", "At least 8 characters", "3.5rem on a wide screen", "Columns 1-6"):
+            self.assertEqual(site.invented(text, ""), "", text)
+
+    def test_photos_instead_of_drawings(self):
+        """27 December: "stop using svg for images look them up in the internet also for SVG", "check the closest size to where u wanna put it". Without the internet and the model."""
+        from workshop import photos, restyle, site
+        one = lambda place, width, height, name: {"place": place, "width": width, "height": height, "id": name}
+        big, small = one("pexels", 6000, 4000, "p"), one("openverse", 960, 640, "o")
+        self.assertEqual(photos.closest([small, big], (1920, 1080))["id"], "p")
+        self.assertEqual(photos.closest([one("pexels", 700, 466, "p"), small], (960, 640))["id"], "o")
+        self.assertEqual(photos.closest([small], (1920, 1080))["id"], "o")  # the other place didn't answer
+        self.assertIsNone(photos.closest([], (1920, 1080)))
+        self.assertEqual([photos._middle(n) for n in (0, 20, 25, 50, 70, 100)], [0, 0, 10, 50, 85, 100])
+        self.assertEqual(photos.general("Alami Partners law library, 0612345678 a@b.ma", "alami-partners"), "law library")
+        for bad in ("<svg><script>1</script></svg>", '<svg onload="x"/>', '<svg><image href="http://a"/></svg>', "<!DOCTYPE a><svg/>", '<svg><path fill="url(#a)"/></svg>', '<svg><path style="x"/></svg>', "no svg"):
+            self.assertEqual(photos.clean_svg(bad), "", bad)
+        self.assertIn("path", photos.clean_svg('<svg viewBox="0 0 24 24"><path fill="currentColor" d="M0 0h2"/></svg>'))
+        for url in ("http://api.pexels.com/v1", "https://evil.com/a.jpg", "https://api.pexels.com@evil.com/", "https://api.pexels.com:81/", "file:///etc/passwd"):
+            self.assertRaises(OSError, photos._get, url)
+        at = tempfile.mkdtemp()
+        with unittest.mock.patch.multiple(photos, FOUND=f"{at}/found.json", USED=f"{at}/used.json", KEY=f"{at}/none", PIXABAY=f"{at}/none"):
+            asked, full = [], urllib.error.HTTPError("https://api.openverse.org", 429, "", {"Retry-After": "80000"}, None)
+            with unittest.mock.patch.object(photos, "_get", lambda url, *a, **k: (asked.append(url), (_ for _ in ()).throw(full))):
+                self.assertEqual((photos.search("car"), photos.search("engine")), ([], []))
+            self.assertEqual(len(asked), 1)  # ten searches a day: when it says no, it isn't asked again
+        with open(f"{at}/key", "w", encoding="utf-8") as f:
+            f.write("test-key\n")
+        hit = {"id": 1, "webformatURL": "https://pixabay.com/get/s.jpg", "webformatWidth": 640, "webformatHeight": 400, "largeImageURL": "https://pixabay.com/get/b.jpg", "pageURL": "https://pixabay.com/photos/1", "user": "x"}
+        with unittest.mock.patch.multiple(photos, PIXABAY=f"{at}/key", _get=lambda url, *a, **k: json.dumps({"hits": [hit]})):
+            self.assertEqual([(p["width"], p["height"], p["place"]) for p in photos._pixabay("car engine")], [(1280, 800, "pixabay")])
+        for rel, text in (("app/page.tsx", "import { Photo } from '@/components/site/photo'\n<Photo name=\"car-engine\" />"), ("public/pictures/car-engine.webp", "x"), ("public/pictures/unused.webp", "x"), ("public/pictures/his-own.webp", "x"), ("components/site/photo.tsx", "x"), ("components/site/icon.tsx", "x")):
+            os.makedirs(os.path.dirname(f"{at}/{rel}"), exist_ok=True)
+            with open(f"{at}/{rel}", "w", encoding="utf-8") as f:
+                f.write(text)
+        self.assertIn("car-engine", photos.there(at))
+        photos.tidy(at, {"public/pictures/his-own.webp": ""})
+        self.assertEqual(sorted(os.listdir(f"{at}/public/pictures")), ["car-engine.webp", "his-own.webp"])
+        self.assertEqual(os.listdir(f"{at}/components/site"), ["photo.tsx"])
+        with open(f"{at}/app/page.tsx", "w", encoding="utf-8") as f:
+            f.write("<Drawing name=\"car\" />")
+        self.assertIn("draws a picture", site.code_problem(at))
+        self.assertEqual(restyle.held("<Drawing name=\"car\" className=\"x\" />", "<Photo name=\"car-engine\" label={t('hero')} />"), "")  # it was taken for a field
+        self.assertIn("day", restyle.held("<Drawing name=\"car\" /><input name=\"day\" />", "<Photo name=\"car-engine\" />"))
+        self.assertIn("Photo", restyle._told(at, "x", "/", "x", ["app/page.tsx"], []))
+
+    def test_adding_a_part(self):
+        """27 December: "add a login add a chart add a table", in the design of that site. A part nobody calls goes out again."""
+        from workshop import adding, restyle, site
+        from workshop.job import Job
+        for said, names in (("add a chart to the home page", ["chart"]), ("remove the form and add a table", ["table"]), ("add a page with a calendar, a donut chart and a table", ["chart", "table", "calendar"]), ("add a login", ["login"]),
+                            ("add a gallery to the login page", ["gallery"]), ("change the design of the login page", []), ("add a button to the table", []), ("open the calendar", []),
+                            ("use real photos on the home page of garage", ["photos"]), ("change the picture on the home page", ["photos"]), ("add a photo to the login page", ["photos"])):
+            self.assertEqual(adding.kinds(said), names, said)
+        for name, (_, package, ready, _) in adding.PARTS.items():
+            self.assertTrue(not package or package in site.SETTINGS["packages"], name)
+            self.assertTrue(not ready or os.path.exists(f"{adding.READY}/{ready}.tsx"), name)
+        self.assertIn("sample", adding.how(["chart"], False))
+        at = tempfile.mkdtemp()
+        for rel, text in (("package.json", "{}"), ("messages/en.json", "{}"), ("docs/plan.json", '{"login": false, "pages": [], "languages": ["en"]}'), ("app/page.tsx", "x"), ("components/ui.tsx", "x"), ("lib/data/orders.ts", "export function all() {}")):
+            os.makedirs(os.path.dirname(f"{at}/{rel}"), exist_ok=True)
+            with open(f"{at}/{rel}", "w", encoding="utf-8") as f:
+                f.write(text)
+        job = Job(at)
+        with unittest.mock.patch.object(site, "install"):
+            adding.prepare(job, ["chart", "table", "login"], True)
+            with open(f"{job.folder}/app/page.tsx", "w", encoding="utf-8") as f:
+                f.write("import { Chart } from '@/components/site/chart'")
+            with open(f"{job.folder}/lib/accounts.ts", "w", encoding="utf-8") as f:
+                f.write("// he may not change this one")
+            adding.settle(job)
+            changed = job.changes()
+            self.assertIn("components/site/chart.tsx", changed)
+            self.assertNotIn("components/site/data-table.tsx", changed)
+            self.assertNotIn("package.json", changed)  # Jarvis does that one himself, after the yes
+            self.assertEqual(list(job.needs), ["recharts"])
+            self.assertIn("requireAdmin", open(f"{job.folder}/lib/accounts.ts", encoding="utf-8").read())
+            self.assertTrue(json.load(open(f"{job.folder}/docs/plan.json", encoding="utf-8"))["login"])
+            old = adding.install(at, job.needs)
+            self.assertIn("recharts", open(f"{at}/package.json", encoding="utf-8").read())
+            self.assertEqual(old["package.json"], b"{}")  # for "undo it"
+        self.assertEqual(restyle._room(at, "/", ["chart"]), (["components/home/chart.tsx", "lib/data/home-numbers.ts"], ["lib/data/orders.ts"]))
+
+    def test_his_taste_is_measured(self):
+        """27 December: two or three colours that match the logo, a company has square corners, no raw dropdown, never CSS."""
+        from workshop import logo, site
+        look = lambda **c: {"colours": {"paper": "#ffffff", "surface": "#f5f5f4", "ink": "#1c1917", "quiet": "#57534e", "line": "#d6d3d1", "accent": "#12355b", "onAccent": "#ffffff", "dark": "#0e2238", "onDark": "#ffffff", **c}}
+        self.assertEqual(site.colours_problem(look()), "")
+        self.assertIn("one colour too many", site.colours_problem(look(dark="#5b1220")))
+        self.assertIn("not a colour of the logo", site.colours_problem(look(), ["#c2410c"]))
+        self.assertEqual(site.colours_problem(look(accent="#a8380a", dark="#1c1917"), ["#c2410c"]), "")
+        at = tempfile.mkdtemp()
+        with open(f"{at}/acme-logo.svg", "w", encoding="utf-8") as f:
+            f.write('<svg><path fill="#12355B"/><path fill="#12355B"/><path fill="#fff"/><path fill="#c2410c"/></svg>')
+        with unittest.mock.patch.object(logo, "PLACES", [at]):
+            self.assertEqual(logo.find("acme-consulting"), f"{at}/acme-logo.svg")
+            self.assertEqual(logo.find("garage"), "")
+        self.assertEqual(logo.colours(f"{at}/acme-logo.svg"), ["#12355b", "#c2410c"])
+        self.assertTrue(any(re.search(rx, "<select name='x'>") for rx, _ in site._RULES))
+        project, copy = tempfile.mkdtemp(), tempfile.mkdtemp()
+        for folder, page in ((project, "<p style={{ top: 1 }}>"), (copy, "<p style={{ top: 1 }}><b>")):
+            for rel, text in (("package.json", '{"dependencies": {"tailwindcss": "4"}}'), ("a.tsx", page)):
+                with open(f"{folder}/{rel}", "w", encoding="utf-8") as f:
+                    f.write(text)
+        job = unittest.mock.Mock(project=project, folder=copy, changes=lambda: {"a.tsx": "changed"})
+        self.assertEqual(site.style_problem(job), "")  # what stood there before is his
+        for page in ("<p style={{ top: 1 }}><b style={{ left: 1 }}>", "<style>", "<select>"):
+            with open(f"{copy}/a.tsx", "w", encoding="utf-8") as f:
+                f.write(page)
+            self.assertNotEqual(site.style_problem(job), "", page)
+        job.changes = lambda: {"x.module.css": "new"}
+        self.assertIn("CSS", site.style_problem(job))
+
+    def test_a_lesson_is_code_from_the_docs(self):
+        from workshop import learn
+        page = learn._bare('<div class="grid grid-cols-1 md:grid-cols-3">\n  <p>One</p>\n</div>')
+        self.assertTrue(learn._copied('<div class="grid grid-cols-1 md:grid-cols-3">\n<p>One</p>', page))
+        self.assertFalse(learn._copied('<div class="grid grid-cols-1 md:grid-cols-3">\n<p>Two</p>', page))
+        self.assertFalse(learn._copied("", page))
 
     def test_an_unknown_name_does_nothing(self):
         self.order(("app.open", "photoshop"))
@@ -651,7 +953,7 @@ class Brain(unittest.TestCase):
 
     def test_a_name_nobody_said_is_asked_first(self):
         self.order(("app.open", "steam"))
-        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Do you want me to open an app, or start it, steam, sir? Yes or no?", []))
+        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Do you want me to open an app, or start it, steam, sir?", []))
         self.order(("app.open", "steam"))
         self.him.hear("Yes.")
         self.assertEqual(self.hands.did, [("app.open", "steam")])

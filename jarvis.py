@@ -83,6 +83,7 @@ class Jarvis:
             names = [n for what in ("apps", "sites", "projects", "games") for n in self.hands.names(what)]
             self.ears = listen.Ears([*names, *(f"{p} project" for p in self.hands.names("projects")), *mind.SETTINGS["music"]])
             self.ears.other = self.not_him
+            self.ears.whole = self.mind.opens
             if self.settings["popup"]:
                 self.status.popup = popup.Popup()
                 self.ears.loud = self.status.popup.tell
@@ -251,7 +252,7 @@ class Jarvis:
                 self.voice.keep_low(False)
 
     def _asked(self, question):
-        for again in ("", "I didn't hear you, sir. Yes or no?"):
+        for again in ("", "I didn't hear you, sir. Shall I?"):
             self.say(again or question)
             if self.hushed:
                 return False
@@ -378,6 +379,8 @@ class Jarvis:
                 if not text:
                     self.status.set("listening")
                     text = name.without(self.ears.phrase(self.must_stop, 5))
+                    if not text:
+                        self._keep("(woke, nothing said)", f"{self.ears.score:.2f}")
                 self.converse(text)
             except Exception as problem:  # one bad sentence never ends him
                 traceback.print_exc()

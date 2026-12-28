@@ -97,6 +97,11 @@ class Job:
             raise Refused(f"{rel} is a folder now")
         shutil.copyfile(source, target, follow_symlinks=False)
 
+    def accept(self, rel):
+        """Jarvis changed this one himself: from here on it counts as it is."""
+        if digest := _digest(os.path.join(self.folder, rel)):
+            self.before[rel] = digest
+
     def changes(self):
         now = {rel: _digest(os.path.join(self.folder, rel)) for rel in files(self.folder)}
         return {rel: "new" if rel not in self.before else "gone" if rel not in now else "changed" for rel in sorted({*now, *self.before}) if now.get(rel) != self.before.get(rel)}

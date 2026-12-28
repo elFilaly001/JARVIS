@@ -17,10 +17,11 @@ BUT = re.compile(r"\b(?:but|only|just the|without|instead|also|not the|rather|ma
 BYE = re.compile(r"^\W*(?:(?:ok|okay|alright|great|cool|good|perfect|nice)\W+)?(?:that'?s all|that will be all|that is all|thanks?|thank you|dismissed?|you can go|goodbye|bye|nothing else|i'?m done|stand down|cheers)\b"
                  r"(?:\W+(?:sir|jarvis|very\s+much|so\s+much|a\s+lot|for\s+(?:your|the)\s+help|that'?s\s+all|for\s+now|bye))*\W*$", re.I)
 WHOLE = re.compile(r"^\W*(?:(?:please|jarvis|can you|could you)\W+)*(?:skip(?: this)?(?: (?:song|music|track))?|next (?:song|track|tab)|previous (?:song|tab)|pause(?: the)? music|(?:resume|play)(?: the)? music|volume (?:up|down)|louder|quieter|mute|unmute|"
-                   r"lock the (?:screen|computer)|what time is it|stop talking|go to sleep|close (?:this|the) tab)(?:\W+(?:please|sir|now))*\W*$", re.I)  # complete orders: no need to wait for more
+                   r"lock the (?:screen|computer)|what time is it|stop talking|go to sleep|restart yourself|close (?:this|the) tab)(?:\W+(?:please|sir|now))*\W*$", re.I)  # complete orders: no need to wait for more
 
 _FILLER = {"please", "jarvis", "sir", "now", "the", "a", "it", "that", "and", "for", "me", "my", "of", "you", "can"}
-NOTHING = re.compile(r"^\W*(?:(?:uh+|um+|uhm|hm+|er+|ah+|oh+|so|well|okay|ok|alright|all right|right|good|great|nice|cool|perfect|i see)\b\W*){1,3}$", re.I)  # said to himself, or only "I heard you": nothing to do and nothing to answer
+_PRAISE = r"(?:(?:that|it|this|she|he|everything|all)(?:['’]?s| is| was| looks)? )?(?:(?:so|very|really|pretty|all) )?(?:good|great|nice|cool|perfect|fine|awesome|amazing|excellent)|(?:good|nice|great) (?:job|work|one)|well done"  # "She's good." was "that's good"
+NOTHING = re.compile(rf"^\W*(?:(?:{_PRAISE}|uh+|um+|uhm|hm+|er+|ah+|oh+|so|well|okay|ok|alright|all right|right|i see)\b\W*){{1,3}}$", re.I)  # said to himself, or only "I heard you": nothing to do and nothing to answer
 
 
 def after(text, near=False):
@@ -49,6 +50,8 @@ def answer(text, question=""):
     words = len(said)
     if question and YES.match(text) and not NO.search(text) and set(said) - _FILLER <= {*re.findall(r"\w+", question.lower()), *YES.match(text)[0].lower().split()}:
         return "yes"  # "yes, start the back end and the front end of Taxi": it only repeats the question
+    if len(YES.findall(text)) > 1 and not NO.search(text) and set(re.findall(r"\w+", YES.sub("", text).lower())) <= _FILLER | {"also"}:
+        return "yes"  # "Yes, also a yes.": to two questions in one
     if NOD.match(text):
         return "nod"
     if YES.search(text) and not NO.search(text) and (words <= 6 and not BUT.search(text)):

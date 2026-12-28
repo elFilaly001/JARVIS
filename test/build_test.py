@@ -13,14 +13,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.sched_setaffinity(0, set(sorted(os.sched_getaffinity(0))[:4]))
 from body import files, projects  # noqa: E402
-from workshop import build, site  # noqa: E402
+from workshop import build, photos, site  # noqa: E402
+from workshop.cage import Cage  # noqa: E402
 from workshop.work import Done, check  # noqa: E402
 
 GOOD, T = f"{ROOT}/test/judge", tempfile.mkdtemp(prefix="jarvis-test-")
 ASKED = {"name": "trial-garage", "business": "A garage where people book repairs", "login": True, "things": [{"table": "bookings", "fields": ["day", "slot", "name", "phone"]}],
          "pages": [{"path": p, "does": d, "who": w} for p, d, w in (("/", "The first page", "everyone"), ("/book", "Book a time", "everyone"), ("/bookings", "What came in", "admin"), ("/login", "Log in", "everyone"), ("/register", "Make an account", "everyone"))],
          "rules": [{"say": "A time can never be booked twice", "table": "bookings", "once": ["day", "slot"]}], "parts": [], "languages": ["en", "fr", "ar"], "ask": [], "say": "x"}
-DESIGN = {"look": "A calm workshop", "idea": "The week as a board", "fonts": {"title": "big-shoulders-display", "text": "public-sans", "weight": 600}, "corners": {"box": "0.25rem", "button": "0.25rem"}, "pictures": ["car", "racks"],
+DESIGN = {"look": "A calm workshop", "idea": "The week as a board", "fonts": {"title": "big-shoulders-display", "text": "public-sans", "weight": 600}, "corners": {"box": "0.25rem", "button": "0.25rem"}, "pictures": [{"search": "mechanic car engine", "width": 1920, "height": 800}, {"search": "car workshop", "width": 600, "height": 400}], "icons": ["clock"],
           "colours": {"paper": "#f6f4ef", "surface": "#ffffff", "ink": "#1b1c1a", "quiet": "#5a5b55", "line": "#d8d5cb", "accent": "#a33b12", "onAccent": "#ffffff", "dark": "#1f211e", "onDark": "#f6f4ef"}}
 BROKEN = {  # {what the judge must say: [(file, what stands there, what stands there instead)]}
     "is broken: the same thing sent six times": [("lib/data/bookings.ts", "run('CREATE UNIQUE INDEX IF NOT EXISTS one_a_slot ON bookings (day, slot)')", "")],
@@ -51,7 +52,7 @@ def stand_in(job, role, order, checks, keep=(), skills=None, tell=None, rounds=N
         put(f"{at}/brief.md", "".join(f"## {h}\ntext\n" for h in ("Who it is for", "Pages", "Data", "Rules", "Open")))
     elif role == "designer":
         put(f"{at}/design.json", json.dumps(DESIGN))
-        put(f"{at}/design.md", "\n".join(f"## {p['path']}\ntext" for p in ASKED["pages"]) + "\n## Everywhere\ntext")
+        put(f"{at}/design.md", "\n".join(f"## {p['path']}\n" + ("### behind-strip\ntext\n### steps\ntext\n### facts\ntext" if p["path"] == "/" else "### ledger\ntext" if p["path"] == "/login" else "text") for p in ASKED["pages"]) + "\n## Everywhere\ntext")
     elif "/prices" in order:
         shutil.copytree(f"{GOOD}/app/[locale]/bookings", f"{at}/app/[locale]/prices")
         put(f"{at}/lib/accounts.ts", "// he may not change this one")
@@ -140,19 +141,41 @@ def he_learns():
         build.repairs.FILE, build.site.translate = kept, translate
 
 
+def the_parts():
+    """Chart, table, calendar and gallery, as he puts them into a site."""
+    at, asked = f"{T}/parts", {**ASKED, "name": "parts", "login": False, "pages": ASKED["pages"][:1], "parts": list(site.SETTINGS["packages"])}
+    site.set_up(asked, at)
+    english = {**json.load(open(f"{at}/messages/en.json", encoding="utf-8")), "parts": json.load(open(f"{site.HERE}/start/parts/texts.json", encoding="utf-8"))}
+    for language in asked["languages"]:
+        put(f"{at}/messages/{language}.json", json.dumps(english))
+    for name in ("chart", "data-table", "calendar", "gallery"):
+        shutil.copyfile(f"{site.HERE}/start/parts/{name}.tsx", f"{at}/components/site/{name}.tsx")
+    shutil.copyfile(f"{ROOT}/test/parts/page.tsx", f"{at}/app/[locale]/page.tsx")
+    os.makedirs(f"{at}/.trial")
+    shutil.copyfile(f"{ROOT}/test/parts/parts.mjs", f"{at}/.trial/parts.mjs")
+    with Cage(at, browser=True, packages=True) as cage:
+        said = cage.run(["node", ".trial/parts.mjs"], 200)[1].strip()
+    expect(f"the ready parts sort, search, slide, and fit a phone and Arabic: {said[-600:]}", said.endswith("ALL WELL"))
+
+
 if __name__ == "__main__":
     build.DOCUMENTS = files.DOCUMENTS = f"{T}/documents"
     os.makedirs(build.DOCUMENTS)
     build.JOBS, site.USED, files._KEPT, build.STATE, build.TASTE = f"{T}/jobs", f"{T}/used.json", f"{T}/kept", f"{T}/state", f"{T}/taste.md"
     build.work, build.log, build.Site._looked = stand_in, lambda line: None, lambda self, pictures: []
+    photos.fill = lambda folder, searches, *a, **k: [put(f"{folder}/public/pictures/{photos.slug(s)}.webp", "x") for s in searches[:1]] and searches[1:]  # no internet in a test
+    photos.icon = lambda folder, words, name="": put(f"{folder}/public/icons/{photos.slug(words)}.svg", "<svg/>") or True
     build.llm.form = lambda messages, form, *a, **k: {name: json.loads(messages[1]["content"].split("\n\n", 1)[1])[name] for name in form["properties"]}
     try:
+        parts = threading.Thread(target=the_parts)
+        parts.start()
         he_learns()
         a_new_site()
         together = threading.Thread(target=broken, args=(f"{T}/documents/trial-garage",))
         together.start()
         together.join()
         a_change()
+        parts.join()
     finally:
         shutil.rmtree(T, ignore_errors=True)
     print("\nAll as it should be." if not wrong else f"\n{len(wrong)} wrong.")

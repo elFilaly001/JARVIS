@@ -229,3 +229,7 @@
 - ["give me my briefing", "day.brief"]
 - ["learn my voice", "self.myvoice learn"]
 - ["you can listen to everybody again", "self.myvoice everybody"]
+# Asking what he can do is no order; "teach yourself" is heard as "cheat yourself" (27 December)
+- ["can you create Docker Compose? Yes or no?", "question"]
+- ["Can you cheat yourself?", "self.learn tailwind", {"before": "Can you do you know what tailwind is?"}]
+- ["No, can you teach yourself, Child Wind?", "self.learn tailwind", {"before": "Can you cheat yourself?"}]
