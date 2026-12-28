@@ -75,9 +75,27 @@ def _words(text):
     return re.findall(r"\w+", re.sub(r"['\u2019]", "", text.lower()))
 
 
+_IS_A = re.compile(r"^(.+?)(?: Pinned)? (?:Playlist|Album|Single|EP|Artist|Podcast|Radio|Audiobook)(?: \u2022.*)?$")  # "Adele Artist", "Liked Songs Pinned Playlist \u2022 ..."
+
+
+def _rows(things):
+    """The lines of a list of songs: wide and low. A card of an album is a "table row" too, but nearly square."""
+    return [t for t in things if t[0] == "table row" and t[4] > 500 and t[5] < 90]
+
+
+def _titles(thing, things):
+    """What stands there to be read: Spotify calls a card "Currents Tame Impala", and its line "Currents"."""
+    name = thing[1]
+    out = [name, re.sub(r"\s*(?:\(.*|\[.*| [-|] .*)$", "", name)]
+    if m := _IS_A.match(name):
+        out.append(m[1])
+    out += [t[1] for t in things if t[0] == "table row" and abs(t[2] - thing[2]) < 4 and abs(t[3] - thing[3]) < 4 and name.startswith(t[1])]
+    return [_words(t) for t in out]
+
+
 def _songs(things):
     """[(title, play button)] from top to bottom: the button of a row says "Play <song> by <artist>"."""
-    rows = [t for t in things if t[0] == "table row"]
+    rows = _rows(things)
     out = [(m[1], t) for t in things if t[0] == "button" and (m := re.match(r"(?:Play|Pause) (.+) by .+$", t[1])) and any(r[3] <= t[3] + t[5] / 2 <= r[3] + r[5] for r in rows)]
     return sorted(out, key=lambda x: x[1][3])
 
@@ -85,8 +103,12 @@ def _songs(things):
 def choose(what, things, page):
     """The one thing he means, or None in any doubt: then he looks, or asks."""
     what = what.strip(" .!?")
-    bars = [t for t in things if t[0] == "landmark" and re.search(r"now playing", t[1], re.I)]
-    hidden = lambda t: any(b[3] <= t[3] + t[5] / 2 <= b[3] + b[5] and t[6] != b[1] for b in bars)  # behind the bar at the bottom
+    bars = [t for t in things if t[0] == "landmark" and t[1] in ("Now playing bar", "Now playing view")]
+
+    def hidden(t):
+        """Behind the bar at the bottom, the view at the right, or scrolled up behind the search bar: it is in the list, but a click would hit something else."""
+        x, y = t[2] + t[4] / 2, t[3] + t[5] / 2
+        return y < (64 if t[6] else 0) or any(b[2] <= x <= b[2] + b[4] and b[3] <= y <= b[3] + b[5] and not t[6].startswith("Now playing") for b in bars)
     free = [t for t in things if t[0] in _PRESS and t[4] > 3 and t[5] > 3 and not hidden(t)]
     if _SEARCH.match(what):
         fields = [t for t in free if t[0] in ("entry", "combo box")]
@@ -109,22 +131,22 @@ def choose(what, things, page):
             return button
     best, found = 0, []
     for t in free:
-        there = _words(t[1])
-        short = _words(re.sub(r"\s*(?:\(.*|\[.*| [-|] .*)$", "", t[1]))
-        points = 4 if asked in (there, short) else 3 if there[:len(asked)] == asked and len(asked) > 1 else 2 if len(asked) > 1 and set(asked) <= set(there) \
+        titles = _titles(t, things)
+        there = min(filter(None, titles), key=len, default=[]) if page == "spotify" else titles[0]  # not the description: "Travis Scott" is no Daily Mix 1 with him in it
+        points = 4 if asked in titles else 3 if there[:len(asked)] == asked and len(asked) > 1 else 2 if len(asked) > 1 and set(asked) <= set(there) \
             else 1 if difflib.SequenceMatcher(None, "".join(asked), "".join(there)).ratio() > 0.85 else 0
         if points > best:
             best, found = points, []
         if points and points == best:
             found.append(t)
-    if not found or len({" ".join(_words(t[1])) for t in found}) > 1:  # two different things fit
+    if not found or best < 4 and len({" ".join(_words(t[1])) for t in found}) > 1:  # two different things fit
         return None
     return max(found, key=lambda t: t[4] * t[5])
 
 
 def _first(things, songs):
     """Is the list at its beginning? Further down, the third song on the screen is not the third song."""
-    top = [t for t in things if t[0] == "table row"]
+    top = _rows(things)
     return bool(top) and any(t[0] in ("heading", "button") and t[3] + t[5] <= min(r[3] for r in top) and t[3] > 90 and (t[0] == "heading" or t[1] == "Play") for t in things) and songs[0][1][3] <= min(r[3] for r in top) + max(r[5] for r in top)
 
 

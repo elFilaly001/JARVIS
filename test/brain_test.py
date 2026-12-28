@@ -335,6 +335,12 @@ class Brain(unittest.TestCase):
         self.assertIn("1 A.M Study", found("youtube", "the first video"))
         self.assertIn("cozy winter", found("youtube", "the third video"))
         self.assertIsNone(found("youtube", "the fourth video"))
+        cards = [["button", "Liked Songs Pinned Playlist • ME", 12, 179, 64, 64, "Main"], ["table row", "Adele", 702, 153, 196, 250, "Recents"], ["button", "Adele Artist", 702, 153, 196, 250, "Recents"], ["button", "Play Adele", 830, 289, 48, 48, "Recents"],
+                 ["table row", "Currents", 311, 153, 196, 250, "Recents"], ["button", "Currents Tame Impala", 311, 153, 196, 250, "Recents"], ["button", "Play Currents by Tame Impala", 439, 289, 48, 48, "Recents"],
+                 ["button", "Coldplay Artist", 898, -176, 196, 250, "Jump back in"], ["landmark", "Now playing view", 1492, 64, 420, 892, "Now playing view"], ["button", "Akon Artist", 1600, 200, 196, 250, "Recents"], ["button", "Follow", 1802, 916, 78, 33, "Now playing view"],
+                 ["table row", "Daily Mix 1", 311, 453, 196, 249, "Made For You"], ["button", "Daily Mix 1 Drake, Travis Scott and more", 311, 453, 196, 248, "Made For You"]]
+        for what, name in (("liked songs", "Liked Songs Pinned Playlist • ME"), ("Adele", "Adele Artist"), ("currents", "Currents Tame Impala"), ("the first song", None), ("Coldplay", None), ("Akon", None), ("Travis Scott", None), ("daily mix 1", "Daily Mix 1 Drake, Travis Scott and more"), ("follow", "Follow"), ("Play Adele", "Play Adele")):  # his own Spotify: behind the bars is not clickable
+            self.assertEqual((names.choose(what, cards, "spotify") or [0, None])[1], name, what)
         arabic = [["heading", "أغنية فيروز", 8, 249, 1184, 27, ""], ["link", "أغنية فيروز", 8, 251, 90, 21, ""]]  # its letters stand a little lower than the line: he once left it out and took the next one
         self.assertEqual(names.choose("the second video", [["heading", "One", 8, 207, 9, 21, ""], ["link", "One", 8, 207, 9, 21, ""], *arabic, ["heading", "Three", 8, 291, 9, 22, ""], ["link", "Three", 8, 291, 9, 22, ""]], "youtube")[1], "أغنية فيروز")
         self.assertIsNone(names.choose("the first video", [*page["youtube"], ["advert", "Sponsored", 0, 0, 0, 0, ""]], "youtube"))
