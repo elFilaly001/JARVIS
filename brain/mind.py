@@ -70,7 +70,7 @@ What matters:
 CLAIM = re.compile(r"\bI(?:'ll| will|'ve| have| did| just)?(?: just| now| already| right away)? (?:open|clos|play|start|stopp?|skip|switch|updat|go(?=ing)|went|go to|delet|creat|add|sav|set|run|ran|paus|studi|learn|install)(?:ed|d|ied|ing|ning|ping|e)?\b", re.I)  # "I opened it", "I'll play it"
 # "I'll kill whatever holds those ports" was said, and nothing was done (27 December). Only what is no action may follow "I'll".
 PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!keep (?:it|this|that) in mind)(?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|remember|need|(?:have|take|give)(?! (?:(?:it|that|this|them) )?(?:a|an|another|one more) (?:\w+ )?(?:look|peek|glance|try|go|shot|check)\b)|bet|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
-TALK = """No form now: ANSWER him yourself, in words. It is spoken aloud: one to three short sentences, plain words, no lists, no markdown, no emoji. Dry, warm, a little like a butler; use contractions; never end with an offer to help. Say nothing about this computer, his projects or what you did that is not in the text above. If you don't know, say so. Speech-to-text may have written a wrong word: answer what he most likely meant after the talk above."""
+TALK = """No form now: ANSWER him yourself, in words. It is spoken aloud: one to three short sentences, plain words, no lists, no markdown, no emoji. Dry, warm, a little like a butler; use contractions; never end with an offer to help. Answer only what he asked, and add nothing he did not ask for. Say nothing about this computer, his projects or what you did that is not in the text above. If you don't know, say so. Speech-to-text may have written a wrong word: answer what he most likely meant after the talk above."""
 
 
 CODING = """ When he asks what you know or can do with "encoding", he said "in coding": tell him about your programming, and nothing about encodings like UTF-8 or Base64."""  # only when the word is there: always on, "I'm done with Steam" got a talk about it
@@ -165,7 +165,7 @@ def _alike(word, heard):
 def sounds_like(action, what, text, talk=""):
     """Did he say anything that sounds like this? A name must be heard (now, or in the talk just before); an order without a name needs a word of its own.
     The model is good at finding an order in broken words, also where there was none ("opens too" became Steam)."""
-    if action == "self.status" or ACTIONS[action][1].startswith("say") and text.rstrip().endswith("?"):
+    if action in ("self.status", "project.about") or ACTIONS[action][1].startswith("say") and text.rstrip().endswith("?"):
         return True  # it only tells him something, and he asked: "is the garage ready?", "what day are we?"
     if action in SAID:
         return bool(SAID[action].search(text))  # what he wants clicked is always in his own words, so that proves nothing: the verb or the square must be there
@@ -190,6 +190,7 @@ def sounds_like(action, what, text, talk=""):
 
 
 _FULL = re.compile(r"(?=.*\b(?:up ?dat|up ?grad)).*\b(?:full|complete|everything|kernel)", re.I | re.S)
+_DOCS = re.compile(r"\b(?:look|read|check|go through|see|search)\w*\b.*\b(?:docs?|documents?|documentation|read ?me|code|files|project)\b")
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
 SPOKEN = {"screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
 ALSO = {"self.learn": "teach yourself", "pc.health": "vram"}  # other words for an order; not in actions.yaml, because that is part of the prompt
@@ -198,6 +199,13 @@ SAID = {"screen.click": re.compile(r"\b(?:(?:click|press|hit|tap|push|choose|sel
 LITTLE = {"the", "make", "and", "his", "him", "out", "that", "say", "what", "which", "them", "for", "one", "there", "are", "was", "with", "from", "how", "has", "you", "back", "right", "now", "this"}
 NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), 1)} | {"thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
 LITTLE_ONES = {"more", "less", "it", "that", "again", "them", "one", "first", "second", "third", "this", "there", "yes", "yeah", "sure", "okay"}
+
+
+def about(text, names):
+    """Does he ask what a project is for? "What is this project for?", "explain the Taxi project", "what does Dor do?"."""
+    called = [examples.plain(o) for n in names for o in (n, *SETTINGS["other_names"].get(n.lower(), [])) if n not in ACTIONS]  # one of his projects is called "time"
+    thing = rf"\b(?:projects?|{'|'.join(map(re.escape, called))})\b" if called else r"\bprojects?\b"
+    return bool(re.search(rf"\bwhat\b.*{thing}.*\b(?:for|about|do|does)\b|\bwhat (?:is|s) (?:the |this |that |my )?{thing}(?: project)?$|\b(?:explain|describe|purpose|goal|idea|summar\w+|overview|tell me (?:more )?about)\b.*{thing}|{thing}.*\b(?:purpose|goal)\b", examples.plain(text)))
 
 
 def _said_so(words):
@@ -249,7 +257,9 @@ class Mind:
     def _hidden(self, text):
         """The actions he doesn't hear of now."""
         there = bool(_HAND.search(text)) or self.hands.there()
-        now = {"there": there, "full": bool(_FULL.search(text))}
+        names = self.hands.names("projects")
+        before = [s[4:] for s in self.said[-6:] if s.startswith("He: ")][-2:]
+        now = {"there": there, "full": bool(_FULL.search(text)), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
         return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]]}
 
     def _now(self, text, done, problem, alike=True, hidden=None):
@@ -259,7 +269,8 @@ class Mind:
             part.append("HIS HABITS (a hint when a word was heard badly, never a reason to do more than he says)\n" + usual)
         if alike and hidden is None:
             hidden = self._hidden(text)
-        if alike and (more := [a for a, row in ACTIONS.items() if len(row) > 3 and a not in hidden]):
+        shown = [a for a, row in ACTIONS.items() if len(row) > 3 and a not in hidden] if alike else []
+        for more in filter(None, ([a for a in shown if ACTIONS[a][3] != "about"], [a for a in shown if ACTIONS[a][3] == "about"])):
             part.append(("MORE ACTIONS, ONLY FOR THE WINDOW IN FRONT\n" if any(ACTIONS[a][3] == "there" for a in more) else "ONE MORE ACTION\n") + "\n".join(f"{a}: {ACTIONS[a][1]}; {ACTIONS[a][2]}" for a in more))
         if alike and (rows := [r for r in self.examples.like(text, SETTINGS["examples_shown"] + 8, self.never) if not any(s.split()[0] in hidden for s in r["right"])][-SETTINGS["examples_shown"]:]):  # the best stand last
             part.append("SENTENCES FROM BEFORE THAT LOOK LIKE THIS ONE, AND WHAT WAS RIGHT\n" + "\n".join(examples.shown(r) for r in rows))
@@ -390,6 +401,8 @@ class Mind:
 
     def _simple(self, text, steps):
         """May this be done without a thought the next time? Free, whole and the same every time."""
+        if any(a == "project.about" for a, _ in steps):
+            return False  # "what is the project for?" is another project tomorrow
         return not {*LITTLE_ONES, "no", "not"} & set(examples.plain(text).split()) and all(ACTIONS.get(a, ["blocked"])[0] == "free" and w != "current" for a, w in steps)
 
     def hear(self, text):

@@ -40,6 +40,37 @@ class Brain(unittest.TestCase):
             for step in row["right"]:
                 self.assertIn(step.split()[0], {*mind.ACTIONS, *examples.KINDS})
 
+    def test_what_a_project_is_for(self):
+        """28 December: "Can you explain to me what this project is for?" got "I'm not certain", and "look at the documentation and code" a talk about the open file."""
+        def hears(text):
+            return "project.about" not in self.him._hidden(text)
+        for text in ("Can you explain to me what this project is for?", "what is the Taxi project about", "What does Dor do?", "what does the door project do", "What's the purpose of this project?", "tell me about the taxi project"):
+            self.assertTrue(hears(text), text)
+        for text in ("what stack does the taxi project use", "Can you explain this function?", "what's the issue with this file?", "what time is it", "what's the time", "what project is running right now?", "Open the door project.", "look at the code"):
+            self.assertFalse(hears(text), text)
+        self.order(("project.about", "Dor"))
+        self.him.hear("Can you explain to me what this project is for?")
+        self.order(("project.about", "Dor"))
+        self.assertTrue(hears("Yes, look at the documentation and uh code."))
+        self.him.hear("Yes, look at the documentation and uh code.")
+        self.assertEqual(self.hands.did, [("project.about", "Dor")] * 2)
+        self.assertFalse(self.him._simple("what is the project for", [("project.about", "Dor")]))
+
+    def test_the_purpose_is_read_from_the_project_not_from_the_open_file(self):
+        from body import about, files
+        home, told = tempfile.mkdtemp(), []
+        for name, text in {"web/README.md": "bootstrapped with [`create-next-app`](x)", "api/README.md": '<img src="https://nestjs.com/img/logo-small.svg"> A progressive framework', "docs/brief.md": "A shop for bicycles.", "web/package.json": '{"scripts": {"dev": "next"}}', "web/messages/en.json": '{"hero": "Rent a bike"}', "web/.env": "KEY=1", "secrets.md": "hush"}.items():
+            os.makedirs(os.path.dirname(f"{home}/{name}"), exist_ok=True)
+            with open(f"{home}/{name}", "w", encoding="utf-8") as f:
+                f.write(text)
+        with unittest.mock.patch.object(files, "DOCUMENTS", os.path.realpath(home)), unittest.mock.patch.object(about.projects, "projects", lambda: {"Bikes": home}), \
+                unittest.mock.patch.object(files, "_tell", lambda *a: told.append(a) or "Bikes."), unittest.mock.patch.dict(files.heard, text="Yes, look at the code."):
+            self.assertEqual(about.about("Bikes"), "Bikes.")
+        question, _, text = told[0]
+        self.assertIn("What is the project Bikes for", question)
+        self.assertTrue("A shop for bicycles." in text and "Rent a bike" in text)
+        self.assertFalse(any(w in text for w in ("create-next-app", "progressive", "KEY", "hush")))
+
     def test_what_changes_or_ends_much_has_its_own_question(self):
         for action in ("pc.shutdown", "pc.restart", "pc.sleep", "pc.trash", "update.system", "update.full", "update.app", "terminal.migrate", "file.edit"):
             self.assertEqual(mind.ACTIONS[action][0], "own", action)

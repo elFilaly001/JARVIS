@@ -128,3 +128,5 @@ screen.scroll: [free, "scroll the page in YouTube, Spotify or Chess.com", "down,
 #   full = only when he speaks of a full update
 update.full: [own, "fully update the whole system, also the kernel and what a normal update holds back", "empty", full]
 chess.move: [free, "make a chess move on Chess.com, the one he names", "the move: knight to f3, e2 to e4, castle", there]
+#   about = only when he asks what a project is for, or says "look at its documentation" right after that
+project.about: [free, "say what a project is for: what it does and who uses it, from its documentation and code", project, about]

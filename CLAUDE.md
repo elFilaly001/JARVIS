@@ -51,6 +51,9 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - Places on the internet (user, 28 December: "make sure he looks into safe websites"): every module that fetches has its own fixed list in code, https only, redirects refused; no model and no page can add one. 13 tricky addresses against each of `learn`, `photos`, `news` and `chessgames`: 0 of 52 got out. A new thing that fetches does it the same way.
   A safe site can still hold a stranger's text: `lookup.py` shows it only to the coder in the cage. For a subject he has no docs of, he names the project he found (owner, name, stars; never its description) and reads nothing before a yes (user: "Yes, ask me first"; `learn._project`). What he said yes to before and those in `REPOS` need no question.
 
+- `about.py` (28 December: asked what the project is for he said "I'm not certain", and "look at the documentation and code" explained the open file): `project.about` reads the project's own papers, the texts of its pages, its tables and the names of its files. READMEs written by a tool (Nest, create-next-app) are left out.
+  Hidden from the model until he asks what a project is for (`mind.about`), or says "look at the documentation" right after it. Never learned as a reflex: "the project" is another one tomorrow. Two examples for it changed 18 of the 181 old prompts, so there are none; without them the 181 are the same.
+- He answers only what was asked (user, 28 December: "Make him answer only the things that he's been asked for, not the things he didn't"): `files.SPOKEN` for what he reads, `mind.TALK` for the talk. A new place that lets the model speak says so too.
 - `papers.py`: PDF, Word and text in Documents, Downloads and Desktop (user, 27 December: "read files"); code stays with `files.py`. Both refuse by name and mask what is inside. `disk.py` only measures. `watch.py` warns, at most every six hours a thing.
 
 ## The voice (`voice/`)
