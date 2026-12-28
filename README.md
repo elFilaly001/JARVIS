@@ -39,7 +39,7 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Your day | "give me my briefing": reminders, what waits for your yes, the computer, three headlines |
 | Your voice | "learn my voice", "listen to everybody again" |
 | Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
-| Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?" |
+| Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?". For something he has no docs of, he tells you which GitHub project he found and waits for your yes |
 
 What you order clearly he does at once. He asks only when there is a reason: it can't be undone, it needs the internet, it goes into your project, or he isn't sure what you said ("Shall I ..., sir?"). The music stays low until you answered, and a "yes" up to 40 seconds late still counts.
 While he speaks, "Jarvis, stop" silences him. What you said twice in the same words he does at once the third time, without thinking.

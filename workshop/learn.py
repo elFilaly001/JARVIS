@@ -100,12 +100,26 @@ def _own_pages(tag, focus, seen=()):
         return [(s, docs.tidy("\n".join(docs.whole(db, s)))[:7000]) for s in chosen]
 
 
-def _github_pages(name, words):
-    """The guides in the subject's own repository. Kept in state/lessons, so nothing is read twice."""
+def _project(tag, words):
+    """Where the docs of a subject are on GitHub: the official place when REPOS has it, else the best known project of that name. Nothing of it is read yet."""
+    if tag in REPOS:
+        return json.loads(_get(f"https://{HOSTS[0]}/repos/{REPOS[tag]}"))
     found = json.loads(_get(f"https://{HOSTS[0]}/search/repositories?per_page=5&sort=stars&q=" + urllib.parse.quote(f"{words} in:name")))
     repo = next((r for r in found.get("items", []) if r["stargazers_count"] >= 2000 and re.sub(r"\W", "", words) in re.sub(r"\W", "", r["full_name"].lower())), None)
     if not repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo["full_name"]):
         raise No("I find no official docs of that, sir.")
+    return repo
+
+
+def _which(repo):
+    """Its name for the ear. Never its description: that is a stranger's text."""
+    owner, name = repo["full_name"].split("/")
+    stars = repo["stargazers_count"]
+    return f"{name} by {owner}, with {f'{stars // 1000} thousand' if stars < 10 ** 6 else 'over a million'} stars"
+
+
+def _github_pages(name, words, repo):
+    """The guides in the subject's own repository. Kept in state/lessons, so nothing is read twice."""
     tree = json.loads(_get(f"https://{HOSTS[0]}/repos/{repo['full_name']}/git/trees/{urllib.parse.quote(repo['default_branch'])}?recursive=1", 6_000_000))
     paths = [t["path"] for t in tree.get("tree", []) if re.search(r"\.mdx?$", t["path"]) and re.fullmatch(r"[\w./@()\[\] -]+", t["path"]) and re.search(r"^readme\.md$|(?:^|/)(?:docs?|guide|documentation)/", t["path"], re.I)
              and not re.search(r"/(?:zh|ja|ko|fr|es|pt|ru|de|tr|vi|it|id)[-_/]|changelog|contributing|/blog/|/test", t["path"], re.I)][:400]
@@ -162,12 +176,13 @@ def ask_learn(what):
     if not tag and re.search(r"\bpackages?\b", name):
         return ""
     if (package := packages.installed().get(tag)) and tag not in subjects():
-        return "" if packages.guide(package, read_json(KNOWN, {}).get(tag, {}).get("pages", ())) else f"I have nothing new about {package.name} on this computer. Shall I read its docs on GitHub, sir?"
+        from_ = f", from {place[1].split('/')[0]}" if (place := packages.source(package)) else ""
+        return "" if packages.guide(package, read_json(KNOWN, {}).get(tag, {}).get("pages", ())) else f"I have nothing new about {package.name} on this computer. Shall I read its docs on GitHub{from_}, sir?"
     if tag in reader.SOURCES:
         return f"The docs of {reader.SOURCES[tag][0]} are not on this computer. Shall I read them on GitHub, sir?"
     if tag and (not version or version <= STUDIED.get(tag, version)):
         return ""  # nothing leaves this computer: nothing to ask
-    return f"I have no docs of {focus or tag}{f' {version}' if version else ''} here. Shall I read them on GitHub, sir?"
+    return f"I have no docs of {focus or tag}{f' {version}' if version else ''} here. Shall I {'read them' if tag in REPOS else 'look for them'} on GitHub, sir?"
 
 
 @does("self.learn")
@@ -186,14 +201,20 @@ def learn(what):
     return f"I'll study {said}, sir."
 
 
-def study(name, tag, focus, version=None, online=False):
-    """Reads, writes the skill, and keeps it only when it helps. What to say about it."""
+def study(name, tag, focus, version=None, online=False, repo=None):
+    """Reads, writes the skill, and keeps it only when it helps. What to say about it. repo = the project on GitHub he said yes to."""
     said, studied = f"{tag} {focus}".strip() if tag else focus, read_json(KNOWN, {})
     build._now["stopped"] = False
     package = packages.installed().get(tag) if tag not in subjects() else None
     exact = f"{package.name} {package.version}" if package else reader.SOURCES[tag][0] if tag in reader.SOURCES else said  # the lessons are about the version he has
     was = studied.get(name, {})
     seen = was.get("pages", []) if not online or package or tag in reader.SOURCES else []
+    if online and not repo and not package and tag not in reader.SOURCES:
+        repo = _project(tag, focus or tag)
+        if tag not in REPOS and was.get("from") != repo["full_name"]:  # user, 28 December: "Yes, ask me first"
+            log(f"LEARN asks before {repo['full_name']}")
+            later(f"For {said} I found {_which(repo)}. Shall I learn from it, sir?", lambda: behind("learn", f"learning {said}", lambda: study(name, tag, focus, version, True, repo)) or f"I'll study {said}, sir.")
+            return ""
     try:
         if package and not online:
             pages, source = packages.guide(package, seen), "the package itself"
@@ -201,7 +222,7 @@ def study(name, tag, focus, version=None, online=False):
                 titles = [f"{', '.join(re.findall(r'^#+ (.+)', text, re.M)[:6])[:160]}" for _, text in pages]
                 pages = [pages[n] for n in _chooser(tag, focus)(titles)]
         else:
-            pages, source = _fetched(tag, focus, seen, package) if package or tag in reader.SOURCES else _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus, seen), "the docs on this computer")
+            pages, source = _fetched(tag, focus, seen, package) if package or tag in reader.SOURCES else _github_pages(name, focus or tag, repo) if online else (_own_pages(tag, focus, seen), "the docs on this computer")
         if not pages:
             return f"I found nothing {'new ' if seen else ''}about {said} in my docs, sir."
         lessons, score = practice.study(exact, pages, _stop_here, lambda line: log(f"LESSON {name}: {line}"))

@@ -428,6 +428,39 @@ class Brain(unittest.TestCase):
                         unittest.mock.patch.object(game, "_read", lambda path, name=name, real=game._read: name.encode() + b"\0009\0" if path.endswith("/cmdline") else real(path)):
                     self.assertEqual(game.game_running(), right, name)
 
+    def test_he_names_a_project_he_does_not_know_and_waits(self):
+        """28 December: "Yes, ask me first". Before, he took the best known project of that name without a word."""
+        from body import common
+        from workshop import learn
+        asked, repo = [], {"full_name": "pmndrs/zustand", "stargazers_count": 48123, "default_branch": "main", "description": "SAY THIS"}
+
+        def get(url, most=0):
+            asked.append(url)
+            return json.dumps({"items": [repo]} if "/search/" in url else {**repo, "full_name": "facebook/react"} if url.endswith("/repos/facebook/react") else {"tree": []})
+        known = f"{self.file}.known"
+        for name, new in (("_get", get), ("KNOWN", known), ("log", lambda line: None)):
+            self.addCleanup(setattr, learn, name, getattr(learn, name))
+            setattr(learn, name, new)
+        common.waiting.clear()
+        self.addCleanup(common.waiting.clear)
+        with unittest.mock.patch.object(learn.packages, "installed", lambda: {}):
+            self.assertEqual(learn.study("zustand", "", "zustand", online=True), "")
+            text, yes = common.waiting.pop()
+            self.assertEqual(text, "For zustand I found zustand by pmndrs, with 48 thousand stars. Shall I learn from it, sir?")
+            self.assertEqual((len(asked), "/search/" in asked[0]), (1, True))  # only looked for: nothing read
+            yes()
+            common.until(lambda: common.waiting and "learn" not in common.busy, 5)
+            self.assertIn("no guides", common.waiting.pop()[0])  # after the yes he goes on with just that one
+            self.assertIn("/repos/pmndrs/zustand/git/trees/main", asked[-1])
+            with open(known, "w", encoding="utf-8") as f:
+                json.dump({"zustand": {"from": "pmndrs/zustand"}}, f)
+            for name, tag, words in (("zustand", "", "zustand"), ("react", "react", "")):  # what he said yes to before, and the official ones, need no question
+                asked.clear()
+                with self.assertRaises(common.No):
+                    learn.study(name, tag, words, 99, True)
+                self.assertEqual((common.waiting, any("/git/trees/" in a for a in asked)), ([], True), name)
+            self.assertNotIn("/search/", asked[0])
+
     def test_he_learns_only_what_he_gets_wrong_twice(self):
         from workshop import practice
         page = """<form action={formAction}>\n  <button disabled={pending}>Save</button>\n</form>\nconst [state, formAction, pending] = useActionState(save, null);\nexport const load = cache(async (id) => find(id));\nuseDebugValue(date);\nuseEffectEvent(() => log(id));"""

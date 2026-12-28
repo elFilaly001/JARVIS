@@ -49,7 +49,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
   Not in it on purpose: firmware (it can flash the BIOS) and a new release of Pop!_OS. No restart by himself, and none of Jarvis while it runs. Not run for real yet: 28 December, only the simulation of apt.
 
 - Places on the internet (user, 28 December: "make sure he looks into safe websites"): every module that fetches has its own fixed list in code, https only, redirects refused; no model and no page can add one. 13 tricky addresses against each of `learn`, `photos`, `news` and `chessgames`: 0 of 52 got out. A new thing that fetches does it the same way.
-  A safe site can still hold a stranger's text: `lookup.py` shows it only to the coder in the cage. Weakest point: for a subject without docs `learn._github_pages` takes a project by its name and 2,000 stars.
+  A safe site can still hold a stranger's text: `lookup.py` shows it only to the coder in the cage. For a subject he has no docs of, he names the project he found (owner, name, stars; never its description) and reads nothing before a yes (user: "Yes, ask me first"; `learn._project`). What he said yes to before and those in `REPOS` need no question.
 
 - `papers.py`: PDF, Word and text in Documents, Downloads and Desktop (user, 27 December: "read files"); code stays with `files.py`. Both refuse by name and mask what is inside. `disk.py` only measures. `watch.py` warns, at most every six hours a thing.
 
