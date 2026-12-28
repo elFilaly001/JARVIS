@@ -1,178 +1,245 @@
 # JARVIS
 
-Your voice assistant, new from the start. He listens, understands with Qwen4 on your own graphics card, does things on this PC, and builds websites. Nothing leaves the PC.
+A voice assistant for one person on one Linux PC. You say "Jarvis, ..." and he opens apps, plays music, runs your projects, answers questions and builds websites.
+He thinks with Qwen4 on your own graphics card. No cloud AI: what you say, your files and your code stay on this PC.
+
+**Contents:** [Start](#start-him) · [Your first five minutes](#your-first-five-minutes) · [What you can say](#what-you-can-say) · [Good to know](#good-to-know) · [Building websites](#building-websites) · [Learning](#what-he-does-by-himself) · [When something is wrong](#when-something-is-wrong) · [Change something](#change-something) · [How the repo is built](#how-the-repo-is-built) · [Your files](#your-files) · [Backup](#backup) · [Another PC](#setting-him-up-on-another-pc)
 
 ## Start him
-He starts by himself when you log in. To turn that off, write `Hidden=true` in `~/.config/autostart/jarvis.desktop`. By hand:
+
+He starts by himself when you log in. By hand:
+
 ```bash
 cd ~/Documents/JARVIS && ./start.sh
 ```
-Only one Jarvis can run: the old one must be off. To type instead of talking:
+
+To type instead of talking:
+
 ```bash
 cd ~/Documents/JARVIS && .venv/bin/python jarvis.py --text
 ```
-While you talk with him a small circle glides in at the right of the screen, half way up, and out again when you are done: bars follow your voice, dots = he thinks, a wave = he speaks, amber with "Yes or no?" = he waits for your answer. Small and dim = he still listens, you don't need his name. It takes no clicks and no keys. `popup: false` in `voice/settings.yaml` turns it off. To see all signs:
-```bash
-cd ~/Documents/JARVIS && /usr/bin/python3 popup.py --show
-```
-The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes, wake up, show what was said.
+
+| You want to | Do this |
+|---|---|
+| restart him, for example after a change | say "Jarvis, restart yourself", or the robot in the top bar > Restart Jarvis |
+| have quiet for a while | say "go to sleep", or the robot > Sleep 30 minutes. Back with Wake up |
+| not start him at login | write `Hidden=true` in `~/.config/autostart/jarvis.desktop` |
+
+## Your first five minutes
+
+1. Wait for "Ready when you are, sir."
+2. Say **"Jarvis, open YouTube"**. A small circle glides in at the right of the screen: he hears you.
+3. Go on without his name. He listens for 30 seconds after each answer: "play lofi", "volume 40".
+4. Ask about your work: "open the Dor project and start it", "what is this project for?".
+5. Say **"learn my voice"** and repeat five sentences. After that he leaves the television and other people alone.
+6. When he gets it wrong, tell him: **"no, I meant ..."**. He remembers it.
+
+What the circle shows:
+
+| Sign | He |
+|---|---|
+| bars that follow your voice | hears you |
+| dots | thinks |
+| a wave | speaks |
+| amber, "Yes or no?" | waits for your answer |
+| small and dim | still listens, you don't need his name |
 
 ## What you can say
+
+These are examples, not commands to learn by heart. Say it your own way.
+
+**The computer**
+
 | About | For example |
 |---|---|
+| Apps and windows | "open Spotify", "switch to Chrome", "minimize it", "go back to the last window", "close Discord" |
 | Sites and tabs | "open YouTube", "search the weather in Rabat", "go to the first tab", "close this tab" |
-| Apps and windows | "open Spotify", "minimize it", "go back to the last window", "close Discord" |
-| Music and videos | "play Tame Impala", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
-| Projects | "open Dor", "run the Dor project", "show it", "stop it", "install the packages" |
-| Phone app | "run the android project", "start the emulator", "stop the emulator": the phone opens in a tab of VS Code |
-| Files | "open the header file", "what's wrong with this file?", "change the title to ...", "undo it" |
-| Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?", "open that folder" |
+| Games | "open CS2", "how far are the downloads?" |
 | The PC | "how hot is it?", "volume 40", "lock the screen" |
-| Updates | "update the system": the normal updates. "Fully update the system": also what is held back, like a new kernel. He asks first, and you type your password in the box that opens. "How does the update go?" |
 | Storage | "what takes the space?", "and in the games?", "what can I delete?" |
-| Time | "timer for ten minutes", "remind me at five to call Sara" |
-| News and chess | "what's the news?", "tell me about the second one", "start a chess game", "let's look at my last game" |
-| You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
-| Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "click rematch", "scroll down", "full screen". In Spotify and YouTube about 2 seconds, because these apps tell him where everything is (your icons start them that way; the copies are in `~/.local/share/applications`, delete them to go back). Otherwise about 12 seconds: he looks twice before he presses |
-| Chess moves on Chess.com | "knight to f3", "e2 to e4", "e takes d5", "castle". You name the move, he plays it; he never suggests one during a game |
-| Short orders of your own | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time"; "which routines do you have?", "forget movie time" |
-| Your day | "give me my briefing": reminders, what waits for your yes, the computer, three headlines |
-| Your voice | "learn my voice", "listen to everybody again" |
+| Updates | "update the system"; "fully update the system" also takes what is held back, like a new kernel. He asks first, and you type your password in the box of the system |
+
+**Your work**
+
+| About | For example |
+|---|---|
+| Projects | "open Dor", "run the Dor project", "show it", "stop it", "install the packages" |
+| What a project is | "what is this project for?", "what is the Taxi project made with?" |
+| Phone app | "run the android project", "start the emulator", "stop the emulator" |
+| Files | "open the header file", "what's wrong with this file?", "change the title to ...", "undo it" |
+| Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?" |
 | Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
-| Learning | "learn Docker networking", "what have you learned by yourself?", "is what you learned up to date?". For something he has no docs of, he tells you which GitHub project he found and waits for your yes |
+| Learning | "learn Docker networking", "learn the packages I use", "what have you learned by yourself?" |
 
-What you order clearly he does at once. He asks only when there is a reason: it can't be undone, it needs the internet, it goes into your project, or he isn't sure what you said ("Shall I ..., sir?"). The music stays low until you answered, and a "yes" up to 40 seconds late still counts.
-While he speaks, "Jarvis, stop" silences him. What you said twice in the same words he does at once the third time, without thinking.
-"Stop Taxi" stops everything of it: website, phone app, database and emulator.
-While a game or a call runs, his microphone is closed and Qwen4 leaves the graphics card.
-"Open" or "close" and the name of an app or a website he does without thinking, in about a second. When he has to think longer than a second he says "One moment, sir.", so you know he heard you.
+**Free time and your day**
 
-When "e4" sounds like "a4" he asks; "echo four" and "alpha four" are always clear.
-He clicks nowhere else than in those three. What costs money, signs in or out, deletes or is an advert he never presses; "resign", "draw" and posting something he asks first.
+| About | For example |
+|---|---|
+| Music and videos | "play Tame Impala", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
+| Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "scroll down", "full screen" |
+| Chess.com | "start a chess game", "knight to f3", "e takes d5", "castle", "let's look at my last game" |
+| Time | "timer for ten minutes", "remind me at five to call Sara" |
+| News and your day | "what's the news?", "tell me about the second one", "give me my briefing" |
+| You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
+| Your own short orders | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time" |
+
+All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
+
+## Good to know
+
+- **When he asks.** What you order clearly he does at once. He asks "Shall I ..., sir?" when it can't be undone, needs the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts.
+- **Silence him.** "Jarvis, stop".
+- **Games and calls.** His microphone is closed and Qwen4 leaves the graphics card until you are done.
+- **How fast.** "Open" or "close" and a name takes about a second. Half of what he has to think about comes within 1.8 seconds. After five quiet minutes Qwen4 leaves the card, and the next question waits 8 to 15 seconds for it.
+- **Heat.** Qwen4 pauses when the card reaches 75 degrees and goes on at 65.
+- **Stopping a project.** "Stop Taxi" stops everything of it: website, phone app, database and emulator.
+- **Clicks.** About 2 seconds in Spotify and YouTube, about 12 where he has to look at the screen. He never presses what costs money, signs in or out, deletes or is an advert. "Resign", "draw" and posting something he asks first.
+- **Chess.** You name the move, he plays it. He never suggests one during a game. When "e4" sounds like "a4" he asks; "echo four" and "alpha four" are always clear.
+- **Your files.** He reads text, PDF and Word in Documents, Downloads and on the Desktop when you ask. Files named password, key or token he leaves alone, and passwords inside others are hidden from the model. He never deletes a file; only the trash, after his question.
+
+## Building websites
+
+1. He tells you the plan in two sentences and begins. He asks first only when you said it as a question ("can you build ...?").
+2. A writer makes the texts, a designer the look, a coder the pages. The set-up, the database door and the login are ready code.
+3. Code decides whether it is finished: it opens every page in a real browser, sends every form, asks for the same thing six times at once, and tries to get in as a stranger.
+4. It goes into a new folder in Documents, with a `jarvis.md` that says what it is and what is still open. "Undo it" puts it in the trash.
+
+| You say | What happens |
+|---|---|
+| "add a chart to the admin page", also a table, calendar, gallery, login, prices, reviews | he works in a copy, in the colours of that site, and asks once before it goes in. "Show me" opens the changed lines |
+| "change the design of the login page" | only that page changes, and it goes in as soon as it works. "Undo it" takes it back |
+| "change the layout" | another layout. No site gets that of an earlier one, unless you say "like my garage" or "do what you want with the layout" |
+| "use real photos on the home page of garage" | photos from Pixabay, Pexels and Openverse, icons from Iconify. Only general words like "car engine" go out |
+
+For Pixabay he needs a free key: make an account there, open pixabay.com/api/docs and paste the key into `state/pixabay.key` (Pexels: `state/pexels.key`). Without it he has only Openverse, with ten searches a day. Where each photo is from stands in `public/pictures/credits.json` of the site.
+
+The coding agent (Pi) works in a cage: it sees a copy of one project and nothing else. No internet, no home folder, no passwords.
 
 ## What he does by himself
-- **Reads** text, PDF and Word files in Documents, Downloads and on the Desktop, when you ask. Files whose name says password, key or token he leaves alone, and passwords inside others are hidden from him.
-- **Storage:** he measures and tells. He never deletes a file; only the trash, after his question.
-- **Learns:** after 20 quiet minutes he practises for 30 to 60 minutes a day (`learn_minutes_a_day` in `workshop/settings.yaml`): first what stands in his plan (`state/learn-plan.json`), then a subject you asked about or a package your projects use, from docs on this PC he hasn't read yet. "What have you learned?" also tells what comes next.
-- **New versions:** once a week (`check_versions_days` in `workshop/settings.yaml`) he looks whether the packages of your projects have a newer version, tells you, and learns what changed. He never updates your projects. To do it at once, say "check for new versions of what you learned". He sets himself jobs, types the code, and only what he gets wrong twice becomes a lesson, if he can do it afterwards. His lessons go along when he writes code for you. For the internet he asks you first.
-- **Habits:** every order you often give, and what follows what, has a score: +1 each time you do it, and half of it is gone after 10 days without it. So he follows you when your habits change (`habit_days` in `brain/settings.yaml`). It helps him when he hears you badly; he never does something because of it alone.
-- **Knows your voice**, once he learned it: you say five sentences after him. The television and other people are then left alone. Only numbers are kept, no recording. One very short word ("yes") can't be judged and always counts. If he ever ignores you, call him again within half a minute: the second time he always comes.
-- **Warns** you when the disk or the memory is nearly full, or when it gets too hot.
 
-## Your files
-| File | What stands in it |
+- **Learns**, 30 to 60 minutes a day, after 20 quiet minutes. He sets himself jobs and types the code; what he gets wrong twice becomes a lesson, if he can do it afterwards. The docs are on this PC; for the internet he asks first.
+- **Looks for new versions** once a week, of the packages your projects use. He tells you and learns what changed. He never updates a project.
+- **Learns your habits.** What you often ask helps him when he hears you badly. It fades after about ten days, so he follows you when you change.
+- **Does it without thinking** the third time, when you said the same words twice.
+- **Warns you** when the disk or the memory is nearly full, or when it gets too hot.
+
+## When something is wrong
+
+| What you see | What to do |
 |---|---|
-| `state/about_you.md` | what you asked him to remember |
-| `state/taste.md` | what you like in websites: read for every site |
-| `state/skills/` | what he learned himself: jobs he got wrong, with the right code, one folder a subject |
-| `state/repairs.json` | mistakes he made while building, how often, and what helped. He hears them before the next job |
-| `state/routines.yaml` | your own short orders, one line each: `movie time: set the volume to 40, then open netflix` |
-| `state/my_voice.json` | your voice in 256 numbers. Delete it and he listens to everybody |
-| `state/habits.json` | what you often ask, with its score and the last day; only names of apps, sites and projects |
-| `state/curious.json` | subjects you asked about, and questions he had no answer to |
-| `state/talk.txt`, `state/actions.log` | what was said, what he did. "(not for me?)" = he heard something and wasn't sure it was his name; "(another voice?)" = he thinks it wasn't you |
-| `state/known.json` | what he does without thinking, and how often it was right |
-| `state/jobs/<name>/trace.txt` | every step of a website he builds: when one takes long, the reason stands there |
-| `body/settings.yaml`, `brain/settings.yaml`, `voice/settings.yaml`, `workshop/settings.yaml` | everything you can set, with a note on each line |
-
-You can read and change all of them.
-
-### A backup
-
-His ears, his voice and all he has learned about you exist only on this disk. Plug in a USB disk (3 GB) and give its folder; the next time only what is new is copied:
-
-```bash
-cd ~/Documents/JARVIS && .venv/bin/python backup.py /media/sno7i/YOUR-DISK
-```
-
-Your keys are not in it.
-
-## How a website is made
-1. He tells you the plan in two sentences and begins. He asks first only when you said it as a question ("can you build ...?").
-2. A writer makes the texts, a designer the look, a coder the pages, one at a time. The project set-up, the database door and the login are ready code.
-3. Code decides whether it is finished: it opens every page in a real browser, sends every form, asks for the same thing six times at the same moment, and tries to get in as a stranger. It also looks as a visitor does: can I see what I chose, do I see that it worked, must I type it all again after a refusal?
-4. It goes into a new folder in Documents with a `jarvis.md` that says what it is and what is still open. "Undo it" puts it in the trash.
-
-A project you have already is worked on in a copy. You hear what changed, "show me" opens the lines, and only your yes brings it in. Only a new design for one page ("change the design of the login page") goes in by itself as soon as it works; "undo it" takes it back.
-
-**Adding to a site.** "Add a chart to the admin page", "add a table", "add a calendar under the form", "add a gallery", "add a login", also questions, prices, reviews or a search. Each takes the colours, letters and corners of that site and shows its real data. He asks once, when it is finished, whether it may go in.
-
-**Photos and icons.** Real photos from the internet, never drawings: from Pixabay, Pexels and Openverse, icons from Iconify. He looks at them, and of the good ones he takes the one closest in size to its place. Also "use real photos on the home page of garage".
-Only general words like "car engine" go out, never your name or your project. For Pixabay he needs a key: make a free account there, open pixabay.com/api/docs and paste the key into `state/pixabay.key` (Pexels the same way in `state/pexels.key`, when it gives out keys again). Without it he has only Openverse, with ten searches a day. Where each photo is from stands in `public/pictures/credits.json` of the site.
-
-**Layouts.** No site gets the layout of an earlier one. It may come back only when you ask for it ("like my garage") or leave it to him ("do what you want with the layout"). "Change the layout" gives a site another one.
-
-## The workshop
-Here the coding agent Pi works, with Qwen4 on your own graphics card. It works in a cage: it sees one folder, a COPY of the project, and nothing
-else of your computer. No internet, no home folder, no passwords. When it is done, Jarvis tests the result himself, shows what changed, and
-only your yes brings it over. "Undo it" puts everything back.
-
-| What | File |
-|---|---|
-| Settings: which model, how long, how much memory | `workshop/settings.yaml` |
-| his ears (Parakeet) and his voice (Kokoro). Not in git, so don't delete it | `models/` |
-| the model that tells voices apart (WeSpeaker, 26 MB, CC BY 4.0) | `models/voiceid/` |
-| the docs he looks things up in, on this PC only. Not in git either | `knowledge/docs.db` |
-| which docs he fetches himself after your yes (PostgreSQL, MongoDB, Mongoose) | `workshop/reader.py` |
-| how he learns the packages of your projects: say "learn axios" or "learn the packages I use" | `workshop/packages.py` |
-| your note about your projects, and an old `test-website` that existed nowhere else | `state/my-projects.md`, `state/kept/` |
-| Qwen4 itself: 28 GB of files, and `download.sh` to get them again | `~/Models/qwen4/` |
-| What Pi knows of each subject, one page each | `workshop/skills/` |
-| The attempts to break out, which must all fail | `test/cage_test.py` |
-| When he stops listening, with artificial voices and no sound | `test/ears_test.py` |
-
-```bash
-cd ~/Documents/JARVIS && python3 test/cage_test.py
-```
-```bash
-cd ~/Documents/JARVIS && python3 test/repair.py --show
-```
-The building line without the model (3 minutes): a new site, a change, undo, and three broken sites the judge must find:
-```bash
-cd ~/Documents/JARVIS && .venv/bin/python test/build_test.py
-```
-`test/repair.py` lets Pi repair three small bugs while you watch (about a minute and a half).
-
-Qwen4 takes almost the whole graphics card (16 of 17 GB). It loads by itself when a job starts, and leaves after 5 quiet minutes or at once when a game
-starts. The first sentence after that has to wait until it is loaded again (about 8 s, 15 when the PC needed its memory for something else). What each sentence took stands in `state/actions.log`, in the lines with TOOK.
-To free the card yourself:
+| He does the wrong thing | say "no, I meant ...". It is kept in `state/examples.yaml`, which you can change |
+| He doesn't react | look at the robot in the top bar: a game, a call or sleep closes his microphone. Call him twice within half a minute: the second time he always comes |
+| He hears you badly or ignores you | open `state/talk.txt`. "(not for me?)" = he wasn't sure it was his name; "(another voice?)" = he thinks it wasn't you. Then say "learn my voice" again |
+| "Something went wrong there, sir. It's in my log." | `state/actions.log`, the last lines. If he crashed: `state/jarvis.log` |
+| He is slow | the lines with TOOK in `state/actions.log` say where the time went |
+| A website takes long | `state/jobs/<name>/trace.txt` holds every step |
+| "Jarvis is running already." | only one can run. Restart him with the robot in the top bar |
+| You need the graphics card | the command below |
 
 ```bash
 cd ~/Documents/JARVIS && python3 -m workshop.model stop
 ```
 
-It also pauses by itself when the card gets warm (75 degrees) and goes on at 65. Both numbers are in `workshop/settings.yaml`.
+## Change something
 
-## When he gets it wrong
-Say it: "no, I meant ...". He remembers it, in `state/examples.yaml`. You can read and change that file.
+After a change say "restart yourself". If the new code doesn't load, he keeps the old one running and tells you.
 
-## The test
-- `test/sentences.yaml`: 227 sentences you really said and 24 new ones, each with the right action. You can read and change it.
-- `test/wordings.yaml`: 167 fresh wordings of the same wishes. Half of them ("practice") may be looked at and taught, of the other half ("check") only the numbers.
-- `test/score.py`: judges any Jarvis. 50 real and 20 new sentences are kept aside: it shows only their numbers.
-- `test/new.py`: lets him answer them. Nothing is run for real. The answers of the first Jarvis are kept in `test/results/old.json`, to compare with.
+| You want | Change |
+|---|---|
+| another voice, speed, how long he listens, the circle off | [voice/settings.yaml](voice/settings.yaml) |
+| a new app or site | `apps:` or `sites:` in [body/settings.yaml](body/settings.yaml), and its name in the same list in [brain/settings.yaml](brain/settings.yaml) |
+| a new playlist | `music:` in the same two files |
+| another word for a name ("door" = Dor) | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |
+| a new project | nothing: every folder in Documents is one |
+| a database he may start and stop | `docker:` in [body/settings.yaml](body/settings.yaml) |
+| when he learns, heat, limits of a job | [workshop/settings.yaml](workshop/settings.yaml) |
+
+Every line in these files has a note.
+
+**Something new he can do** takes three steps:
+
+1. In the file of its subject in `body/`, write a function with `@does("subject.name")` above it. It returns what he says, or `""` when you can see that it is done.
+2. Give it one line in [brain/actions.yaml](brain/actions.yaml).
+3. Run the first test below, then `test/new.py`: a new line may not make him worse at the old sentences.
 
 ```bash
-cd ~/Documents/JARVIS/test && ../.venv/bin/python new.py && python3 score.py results/new-open.json results/old.json
+cd ~/Documents/JARVIS && .venv/bin/python test/brain_test.py
 ```
 
-## The score (27 December 2026, evening)
-Right answers. "Open" sentences are also his examples (never the one that is being asked); the ones kept aside he has never seen.
+Which test belongs to which change, and how well he understands (173 of 181 sentences): [test/README.md](test/README.md). The rules for who changes the code, a person or an AI: [CLAUDE.md](CLAUDE.md).
 
-| Group | Open | First Jarvis | Kept aside | First Jarvis |
-|---|---|---|---|---|
-| exact | 29 of 29 | 26 | 7 of 8 | 8 |
-| misheard | 37 of 41 | 39 | 10 of 11 | 10 |
-| follow-up | 20 of 22 | 20 | 6 of 6 | 6 |
-| correction | 15 of 15 | 13 | 5 of 5 | 4 |
-| steps | 14 of 15 | 11 | 2 of 4 | 4 |
-| look | 14 of 14 | 14 | 4 of 4 | 4 |
-| talk | 13 of 13 | 13 | 4 of 4 | 4 |
-| build | 10 of 10 | 10 | 3 of 3 | 3 |
-| nonsense left alone | 17 of 18 | 17 | 5 of 5 | 5 |
-| new wordings | 4 of 4 | 1 | 16 of 20 | 12 |
-| **all** | **173 of 181** | 164 | **62 of 70** | 60 |
-| did something wrong | 6 | 3 | 2 | 2 |
+## How the repo is built
 
-The fresh wordings: practice 67 of 69 (56 before he was taught), check 54 of 60 (53 before). The new orders of OpenJarvis and OpenUltron: 8 of 8 and 5 of 6.
-Half of the answers come within 1.8 seconds.
+One sentence goes this way:
+
+```
+your voice -> voice/listen.py -> jarvis.py -> brain/mind.py -> body/hands.py -> an action -> voice/speak.py -> his answer
+              hears               the way      understands     does it         body/ or workshop/
+```
+
+| Folder or file | What is in it |
+|---|---|
+| `jarvis.py`, `start.sh` | the program, and what starts it again after a crash |
+| `tray.py`, `popup.py` | the robot in the top bar, the circle on the screen |
+| `voice/` | ears and voice |
+| `brain/` | understanding: what he can do, his examples, the door to the model |
+| `body/` | doing things on this PC, one subject per file |
+| `workshop/` | building websites and learning: the cage, the judge, skills and the base of a new site |
+| `test/` | the tests, with their own [README](test/README.md) |
+| `backup.py` | the copy to a USB disk |
+| `PLAN.md`, `REBUILD_PROMPT.md` | history: how he was planned |
+
+Not in git, and only on this disk:
+
+| Folder | What is in it |
+|---|---|
+| `models/` | his ears (Parakeet), his voice (Kokoro) and what tells voices apart (WeSpeaker). 2.7 GB |
+| `knowledge/docs.db` | the docs he looks things up in |
+| `state/` | all he knows about you, his logs and his jobs |
+| `.venv/` | the Python packages |
+| `~/Models/qwen4/` | Qwen4, 27 GB. `download.sh` in there gets it again |
+
+## Your files
+
+All of them are yours to read and change.
+
+| File in `state/` | What stands in it |
+|---|---|
+| `about_you.md` | what you asked him to remember |
+| `taste.md` | what you like in websites: read for every site |
+| `my-projects.md` | your note about your projects |
+| `routines.yaml` | your own short orders, one line each: `movie time: set the volume to 40, then open netflix` |
+| `examples.yaml` | what you corrected |
+| `my_voice.json` | your voice in 256 numbers, no recording. Delete it and he listens to everybody |
+| `habits.json`, `known.json` | what you often ask, and what he does without thinking |
+| `skills/`, `repairs.json` | what he learned, and the mistakes he made while building |
+| `learn-plan.json`, `curious.json` | what he learns next, and what he had no answer to |
+| `talk.txt`, `actions.log` | what was said, and what he did |
+
+Some of these appear only when they are first needed.
+
+## Backup
+
+His ears, his voice, the docs and all he learned about you exist only on this disk. Plug in a USB disk with 5 GB free and give its folder. The next time only what is new is copied.
+
+```bash
+cd ~/Documents/JARVIS && .venv/bin/python backup.py /media/$USER/YOUR-DISK
+```
+
+Your keys are not in it. To bring it back, copy the folder to `~/Documents/JARVIS` and install the packages (below).
+
+## Setting him up on another PC
+
+He is made for one PC, and a fresh set-up was never tried: take this as a list of what he needs, not as an installer. A clone from git alone doesn't run, because `models/` and `knowledge/` are not in it. Take them from a backup.
+
+- **System:** Linux with Wayland and the COSMIC desktop (Pop!_OS), Python 3.12, a graphics card with about 17 GB. llama.cpp runs on it through Vulkan.
+- **Programs:** `bwrap`, `playerctl`, `pactl` and `wpctl`, `amixer`, `pdftotext`, `git`, Node 24 with `pnpm`, Docker with Compose, Google Chrome, VS Code. For some things also Spotify, Steam, `stockfish` and the Android SDK.
+- **Python packages in `.venv`:** `numpy`, `pyyaml`, `sounddevice`, `onnxruntime`, `onnx_asr`, `openwakeword`, `kokoro_onnx`, `chess`, `yt_dlp`. The icon and the circle use the system's own Python, with GTK, AyatanaAppIndicator3 and cairo.
+- **The model:** Qwen4 and llama.cpp at the paths in [workshop/settings.yaml](workshop/settings.yaml).
+- **The coding agent:**
+
+```bash
+cd ~/Documents/JARVIS/workshop/pi && pnpm install --ignore-scripts
+```
+
+- **Yours, not mine:** apps, sites, playlists, the size of the screen, Docker folders and the Chess.com name in `body/settings.yaml`, and the folder of your projects in `brain/settings.yaml`. `start.sh` sets the volume of one certain microphone (`amixer -c 1`): change or remove that line.

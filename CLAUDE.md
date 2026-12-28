@@ -173,6 +173,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - The checks must refuse the untouched project and accept the right answer (`--answers`) before anything is measured.
 
 ## Tests
+`README.md` is for the user: how to use him and change him. Which test belongs to which change, and the scores, stand in `test/README.md`. Both change with the code.
 `test/brain_test.py` (8 s, no model) after every change to `brain/`, then `test/new.py` (5 minutes, run it in the background) and `test/score.py results/new-open.json results/old.json`: no group may get worse. Also `new.py aside`, `practice` and `check` (`wordings.yaml`). Even a nicer word in `actions.yaml` is part of the prompt: ten reworded descriptions made him act on nonsense, and were taken back.
 For a change that should touch only new sentences there is a quicker proof than `new.py`: build `Mind._messages` and `_form` for all open sentences with the old and the new code. Letter for letter the same = the model can't get worse (28 December, 181 of 181).
 A test never starts a real process that looks like a game: the real Jarvis sees it, closes his ears and drops the model. `game.PROC` takes a pretend `/proc`.
