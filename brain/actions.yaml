@@ -125,4 +125,6 @@ self.myvoice: [free, "learn the voice of who is speaking, so that you listen to 
 #   there = only with YouTube, Spotify or Chess.com in front, or when he says click, press or scroll
 screen.click: [free, "click on something in YouTube, Spotify or Chess.com: a video, a song, a button", "what to click, in his words", there]
 screen.scroll: [free, "scroll the page in YouTube, Spotify or Chess.com", "down, up, top or bottom", there]
+#   full = only when he speaks of a full update
+update.full: [own, "fully update the whole system, also the kernel and what a normal update holds back", "empty", full]
 chess.move: [free, "make a chess move on Chess.com, the one he names", "the move: knight to f3, e2 to e4, castle", there]

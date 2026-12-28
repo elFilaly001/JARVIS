@@ -27,6 +27,8 @@ def _yaml(name):
 
 SETTINGS, ACTIONS = _yaml("settings.yaml"), _yaml("actions.yaml")
 OF = {"app": ("apps",), "site": ("sites",), "project": ("projects",), "game": ("games",), "app or window": ("apps", "projects", "windows")}  # what stands in "what", and where the real names are
+UPDATE = re.compile(r"(?P<full>fully |completely )?(?:up ?date|up ?grade)s? ?(?:(?:the|my|this|of the) )*(?:(?:whole|entire) )?(?P<what>system|computer|pc|everything|)(?P<end> fully| completely)?")  # "update the system", "fully update my pc", "do a full update"
+FULL_UPDATE = re.compile(r"(?:i want you to )?(?:give (?:the|my) (?:system|computer|pc)|do|make|run) (?:a |the )?(?:full|complete) (?:system )?(?:up ?date|up ?grade)(?: of (?:the|my) (?:system|computer|pc))?")
 PLAIN = re.compile(r"(?:you can )?(?:(?P<open>open|opens|opened|open up|launch)|close|closes|closed|quit) (?:the |my )?(?P<name>.+?)(?: app)?(?: for me)?")  # "open Spotify": one verb, one name, nothing else
 SWITCH = re.compile(r"(?:switch|switched|switches|go|change) (?:back )?to (?:the |my )?(?P<name>.+?)(?: app| window)?")  # "switch to Chrome"; with "tab" in it, it is no name and is thought about
 GAME = re.compile(r"(?:you can |let s |i want to )?(?:open|opens|opened|open up|launch|launches|start|starts|started|start up|play|plays|run|runs) (?:the |my )?(?:game )?(?P<name>.+?)(?: game)?(?: on steam)?(?: for me)?")
@@ -187,6 +189,7 @@ def sounds_like(action, what, text, talk=""):
     return bool(LITTLE_ONES & set(words)) and bool(talk) or called
 
 
+_FULL = re.compile(r"(?=.*\b(?:up ?dat|up ?grad)).*\b(?:full|complete|everything|kernel)", re.I | re.S)
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
 SPOKEN = {"screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
 ALSO = {"self.learn": "teach yourself", "pc.health": "vram"}  # other words for an order; not in actions.yaml, because that is part of the prompt
@@ -246,7 +249,8 @@ class Mind:
     def _hidden(self, text):
         """The actions he doesn't hear of now."""
         there = bool(_HAND.search(text)) or self.hands.there()
-        return {a for a, row in ACTIONS.items() if len(row) > 3 and not (row[3] == "there" and there)}
+        now = {"there": there, "full": bool(_FULL.search(text))}
+        return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]]}
 
     def _now(self, text, done, problem, alike=True, hidden=None):
         """What is different every time stands behind it. hidden = what _hidden(text) said just now: it looks at the windows."""
@@ -256,7 +260,7 @@ class Mind:
         if alike and hidden is None:
             hidden = self._hidden(text)
         if alike and (more := [a for a, row in ACTIONS.items() if len(row) > 3 and a not in hidden]):
-            part.append("MORE ACTIONS, ONLY FOR THE WINDOW IN FRONT\n" + "\n".join(f"{a}: {ACTIONS[a][1]}; {ACTIONS[a][2]}" for a in more))
+            part.append(("MORE ACTIONS, ONLY FOR THE WINDOW IN FRONT\n" if any(ACTIONS[a][3] == "there" for a in more) else "ONE MORE ACTION\n") + "\n".join(f"{a}: {ACTIONS[a][1]}; {ACTIONS[a][2]}" for a in more))
         if alike and (rows := [r for r in self.examples.like(text, SETTINGS["examples_shown"] + 8, self.never) if not any(s.split()[0] in hidden for s in r["right"])][-SETTINGS["examples_shown"]:]):  # the best stand last
             part.append("SENTENCES FROM BEFORE THAT LOOK LIKE THIS ONE, AND WHAT WAS RIGHT\n" + "\n".join(examples.shown(r) for r in rows))
         if self.said:
@@ -356,6 +360,10 @@ class Mind:
         if m := SWITCH.fullmatch(self._bare(text)):
             app = next((n for n in self.hands.names("apps") if m["name"] in {examples.plain(w) for w in (n, *SETTINGS["other_names"].get(n, []))}), None)
             return [("window.focus", app)] if app and m["name"] not in DOUBLE else None
+        if FULL_UPDATE.fullmatch(self._bare(text)):
+            return self._not_corrected(text, [("update.full", "")])
+        if (u := UPDATE.fullmatch(self._bare(text))) and u["what"]:
+            return self._not_corrected(text, [("update.full" if u["full"] or u["end"] or u["what"] == "everything" else "update.system", "")])
         if (g := GAME.fullmatch(self._bare(text))) and (game := games_called(self.hands.names("games")).get(_said_so(w for w in g["name"].split() if w != "the"))):
             return self._not_corrected(text, [("game.start", game)])
         if not (m := PLAIN.fullmatch(self._bare(text))):
@@ -370,7 +378,7 @@ class Mind:
 
     def _not_corrected(self, text, steps):
         same = [r["right"] for r in self.examples.rows if examples.plain(r["say"]) == examples.plain(text)]
-        return steps if all([r.lower() for r in right] == [" ".join(steps[0]).lower()] for right in same) else None
+        return steps if all([r.lower() for r in right] == [" ".join(steps[0]).strip().lower()] for right in same) else None
 
     def whole(self, text):
         """Is this a complete order, so that the ears needn't wait for more? "Open" or "switch to" and a name, or words that did the same thing twice before.
@@ -378,7 +386,7 @@ class Mind:
         steps = self.quick(text)
         if steps is None and (steps := self.known.steps(self._bare(text))) and not self._simple(text, steps):
             steps = None
-        return bool(steps) and not any(re.search(r"close|stop|delete|forget|trash|undo|quit", a) for a, _ in steps)
+        return bool(steps) and not any(re.search(r"close|stop|delete|forget|trash|undo|quit|update", a) for a, _ in steps)
 
     def _simple(self, text, steps):
         """May this be done without a thought the next time? Free, whole and the same every time."""

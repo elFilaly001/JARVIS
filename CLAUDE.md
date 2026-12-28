@@ -45,6 +45,12 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 
 - `look.py`: looking runs on the processor, so every picture is made small first (640 wide to find a button, 960 to read): 5 s instead of 54 s. For a small sign give `ask_window` only the corner it is in.
 
+- `updates.py`: "update the system" and "fully update the system" (user, 28 December) are heard without the model (`mind.UPDATE`). Fully = also what needs new packages, like a kernel; `--no-remove` makes it stop rather than take a program away. Only the fixed lines in `settings.yaml`, always after a yes; the password goes into the system's own box, never through him.
+  Not in it on purpose: firmware (it can flash the BIOS) and a new release of Pop!_OS. No restart by himself, and none of Jarvis while it runs. Not run for real yet: 28 December, only the simulation of apt.
+
+- Places on the internet (user, 28 December: "make sure he looks into safe websites"): every module that fetches has its own fixed list in code, https only, redirects refused; no model and no page can add one. 13 tricky addresses against each of `learn`, `photos`, `news` and `chessgames`: 0 of 52 got out. A new thing that fetches does it the same way.
+  A safe site can still hold a stranger's text: `lookup.py` shows it only to the coder in the cage. Weakest point: for a subject without docs `learn._github_pages` takes a project by its name and 2,000 stars.
+
 - `papers.py`: PDF, Word and text in Documents, Downloads and Desktop (user, 27 December: "read files"); code stays with `files.py`. Both refuse by name and mask what is inside. `disk.py` only measures. `watch.py` warns, at most every six hours a thing.
 
 ## The voice (`voice/`)
@@ -162,6 +168,8 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 
 ## Tests
 `test/brain_test.py` (8 s, no model) after every change to `brain/`, then `test/new.py` (5 minutes, run it in the background) and `test/score.py results/new-open.json results/old.json`: no group may get worse. Also `new.py aside`, `practice` and `check` (`wordings.yaml`). Even a nicer word in `actions.yaml` is part of the prompt: ten reworded descriptions made him act on nonsense, and were taken back.
+For a change that should touch only new sentences there is a quicker proof than `new.py`: build `Mind._messages` and `_form` for all open sentences with the old and the new code. Letter for letter the same = the model can't get worse (28 December, 181 of 181).
+A test never starts a real process that looks like a game: the real Jarvis sees it, closes his ears and drops the model. `game.PROC` takes a pretend `/proc`.
 One run is not a verdict: the model answers the same prompt differently now and then, also at temperature 0. The same brain got 38 and then 36 of the 41 misheard sentences (27 December); 34 in one run looked like damage and was none. When a group drops, ask old and new in turn, twice each, before you look for a cause.
 The model waits while a game runs, and so do these tests.
 `.venv/bin/python test/ears_test.py` (half a minute, no model, no sound) after every change to `voice/listen.py`, `voice/name.py` or `Mind.quick`: artificial voices, counted in pieces of sound. It failed on each of three planted mistakes.

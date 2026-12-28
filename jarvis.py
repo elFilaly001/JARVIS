@@ -158,6 +158,8 @@ class Jarvis:
 
     def restart(self, _=""):
         """The same program anew, with the code as it is on the disk now; but only if that code loads."""
+        if "update" in common.busy:
+            raise No("I'm in the middle of an update, sir. I'll restart when it's done, if you say it again.")
         done = subprocess.run([sys.executable, "-c", "import jarvis"], cwd=ROOT, capture_output=True, text=True, timeout=90)
         if done.returncode:
             log(f"RESTART refused: {done.stderr.strip().splitlines()[-1][:200]}")

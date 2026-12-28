@@ -41,7 +41,7 @@ class Brain(unittest.TestCase):
                 self.assertIn(step.split()[0], {*mind.ACTIONS, *examples.KINDS})
 
     def test_what_changes_or_ends_much_has_its_own_question(self):
-        for action in ("pc.shutdown", "pc.restart", "pc.sleep", "pc.trash", "update.system", "update.app", "terminal.migrate", "file.edit"):
+        for action in ("pc.shutdown", "pc.restart", "pc.sleep", "pc.trash", "update.system", "update.full", "update.app", "terminal.migrate", "file.edit"):
             self.assertEqual(mind.ACTIONS[action][0], "own", action)
 
     def test_he_never_reads_his_form_aloud(self):
@@ -49,6 +49,49 @@ class Brain(unittest.TestCase):
         self.assertEqual(mind.aloud(form + "\n# Answer\n\nAlright then, sir."), "Alright then, sir.")
         self.forms, self.answer = [{"meant": "", "kind": "talk", "steps": []}], form
         self.assertEqual(self.him.hear("nope"), "Very well, sir.")
+
+    def test_two_ways_to_update_the_system(self):
+        """28 December: "add jarvis update the system and jarvis fully update the system"."""
+        for right, texts in (("update.system", ("Update the system.", "update my system please", "Can you update the system?", "Upgrade the PC", "update the whole system", "up date the system")),
+                             ("update.full", ("Fully update the system.", "completely update my computer", "update the system fully", "do a full update", "I want you to give the system a full upgrade.", "do a complete update of my computer", "update everything"))):
+            for text in texts:
+                self.hands.did.clear()
+                self.asked.clear()
+                self.him.hear(text)  # no form is there: asking the model would fail
+                self.assertEqual((self.hands.did, len(self.asked)), ([(right, "")], 1), text)
+                self.assertFalse(self.him.whole(text), text)
+        for text in ("update", "update Claude", "fully update Claude", "update the system settings page", "don't update the system", "update the garage", "how does the update go"):
+            self.assertIsNone(self.him.quick(text), text)
+        self.assertNotIn("update.full", self.him._hidden("give the computer a full upgrade"))
+        self.assertIn("update.full", self.him._hidden("update Claude"))
+        self.yes = False
+        self.hands.did.clear()
+        self.him.hear("fully update the system")
+        self.assertEqual(self.hands.did, [])
+
+    def test_an_update_runs_only_fixed_lines_and_says_how_it_went(self):
+        import shlex
+
+        from body import common, updates
+        for name in ("update_system", "update_full"):
+            root, own = common.SETTINGS[name]
+            self.assertEqual((shlex.split(root)[:5], len(shlex.split(root)), own), (["pkexec", "env", "DEBIAN_FRONTEND=noninteractive", "sh", "-c"], 6, "flatpak update -y --noninteractive"))
+        self.assertIn("--no-remove", common.SETTINGS["update_full"][0])
+        for name, new in (("_LOG", self.file + ".log"), ("running", lambda: "update" in common.busy), ("_packages", lambda how: ["a", "linux-image-9"] if how == "full-upgrade" else ["a"])):
+            self.addCleanup(setattr, updates, name, getattr(updates, name))
+            setattr(updates, name, new)
+        self.assertIn("2 packages that I know of with a new kernel", updates.ask_full())
+        self.assertIn("1 packages", updates.ask_system())
+
+        def told(lines, what="the full system"):
+            common.waiting.clear()
+            updates._begin(what, lines)
+            common.until(lambda: common.waiting and "update" not in common.busy, 5)
+            return common.waiting.pop()[0]
+        self.assertIn("is done", told(["true"]))
+        if not updates._after("the full system"):  # else the kernel of this PC waits for a restart, and that is said first
+            self.assertIn("2 packages were held back", told(["true"], "the system"))
+        self.assertIn("have to be removed", told(['sh -c "echo E: Packages need to be removed but remove is disabled.; exit 100"']))
 
     def test_restart_yourself_needs_no_thought(self):
         from voice import name
@@ -232,18 +275,15 @@ class Brain(unittest.TestCase):
             self.assertEqual([port for port, _, _ in projects.listeners()], [4002])
 
     def test_a_game_of_lutris_is_a_game(self):
-        """It carries a mark, like those of Steam. What Wine leaves behind afterwards is none."""
-        import shutil
-        import subprocess
+        """It carries a mark, like those of Steam. What Wine leaves behind afterwards is none. A pretend /proc: a real process with the mark made the real Jarvis think he plays (28 December)."""
         from workshop import game
-        at = tempfile.mkdtemp()
         for name, right in (("DarkSouls.exe", "lutris game (DarkSouls.exe)"), ("wineserver", None)):
-            shutil.copy("/usr/bin/sleep", f"{at}/{name}")
-            it = subprocess.Popen([f"{at}/{name}", "9"], env={"LUTRIS_GAME_UUID": "a-b"})
-            self.addCleanup(it.wait)
-            self.addCleanup(it.kill)
-            time.sleep(0.05)
-            with unittest.mock.patch.object(game.os, "listdir", lambda _, it=it: [str(it.pid)]), unittest.mock.patch.object(game, "_gamemode_active", lambda: False):
+            proc = tempfile.mkdtemp()
+            os.makedirs(f"{proc}/7")
+            for file, text in (("comm", name), ("cmdline", name), ("environ", "LUTRIS_GAME_UUID=a-b\0")):
+                with open(f"{proc}/7/{file}", "w", encoding="utf-8") as f:
+                    f.write(text)
+            with unittest.mock.patch.object(game, "PROC", proc), unittest.mock.patch.object(game, "_gamemode_active", lambda: False):
                 self.assertEqual(game.game_running(), right)
 
     def test_opened_and_open_are_one_order(self):

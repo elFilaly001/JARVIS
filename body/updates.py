@@ -10,7 +10,7 @@ from .common import No, SETTINGS, STATE, asks, behind, busy, does, read, run
 _LOG = f"{STATE}/update.log"
 _last = {"what": "", "said": "", "at": 0}
 _WHY = ((r"Could not get lock|dpkg frontend lock", "another update is using the package system, so wait for it"), (r"Temporary failure resolving|Could not resolve|Failed to fetch|unreachable", "it couldn't reach the download server"),
-        (r"dpkg was interrupted", "an earlier install was interrupted. It needs sudo dpkg --configure -a in a terminal"), (r"No space left", "the disk is full"), (r"Not authorized|Request dismissed|Error executing command as another", "the password box was cancelled"))
+        (r"dpkg was interrupted", "an earlier install was interrupted. It needs sudo dpkg --configure -a in a terminal"), (r"No space left", "the disk is full"), (r"Not authorized|Request dismissed|Error executing command as another", "the password box was cancelled"), (r"remove is disabled", "a program would have to be removed for it, and I don't do that by myself"))
 
 
 def _apt():
@@ -19,6 +19,20 @@ def _apt():
 
 def running():
     return "update" in busy or _apt()
+
+
+def _packages(how):
+    """The names of what apt would install now, as far as it knows: it only looks."""
+    return re.findall(r"^Inst (\S+)", run("apt-get", "-s", how, seconds=30)[1], re.M)
+
+
+def _after(what):
+    if "system" not in what:
+        return " Restart it to use the new version."
+    if os.path.exists("/run/reboot-required") or os.uname().release not in os.path.realpath("/boot/vmlinuz"):
+        return " Restart the computer when it suits you, then the new kernel runs too."
+    held = 0 if "full" in what else len(_packages("full-upgrade"))
+    return f" {held} package{'s were' if held > 1 else ' was'} held back. For those, say: fully update the system." if held else ""
 
 
 def _begin(what, lines):
@@ -31,14 +45,14 @@ def _begin(what, lines):
                 parts = shlex.split(line)
                 log.write(f"$ {line}\n")
                 log.flush()
-                code = subprocess.run(parts, stdout=log, stderr=subprocess.STDOUT, timeout=3600).returncode
+                code = subprocess.run(parts, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=4 * 3600).returncode
                 if code:
                     text = read(_LOG)
                     why = "the password box was cancelled" if code in (126, 127) and parts[0] == "pkexec" else next((said for rx, said in _WHY if re.search(rx, text)), "its log says why, in state/update.log")
                     _last.update(what=what, said=f"failed: {why}", at=time.time())
                     raise No(f"The update of {what} failed, sir: {why}.")
         _last.update(what=what, said="went well", at=time.time())
-        return f"The update of {what} is done, sir.{' Restart it to use the new version.' if what != 'the system' else ''}"
+        return f"The update of {what} is done, sir.{_after(what)}"
     os.makedirs(STATE, exist_ok=True)
     behind("update", f"updating {what}", work)
     return "Your password goes in the box that opens, sir." if any(line.startswith("pkexec") for line in lines) else "I'll tell you when it's done, sir."
@@ -48,14 +62,27 @@ def _begin(what, lines):
 def ask_system(_=""):
     if running():
         raise No("An update is running already, sir.")
-    out = run("apt-get", "-s", "upgrade", seconds=30)[1]
-    n = len(re.findall(r"^Inst ", out, re.M))
+    n = len(_packages("upgrade"))
     return f"I'll update the whole system and the Flatpak apps{f': {n} packages that I know of' if n else ''}. Shall I, sir?"
 
 
 @does("update.system")
 def system(_=""):
     return _begin("the system", SETTINGS["update_system"])
+
+
+@asks("update.full")
+def ask_full(_=""):
+    if running():
+        raise No("An update is running already, sir.")
+    new = _packages("full-upgrade")
+    kernel = " with a new kernel" if any(n.startswith("linux-image-") for n in new) else ""
+    return f"I'll update everything{f': {len(new)} packages that I know of{kernel}' if new else ''}, and the Flatpak apps. Shall I, sir?"
+
+
+@does("update.full")
+def full(_=""):
+    return _begin("the full system", SETTINGS["update_full"])
 
 
 @asks("update.app")

@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 
+PROC = "/proc"  # the tests put a pretend one here
 _STEAM_VARS = (b"SteamAppId=", b"SteamGameId=")
 _HELPERS = {"wineserver", "wineserver64", "services.exe", "winedevice.exe", "plugplay.exe", "explorer.exe", "svchost.exe", "rpcss.exe", "tabtip.exe", "conhost.exe", "start.exe"}
 
@@ -50,10 +51,10 @@ def _gamemode_active():
 def game_running():
     """Return a short description of the running game, or None."""
     uid = os.getuid()
-    for pid in os.listdir("/proc"):
+    for pid in os.listdir(PROC):
         if not pid.isdigit():
             continue
-        base = f"/proc/{pid}"
+        base = f"{PROC}/{pid}"
         try:
             if os.stat(base).st_uid != uid:
                 continue

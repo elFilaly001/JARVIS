@@ -28,6 +28,7 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Files | "open the header file", "what's wrong with this file?", "change the title to ...", "undo it" |
 | Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?", "open that folder" |
 | The PC | "how hot is it?", "volume 40", "lock the screen" |
+| Updates | "update the system": the normal updates. "Fully update the system": also what is held back, like a new kernel. He asks first, and you type your password in the box that opens. "How does the update go?" |
 | Storage | "what takes the space?", "and in the games?", "what can I delete?" |
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
 | News and chess | "what's the news?", "tell me about the second one", "start a chess game", "let's look at my last game" |

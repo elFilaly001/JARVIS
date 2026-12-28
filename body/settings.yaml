@@ -46,8 +46,11 @@ docker:
 
 # Updates: these fixed lines and no others. pkexec shows the password box of the system; Jarvis never sees the password.
 update_system:
-  - pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update && apt-get -y upgrade"
-  - flatpak update -y
+  - pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update && apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade"   # conf...: settings files he changed stay as they are, and nothing waits for an answer nobody sees
+  - flatpak update -y --noninteractive
+update_full:             # "fully update the system": also what needs new packages, like a new kernel. --no-remove: it stops rather than take a program away
+  - pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update && apt-get -y --no-remove -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade"
+  - flatpak update -y --noninteractive
 update_app:
   claude: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/claude-desktop.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade claude-desktop"]
   chrome: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/google-chrome.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade google-chrome-stable"]
