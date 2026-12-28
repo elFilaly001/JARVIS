@@ -80,6 +80,27 @@ class Hears(unittest.TestCase):
                     text, waited = self.hear(voice, f"Jarvis, {words}.")
                     self.assertTrue(least <= waited <= most, f"{waited} pieces: {text}")
 
+    def test_a_reflex_is_heard_at_once(self):
+        """28 December: "pause" and "stop the music" waited a whole second, "skip" didn't. "Play" and "stop" still do: more may follow."""
+        for voice, words, action, soon in (("bm_lewis", "Pause.", "music.pause", True), ("af_heart", "Pause.", "music.pause", True), ("bm_lewis", "Stop the music.", "music.pause", True), ("af_heart", "Stop the music.", "music.pause", True), ("bm_lewis", "Go back to the previous song.", "music.previous", True),
+                                           ("bm_lewis", "Skip this.", "music.next", True), ("bm_lewis", "Play.", "music.play", False)):
+            with self.subTest(voice=voice, words=words):
+                self.ears.mic = mic = Mic(voice, [words])
+                text = self.ears.phrase(mic.over, 5)
+                self.assertEqual(self.him.reflex(text), action, text)
+                waited = mic.at - mic.last
+                self.assertTrue(waited <= SOON if soon else waited >= WHOLE_SECOND, f"{waited} pieces: {text}")
+
+    def test_a_short_order_in_one_breath_with_his_name(self):
+        """28 December: "Jarvis, pause" was over before the name was understood, and then he waited a second for the order."""
+        for voice, words, action in (("bm_lewis", "Jarvis, pause.", "music.pause"), ("af_heart", "Jarvis, pause.", "music.pause"), ("af_heart", "Jarvis, next song.", "music.next")):
+            with self.subTest(voice=voice, words=words):
+                text, waited = self.hear(voice, words)
+                self.assertEqual(self.him.reflex(text or ""), action, text)
+                self.assertLessEqual(waited, WHOLE_SECOND, text)
+        text, _ = self.hear("bm_lewis", "Jarvis.")
+        self.assertEqual(text, "")
+
     def test_the_rest_after_a_pause_is_the_next_sentence(self):
         for voice in ("bm_lewis", "af_heart", "am_michael"):
             with self.subTest(voice=voice):

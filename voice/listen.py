@@ -9,6 +9,7 @@ The tuning was measured on the old Jarvis (its CLAUDE.md, "Lighter, and better e
 never by starting afresh, and speech-to-text pushes the words you use only BETWEEN words that sound alike.
 """
 import collections
+import concurrent.futures
 import os
 import re
 import threading
@@ -28,6 +29,7 @@ MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 os.environ.update(HF_HOME=os.path.join(MODELS, "hf"), HF_HUB_OFFLINE="1")  # before huggingface_hub is loaded: everything is on the disk
 
 RATE, FRAME = 16000, 1280  # 80 ms, what the wake word model expects
+AHEAD = 0.24  # seconds of quiet after which reading them begins beside the listening, so that they are ready at EARLY
 EARLY = 0.45  # seconds of quiet after which the words so far are looked at
 SURE = 0.6  # a sign of his name this strong counts with any word in it
 PUSH, FIRST = 4.0, 0.4  # how much likelier a piece of a word he expects counts; its first piece gets this share. More makes him invent words
@@ -108,6 +110,7 @@ class Ears:
         self.who, self.other, self._refused = Who(), lambda sound: None, 0
         self.whole = lambda text: False  # is this a complete order, so that he needn't wait for more? ("open Spotify"; jarvis.py knows)
         self.loud = lambda decibels: None  # how loud he speaks, for the sign on the screen
+        self._reading, self._reader = threading.Lock(), concurrent.futures.ThreadPoolExecutor(1)
         self.mic, self.score, self.cut, self._volume_at = None, 0.0, False, 0.0
 
     # ---- speech to text ----
@@ -135,6 +138,7 @@ class Ears:
     def words(self, sound, for_name=False):
         if sound is None or len(sound) < 1600:
             return ""
+        self._reading.acquire()  # one at a time: which words are pushed stands in self
         self._list = "name" if for_name else "all"
         try:
             said = str(self.model.recognize(sound.astype(np.float32))).strip()
@@ -143,6 +147,7 @@ class Ears:
             return said
         finally:
             self._list = "all"
+            self._reading.release()
 
     # ---- the microphone ----
     def open(self):
@@ -257,7 +262,7 @@ class Ears:
 
     def _rest(self, stop, before, rest=""):
         """What he said together with the name: "Jarvis, open Spotify" is one breath."""
-        self._after = sound = self._record(stop, SETTINGS["first_wait"], front=before)
+        self._after = sound = self._record(stop, SETTINGS["first_wait"], front=before, begun=rest)
         if self._known and self._complete(self._known):
             return self._known
         whole = self._known or self.words(np.concatenate([self._joined(before), sound]) if sound is not None else self._joined(before))
@@ -291,11 +296,24 @@ class Ears:
     def _complete(self, order):
         return bool(name.WHOLE.match(order)) or self.whole(order)
 
-    def _record(self, stop, wait, most=15, front=()):
+    def _read(self, front, frames, begun=""):
+        """(all that was said so far, the order in it). begun = what was read behind his name already: "Pause." was right there, and the whole became "JavaScript". The quiet that is still to come is put behind it: with that, 57 of 58 sentences were read as they are later."""
+        if begun and not frames and self._complete(begun):
+            return begun, begun
+        rest = np.zeros(int((EARLY - AHEAD) * RATE), np.float32)
+        known = self.words(np.concatenate([self._joined([*front, *frames]), rest]))
+        order = name.after(known) or known
+        if front and frames and not self._complete(order) and name.after(known) is None:  # his name was read as "Java": only what came after it
+            order = self.words(np.concatenate([self._joined(frames), rest]))
+            if begun and not self._complete(order) and self._complete(f"{begun} {order}"):
+                order = f"{begun} {order}"
+        return known, order
+
+    def _record(self, stop, wait, most=15, front=(), begun=""):
         """One sentence. It ends after a second of quiet, or sooner when it is a complete short order. front = the frames with his name: "Jarvis, open Spotify" is one breath and is read as one."""
         self._known = None
         mic, tail = self.open(), SETTINGS["end_silence"]
-        frames, before, started, quiet, looked, began = [], [], False, 0.0, False, time.time()
+        frames, before, started, quiet, looked, ahead, began = [], [], False, 0.0, False, None, time.time()
         self.vad.reset_states()
         over, self._over = collections.deque([*self._over][-4:]), ()  # who answers fast begins in the pause after his last word
         while True:
@@ -305,17 +323,18 @@ class Ears:
             if speaks:
                 if not started:
                     frames = list(before)  # the first sound of the first word
-                started, quiet, looked, self._known = True, 0.0, False, None
-            elif started:
+                if ahead:
+                    ahead.cancel()
+                started, quiet, looked, ahead, self._known = True, 0.0, False, None, None
+            elif started or front:  # "Jarvis, pause": the order was over before his name was understood, and nothing more comes
                 quiet += FRAME / RATE
             if started:
                 frames.append(frame)
             before = [*before[-2:], frame]
-            if started and not looked and quiet >= EARLY:
-                looked, self._known = True, self.words(self._joined([*front, *frames]))
-                order = name.after(self._known) or self._known
-                if front and not self._complete(order) and name.after(self._known) is None:  # his name was read as "Java": only what came after it
-                    order = self.words(self._joined(frames))
+            if (started or front) and not ahead and AHEAD <= quiet:
+                ahead = self._reader.submit(self._read, [*front], [*frames], begun)
+            if (started or front) and not looked and quiet >= EARLY:
+                looked, (self._known, order) = True, ahead.result()
                 if self._complete(order):
                     self._known = order
                     break

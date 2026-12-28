@@ -8,7 +8,7 @@ import re
 from body.common import read_json, write_json
 
 ENOUGH, MOST = 2, 300
-_VERB = re.compile(r"^(open|close|switch|play|start|show|turn|stop|skip)(?:p?ed|d|e?s)\b")  # with his accent "open" is written down as "opened": at the beginning it is the same order
+_VERB = re.compile(r"^(open|close|switch|play|start|show|turn|stop|skip|pause)(?:p?ed|d|e?s)\b")  # with his accent "open" is written down as "opened": at the beginning it is the same order
 
 
 def _key(words):

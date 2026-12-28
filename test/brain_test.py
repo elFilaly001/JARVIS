@@ -515,6 +515,13 @@ class Brain(unittest.TestCase):
             with unittest.mock.patch.object(apps, "launch", lambda *a: None):
                 self.assertRaisesRegex(apps.No, "No new window of VS Code came", apps.new_window, "vscode")
 
+    def test_a_reflex_in_his_accent(self):
+        """28 December: "paused" and "stopped the music" went to the model, three seconds instead of none."""
+        for text, action in (("paused.", "music.pause"), ("stopped the music.", "music.pause"), ("skipped this music", "music.next"), ("Plays the music", "music.play"), ("played a song", None), ("don't stop the music", None), ("did you pause", None)):
+            self.assertEqual(self.him.reflex(text), action, text)
+        for text, whole in (("Pause.", True), ("stopped the music", True), ("go back to the previous song", True), ("play", False), ("stop", False), ("pause the video", False)):
+            self.assertEqual(self.him.whole(text), whole, text)
+
     def test_shuffle_goes_through_spotify_itself(self):
         from body import click
         state, asked = {"shuffle": "Off", "loop": "None"}, []

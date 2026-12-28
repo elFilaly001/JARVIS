@@ -137,7 +137,7 @@ def _skip(back):
             _player("previous")
     else:
         _player("next")
-    if not until(lambda: (n := playing()) and (n["id"], n["title"]) != (before["id"], before["title"]), 6, 0.3):
+    if not until(lambda: (n := playing()) and (n["id"], n["title"]) != (before["id"], before["title"]), 6, 0.05):
         raise No("There is no earlier song, sir." if back else "There is no next song, sir.")
     return ""
 
