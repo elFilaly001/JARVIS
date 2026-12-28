@@ -139,7 +139,7 @@ def _then(repo, tag, docs_repo, get):
 
 
 def _files(repo, tag, get, apart=""):
-    """(folder, {path: (mark, size)}) of the docs at one version."""
+    """(folder, {path: (mark, size)}) of the docs at one version. "_name.md" is only a piece of other pages."""
     for folder in [apart] if apart else _FOLDERS:
         try:
             tree = reader._list(get, f"https://api.github.com/repos/{repo}/git/trees/{urllib.parse.quote(tag, safe='')}:{folder}?recursive=1")
@@ -148,7 +148,7 @@ def _files(repo, tag, get, apart=""):
                 raise
             continue
         files = {t["path"]: (t.get("sha"), t.get("size", 0)) for t in tree if t.get("type") == "blob" and re.search(r"\.mdx?$", t["path"]) and re.fullmatch(r"[\w./()\[\] -]+", t["path"]) and ".." not in t["path"]
-                 and (apart or re.fullmatch(_WHICH, f"docs/{t['path']}")) and not re.search(r"02-pages|/errors?/|community/|blog/", t["path"])}
+                 and (apart or re.fullmatch(_WHICH, f"docs/{t['path']}")) and not re.search(r"02-pages|/errors?/|community/|blog/|(?:^|/)_[^/]*$", t["path"])}
         if files:
             return folder, files
     return "", {}
