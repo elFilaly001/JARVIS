@@ -92,6 +92,16 @@ def _set(window, name, want):
     return True
 
 
+def _open(window, button):
+    """Opens the menu. The button stands behind the title, so with a new song it moves: 28 December one click missed it."""
+    for _ in range(2):
+        _press(window, button)
+        if until(lambda: _menu(_things(window)), 2.5, 0.3):
+            return True
+        button = _button([t for t in _things(window) if t[6].startswith("Now playing: ")], "Add to playlist") or button
+    return False
+
+
 def _change(what, want):
     song = music.playing()
     if not song:
@@ -115,8 +125,7 @@ def _change(what, want):
             button = until(lambda: _button([t for t in _things(window) if t[6].startswith("Now playing: ")], "Add to playlist"), 4, 0.3)
             if not button:
                 raise No("Spotify didn't take it, sir.")
-        _press(window, button)
-        if not (open_ := bool(until(lambda: _menu(_things(window)), 4, 0.3))):
+        if not (open_ := _open(window, button)):
             raise No("The list of your playlists didn't open, sir.")
         if (now := music.playing()) is None or now["id"] != song["id"]:
             raise No("The song changed just now, sir, so I changed nothing. Say it once more.")
@@ -131,6 +140,11 @@ def _change(what, want):
         if not row:
             raise No(f"I don't see a playlist of yours called {what}, sir.")
         name = row[1]
+        if (row[6] == "checked") == want and not (fresh and name == LIKED) and (cancel := _button(_things(window), "Cancel")):
+            _press(window, cancel)  # nothing to do? Look again in a new menu: right after a new song a tick was once an old one (28 December)
+            time.sleep(0.4)
+            if not (open_ := _open(window, button)) or not (row := _look_for(window, name)[0]):
+                raise No("The list of your playlists didn't open, sir.")
         if (row[6] == "checked") == want and not (fresh and name == LIKED):
             return f"{song['title']} {'was in' if want else 'is not in'} {name}{' already' if want else ''}, sir."
         if not _set(window, name, want) or fresh and name != LIKED and not _set(window, LIKED, False):

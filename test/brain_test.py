@@ -424,8 +424,10 @@ class Brain(unittest.TestCase):
             return out
         def press(_, thing):
             at["pressed"].append(thing[1])
+            if at.pop("missed", False):
+                return
             if thing[1] == "Add to playlist":
-                at.update(open=True, ticks=dict(at["saved"]), top=0)
+                at.update(open=True, ticks={**at["saved"], **at.pop("old", {})}, top=0)
             elif thing[1] == "Add to Liked Songs":
                 at["saved"][LIKED] = True
             elif thing[1] in ("Done", "Cancel"):
@@ -454,6 +456,9 @@ class Brain(unittest.TestCase):
         self.assertEqual(does(p.remove, ""), ("Sac is out of IRIS WAR IRIS now, sir.", {"Liked Songs"}))  # the one it is in
         self.assertEqual(does(p.remove, "relax"), ("Sac is not in relax, sir.", both))
         self.assertEqual(does(p.remove, "", {**lists, "TELEK": True}), ("NO Out of which one, sir? It is in IRIS WAR IRIS and TELEK.", both | {"TELEK"}))
+        self.assertEqual(does(p.add, "relax", missed=True), ("Sac is in relax now, sir.", both | {"relax"}))  # the first click went beside the button
+        self.assertEqual(does(p.add, "relax", old={"relax": True}), ("Sac is in relax now, sir.", both | {"relax"}))  # a tick from the song before
+        self.assertEqual(does(p.remove, "iris war iris", old={"IRIS WAR IRIS": False}), ("Sac is out of IRIS WAR IRIS now, sir.", {"Liked Songs"}))
         self.assertEqual(does(p.add, "road trip"), ("NO I don't see a playlist of yours called road trip, sir.", both))
         self.assertEqual(does(p.add, "relax", none), ("Sac is in relax now, sir.", {"relax"}))  # not into the liked songs on the way
         self.assertEqual(does(p.add, "liked songs", none), ("Sac is in Liked Songs now, sir.", {"Liked Songs"}))
