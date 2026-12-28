@@ -265,7 +265,7 @@ class Site(Work):
         page = next(p for p in self.asked["pages"] if p["path"] == step["path"])
         who = {"everyone": "Everybody may open it.", "account": "Only who is logged in: requireAccount() first, in the page and in every action, and only his own rows.", "admin": "Only the owner of the site: requireAdmin() first, in the page and in every action."}[page["who"]]
         return self._coder(f"Build the page {page['path']}: app/[locale]{page['path']}/page.tsx with what belongs to it (actions.ts, its form), as brief.md and design.md say. {page['does']}. {who} "
-                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are.", more=lambda: self._about_pages([page["path"]]))
+                           "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are." + _lessons(self.folder, f"form action {page['does']}"), more=lambda: self._about_pages([page["path"]]))
 
     def _words(self, step):
         left = site.translate(self.folder, lambda what: None)
@@ -627,6 +627,13 @@ def _skills(folder, said=""):
     return [*(["coder"] if own else []), *(["nextjs"] if "next" in needs else []), "react", *(["tailwind"] if "tailwindcss" in needs else []), "typescript", *_learned(said)]
 
 
+def _lessons(folder, order):
+    """What he once got wrong and learned, when it fits this order. In the order itself: a model may overlook a file."""
+    from . import practice  # noqa: PLC0415
+    found = practice.fitting([s for s in _skills(folder) if s != "coder"], order)
+    return f"\n\nYou got jobs like this wrong before. The right code from the official docs, only where it fits:\n{found}" if found else ""
+
+
 def _learned(said):
     from . import learn  # noqa: PLC0415  (learn needs this file first)
     return [s for s in learn.skills_for(said) if not os.path.isdir(f"{HERE}/skills/{s}")]
@@ -742,7 +749,7 @@ def _change(plan):
                 _now.update(at=step["do"][:70].rstrip(" .").lower(), left=len(steps) - number)
                 role = "coder" if own else ""
                 order = (f"{_about(plan['folder'])[:6000]}\n\n" if _about(plan["folder"]) else "") + ("In the back end this was made just now:\n" + "\n".join(made[-1][2][:12]) + "\n\n" if made else "") \
-                    + (f"{read(TASTE)[:2500]}\n\n" if part != "back" else "") + adding.how(add, own) + (_door(plan) if own and "login" in add else "") + f"The order: {step['do']}\n\nFirst look how the project does things like this and do it the same way: names, folders, style, texts. Change nothing that has nothing to do with it."
+                    + (f"{read(TASTE)[:2500]}\n\n" if part != "back" else "") + adding.how(add, own) + (_door(plan) if own and "login" in add else "") + f"The order: {step['do']}\n\nFirst look how the project does things like this and do it the same way: names, folders, style, texts. Change nothing that has nothing to do with it." + _lessons(job.folder, step["do"])
                 done = him.do(role, order, tests, _skills(job.folder, plan["said"]))
                 if not done.well:
                     notes.append(f"{step['do'][:80]}: {' '.join(done.why.split())[:160]}")

@@ -1,0 +1,189 @@
+"""What he can't do yet: jobs from the docs that he has to solve himself. Only what he gets wrong twice becomes a lesson, and only when the lesson helps.
+
+    study(what, pages)        jobs -> does he know them? -> lessons for the gaps -> does he know them now? (lessons, numbers)
+    keep(name, what, new)     into state/skills/<name>/: lessons.json, and SKILL.md made from it
+    fitting(names, text)      the lessons that fit an order or a question: for the coder's order and for an answer
+    used(tag)                 what his projects take from a library, so that the lessons are about what he works with
+
+No model judges: a job is right when the pieces of code it needs are in the answer, and those pieces stand on the page.
+Every job is told three ways. Two find the gap (one miss may be bad luck), the third, which he never saw, measures with and without the lessons.
+"""
+import json
+import os
+import re
+from collections import Counter
+
+from body.common import STATE, projects, read, read_json, write, write_json
+from brain import llm
+
+SKILLS = f"{STATE}/skills"
+MOST, LONGEST, TOLD = 40, 900, 420  # lessons of one subject; letters of one piece of code, and of one question
+_SMALL = set("a an the in on of to for and or is are how do i with my after when what from it be by use using can you want need your that this so without into each one only not has have which where make add new file code page write show".split())
+
+_JOBS = """You make practical exercises from pages of the official docs, for somebody who writes code every day. Only what stands on the pages.
+Choose what experienced people still get wrong: what is new or has changed in this version, options that are easy to forget, the exact name of a thing. Never the first steps everybody knows, never a definition.
+asks = the same job told three times in different words, each as a real situation at work ("The save button must be grey while the form is being sent."), in at most 35 words. Each one says all that is needed so that only the way of the docs is right. Never write a name from the answer in it. It is an order to write code, never a question why something happens or which name is right.
+code = the shortest code of the page that does it, copied letter by letter with its line breaks, complete enough to paste.
+must = one to three short pieces of that code which every right answer has to contain: names of functions, options, attributes, decorators, commands of the library itself. Never a name somebody made up for the example, never something that could be written another way.
+trap = in one short sentence, what people type instead and why it is wrong."""
+_JOB_FORM = {"type": "object", "additionalProperties": False, "required": ["jobs"], "properties": {"jobs": {"type": "array", "minItems": 4, "maxItems": 6, "items": {
+    "type": "object", "additionalProperties": False, "required": ["asks", "code", "must", "trap"], "properties": {
+        "asks": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string", "maxLength": TOLD}}, "code": {"type": "string", "maxLength": LONGEST},
+        "must": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "maxLength": 50}}, "trap": {"type": "string", "maxLength": 200}}}}}}
+
+
+def bare(code):
+    return re.sub(r"\s+", "", code).replace('"', "'").replace("`", "'")
+
+
+def copied(code, text):
+    """Every line of it really stands on a page."""
+    lines = [bare(line) for line in code.splitlines() if len(bare(line)) > 3]
+    return bool(lines) and all(line in text for line in lines)
+
+
+def whole(code):
+    """Not cut off in the middle: a lesson once ended in ".pip"."""
+    return len(code) < LONGEST - 5 and all(code.count(a) == code.count(b) for a, b in ("()", "[]", "{}"))
+
+
+_PLAIN = set("export default const let var function class async await return import from new type interface extends implements if else try catch true false null undefined this string number boolean void promise".split())
+
+
+_MADE = re.compile(r"\b(?:const|let|var|function|class|interface|type|enum|model)\s+([\w$]+)")
+
+
+def _chosen(code):
+    """Names somebody chose for this example: he may call them something else."""
+    names = set(_MADE.findall(code))
+    for group in re.findall(r"(?:const|let|var)\s*\[([^\]]*)\]\s*=|\(([\w\s,:{}]*)\)\s*(?:=>|{)|(\w+)\s*=>", code):
+        names |= {w for part in group for w in re.findall(r"[\w$]+", re.sub(r":\s*\w+", "", part))}  # (consumer: MiddlewareConsumer): the type is not his
+    for group in re.findall(r"import\s+([^;'\"]+?)\s+from\s+['\"][.@~]/", code):  # from a file of the example
+        names |= set(re.findall(r"[\w$]+", group))
+    return names
+
+
+def _own(piece, code, made=()):
+    """Does this piece belong to the library, and not to the example or to every program? made = what the pages themselves declare."""
+    words = [w for w in re.findall(r"[A-Za-z_$][\w$-]*", piece) if w.lower() not in _PLAIN]
+    return bool(words) and not {*_chosen(code), *made}.intersection(words)
+
+
+_WHY = re.compile(r"\b(?:why|which|is (?:this|it|that)|does (?:this|it|that)|what (?!do you (?:type|write)))\b[^.?]*\?", re.I)  # answered with a word or an explanation, not with code
+
+
+def fair(job, text, made=()):
+    """Can code judge it? The code is from the page, the pieces stand in it, and no question gives them away."""
+    job["code"] = re.sub(r"^\s*```.*\n?|\n?```\s*$", "", job["code"]).strip("\n")
+    asked = bare(" ".join(job["asks"])).lower()
+    job["must"] = [m for m in job["must"] if len(bare(m)) > 3 and bare(m) in bare(job["code"]) and bare(m).lower().strip("@<>()=:") not in asked and _own(m, job["code"], made)]
+    return bool(job["must"]) and not any(_WHY.search(a) for a in job["asks"]) and all(len(a) < TOLD - 5 and len(a.split()) > 5 for a in job["asks"]) and copied(job["code"], text) and whole(job["code"])
+
+
+def right(job, answer):
+    return all(bare(m) in bare(answer) for m in job["must"])
+
+
+def _jobs(what, pages, stop):
+    text, found, made = bare("\n".join(t for _, t in pages)), [], _chosen("\n".join(t for _, t in pages))
+    for source, page in pages:
+        stop()
+        try:
+            found += llm.form([{"role": "system", "content": _JOBS}, {"role": "user", "content": f"Subject: {what}\n\n=== {source} ===\n{page}"}], _JOB_FORM, 3500)["jobs"]
+        except ValueError:  # longer than it may be: this page gives nothing
+            continue
+    seen, good = set(), []
+    for job in found:
+        if fair(job, text, made) and (mark := frozenset(map(bare, job["must"]))) not in seen:
+            seen.add(mark)
+            good.append(job)
+    return good
+
+
+def _solve(what, ask, lessons=()):
+    """The code he types for a job, with nothing to choose from."""
+    notes = "\n\nYour notes from the official docs:\n" + told(lessons) if lessons else ""
+    try:
+        return llm.form([{"role": "system", "content": f"You write code with {what}, the newest version. Give only the code that does the job, as short as possible, with its imports. No explanation.{notes}"}, {"role": "user", "content": ask}],
+                        {"type": "object", "additionalProperties": False, "required": ["code"], "properties": {"code": {"type": "string", "maxLength": 1400}}}, 600)["code"]
+    except ValueError:
+        return ""
+
+
+def told(lessons):
+    return "\n\n".join(f"## {x['asks'][0]}\n```\n{x['code']}\n```\nNot: {x['trap']}" for x in lessons)
+
+
+def study(what, pages, stop=lambda: None, tell=lambda line: None):
+    """(lessons worth keeping, {"jobs", "gaps", "before", "after"}). No gap, or no better with the lessons: no lessons."""
+    jobs = _jobs(what, pages, stop)
+    gaps, known = [], []
+    for job in jobs:
+        stop()
+        first = right(job, _solve(what, job["asks"][0]))
+        if first:
+            known.append(job)
+        elif not right(job, _solve(what, job["asks"][1])):
+            gaps.append(job)
+    score, helped = {"jobs": len(jobs), "gaps": len(gaps), "before": 0, "after": 0}, []
+    if not gaps:
+        return [], score
+    for job in gaps:
+        stop()
+        plain, noted = (right(job, _solve(what, job["asks"][2], notes)) for notes in ((), gaps[:12]))
+        score["before"] += plain
+        score["after"] += noted
+        if noted and not plain:
+            helped.append(job)
+        tell(f"{'helped' if noted and not plain else 'knew it' if plain else 'no help'}: {job['asks'][2]} -> {job['must']}")
+    lost = 0
+    for job in known[:6]:  # the lessons must not spoil what he can do
+        stop()
+        lost += right(job, _solve(what, job["asks"][2])) and not right(job, _solve(what, job["asks"][2], gaps[:12]))
+    score["lost"] = lost
+    return (helped if len(helped) >= 2 and score["after"] - score["before"] >= 2 and lost < 2 else []), score
+
+
+def keep(name, what, new):
+    here = f"{SKILLS}/{name}"
+    marks = {frozenset(map(bare, x["must"])) for x in new}
+    rows = [*(x for x in read_json(f"{here}/lessons.json", []) if frozenset(map(bare, x["must"])) not in marks), *new][-MOST:]
+    write_json(f"{here}/lessons.json", rows)
+    write(f"{here}/SKILL.md", f"---\nname: {name}\ndescription: Jobs with {what} that were done wrong before, with the right code from the official docs. Read before writing code with it.\n---\n# {what}\n\n{told(rows[-12:])}\n")
+
+
+def _words(text):
+    return {w[:6] for w in re.findall(r"[a-z]{3,}", text.lower())} - _SMALL
+
+
+def fitting(names, text, most=3):
+    """The lessons of these subjects that fit best, as text; "" when none does. Seldom words count more than those many lessons have."""
+    rows = [x for n in names for x in read_json(f"{SKILLS}/{n}/lessons.json", [])]
+    each, asked = [_words(" ".join([*x["asks"], *x["must"], x["trap"]])) for x in rows], _words(text)
+    often = Counter(w for words in each for w in words)
+    points = [(sum(1 / often[w] ** 0.5 for w in words & asked) if len(words & asked) > 1 else 0, n) for n, words in enumerate(each)]
+    best = max(points, default=(0, 0))[0]
+    return told([rows[n] for p, n in sorted(points, key=lambda x: (-x[0], x[1]))[:most] if p and p > best * 0.6])  # one that fits half as well only distracts
+
+
+def used(package):
+    """{name: how often} of what his own projects take from a library."""
+    found = Counter()
+    take = re.compile(rf"import\s+(?:type\s+)?(?:\w+\s*,\s*)?{{([^}}]+)}}\s*from\s*['\"]{re.escape(package)}(?:/[\w./-]+)?['\"]")
+    for folder in projects().values():
+        seen = 0
+        for at, inside, names in os.walk(folder):
+            inside[:] = [d for d in inside if d[0] != "." and d not in ("node_modules", "dist", "build", "out", "generated")]
+            for name in names:
+                if name.endswith((".ts", ".tsx")) and not name.endswith(".d.ts") and seen < 600:
+                    seen += 1
+                    for names_in in take.findall(read(f"{at}/{name}")):
+                        found.update(w.split(" as ")[0].replace("type ", "").strip() for w in names_in.split(",") if w.strip())
+    return found
+
+
+def wishes(tag, packages):
+    """For choosing pages: what his projects use, and what he asked about."""
+    names = sum((used(p) for p in packages), Counter())
+    asked = read_json(f"{STATE}/curious.json", {}).get("words", {}).get(tag, [])
+    return (f"\nHis projects use: {', '.join(n for n, _ in names.most_common(40))}" if names else "") + (f"\nHe asked: {json.dumps(asked, ensure_ascii=False)}" if asked else "")

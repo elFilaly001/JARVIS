@@ -261,6 +261,57 @@ class Brain(unittest.TestCase):
         self.assertEqual((his.steps("closes it"), his.steps("the closed it")), (steps, None))
         self.assertEqual([known._key(w) for w in ("skipped this", "stopped the music", "switches to chrome", "played a song", "plastic", "openers")], ["skip this", "stop the music", "switch to chrome", "play a song", "plastic", "openers"])
 
+    def test_a_windows_game_without_a_launcher_is_a_game(self):
+        """Only when it draws on the card, and never by its folder: a terminal in ~/Games is no game."""
+        import subprocess
+        from workshop import game
+        node = next((f"/dev/dri/{n}" for n in sorted(os.listdir("/dev/dri")) if n.startswith("render")), None)
+        if not node:
+            self.skipTest("no graphics card")
+        for name, opens, right in (("Z:\\home\\x\\High On Life.exe", node, "windows game (High On Life.exe)"), ("C:\\windows\\explorer.exe", node, None), ("C:\\setup.exe", "/dev/null", None), ("/usr/bin/cosmic-term", node, None)):
+            with open(opens, "rb") as card, unittest.mock.patch.object(game, "_gamemode_active", lambda: False):
+                it = subprocess.Popen([name, "9"], executable="/usr/bin/sleep", stdin=card, env={})
+                self.addCleanup(it.wait)
+                self.addCleanup(it.kill)
+                time.sleep(0.05)
+                with unittest.mock.patch.object(game.os, "listdir", lambda at, it=it, real=os.listdir: [str(it.pid)] if at == "/proc" else real(at)):
+                    self.assertEqual(game.game_running(), right, name)
+
+    def test_he_learns_only_what_he_gets_wrong_twice(self):
+        from workshop import practice
+        page = """<form action={formAction}>\n  <button disabled={pending}>Save</button>\n</form>\nconst [state, formAction, pending] = useActionState(save, null);\nexport const load = cache(async (id) => find(id));\nuseDebugValue(date);\nuseEffectEvent(() => log(id));"""
+        def job(name, must, code):
+            return {"asks": [f"{name} {turn} at work with the page" for turn in ("one", "two", "three")], "code": code, "must": [must], "trap": f"not {name}"}
+        jobs = [job("form", "useActionState", "const [state, formAction, pending] = useActionState(save, null);"), job("shared", "cache(", "export const load = cache(async (id) => find(id));"),
+                job("luck", "useDebugValue", "useDebugValue(date);"), job("event", "useEffectEvent", "useEffectEvent(() => log(id));"),
+                job("cut", "useActionState", "const [state"), job("useDebugValue", "useDebugValue", "useDebugValue(date);"), {**job("short", "useEffectEvent(", "useEffectEvent(() => log(id));"), "asks": ["short one at work with the page", "asks", "asks"]}, job("invented", "useMagic", "useMagic();")]
+        asked = []
+        def solve(what, ask, lessons=()):
+            asked.append(ask)
+            name, turn = ask.split()[:2]
+            code = next(j["code"] for j in jobs if j["asks"][0].startswith(name))
+            return code if lessons or name == "luck" and turn == "two" else "useState()"
+        with unittest.mock.patch.object(practice.llm, "form", lambda *a, **k: {"jobs": jobs}), unittest.mock.patch.object(practice, "_solve", solve):
+            lessons, score = practice.study("react", [("page", page)])
+        self.assertEqual([x["asks"][0] for x in lessons], [f"{name} one at work with the page" for name in ("form", "shared", "event")])
+        self.assertEqual((score["jobs"], score["gaps"], score["before"], score["after"]), (4, 3, 0, 3))
+        code = "const [state, dispatchAction, isPending] = useActionState(save, null);\nexport default cache((city) => find(city));"
+        self.assertEqual([p for p in ("useActionState", "isPending", "dispatchAction", "export default", "cache(", "city") if practice._own(p, code)], ["useActionState", "cache("])
+        page = "const [number, setNumber] = useState(0);\nimport calculateWeekReport from './report';\nimport { cache } from 'react';\nfunction Chat({ serverUrl, roomId }) {\nconfigure(consumer: MiddlewareConsumer) {"
+        made = practice._chosen(page)
+        self.assertTrue({"number", "setNumber", "calculateWeekReport", "serverUrl", "roomId", "consumer"} <= made)
+        self.assertFalse({"cache", "MiddlewareConsumer", "useState"} & made)
+        for ask, why in (("It still shows the old value. Is this a bug?", True), ("Which hook runs before paint?", True), ("Why does it go up by 1?", True), ("Cancel the request when React has finished.", False), ("How do I turn the id of the address into a number?", False)):
+            self.assertEqual(bool(practice._WHY.search(ask)), why, ask)
+        self.assertFalse(practice._own("ThemeContext", "use(ThemeContext)", {"ThemeContext"}))
+        at = tempfile.mkdtemp()
+        with unittest.mock.patch.object(practice, "SKILLS", at):
+            practice.keep("react", "react", lessons)
+            practice.keep("react", "react", lessons[:1])
+            self.assertEqual(len(practice.read_json(f"{at}/react/lessons.json", [])), 3)
+            self.assertIn("useActionState", practice.fitting(["react", "none"], "a form with useActionState"))
+            self.assertEqual(practice.fitting(["react"], "open the garage"), "")
+
     def test_vram_is_the_memory_of_the_card(self):
         """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""
         self.assertTrue(mind.sounds_like("pc.health", "", "how much v ram is free"))
@@ -957,11 +1008,11 @@ class Brain(unittest.TestCase):
         self.assertIn("CSS", site.style_problem(job))
 
     def test_a_lesson_is_code_from_the_docs(self):
-        from workshop import learn
-        page = learn._bare('<div class="grid grid-cols-1 md:grid-cols-3">\n  <p>One</p>\n</div>')
-        self.assertTrue(learn._copied('<div class="grid grid-cols-1 md:grid-cols-3">\n<p>One</p>', page))
-        self.assertFalse(learn._copied('<div class="grid grid-cols-1 md:grid-cols-3">\n<p>Two</p>', page))
-        self.assertFalse(learn._copied("", page))
+        from workshop import practice
+        page = practice.bare('<div class="grid grid-cols-1 md:grid-cols-3">\n  <p>One</p>\n</div>')
+        self.assertTrue(practice.copied('<div class="grid grid-cols-1 md:grid-cols-3">\n<p>One</p>', page))
+        self.assertFalse(practice.copied('<div class="grid grid-cols-1 md:grid-cols-3">\n<p>Two</p>', page))
+        self.assertFalse(practice.copied("", page))
 
     def test_an_unknown_name_does_nothing(self):
         self.order(("app.open", "photoshop"))

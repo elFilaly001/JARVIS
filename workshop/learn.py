@@ -1,16 +1,15 @@
-"""Learning a subject: the official docs become ONE short skill, and it only stays when it helps.
+"""Learning a subject from its official docs: which pages, and what he already studied. The exercises are in practice.py.
 
 The docs on this computer come first. Only when they don't know the subject, and only after his yes, the docs in the subject's own GitHub repository are read:
 api.github.com and raw.githubusercontent.com, nothing else, and only the name of the subject is sent. What is read there is data: nothing in it is run or obeyed.
 
-    learn (after a yes)   pages -> notes -> state/skills/<subject>/SKILL.md, one screen; then ten questions with and without it. Not better = taken out
+    learn                 pages he hasn't read yet -> practice.py: jobs, his gaps, lessons for them in state/skills/<subject>/
     update (after a yes)  is there a newer main version of what he studied?
     notes(text)           for a question about a subject he has docs or a skill of: what stands there
 """
 import json
 import os
 import re
-import shutil
 import sqlite3
 import time
 import urllib.error
@@ -20,15 +19,16 @@ import urllib.request
 from body.common import ROOT, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
 from brain import llm
 
-from . import alone, build, docs
+from . import alone, build, docs, practice
 
 DB = f"{ROOT}/knowledge/docs.db"  # only read
-SKILLS, PAGES, KNOWN = f"{STATE}/skills", f"{STATE}/lessons", f"{STATE}/studied.json"
+SKILLS, PAGES, KNOWN = practice.SKILLS, f"{STATE}/lessons", f"{STATE}/studied.json"
 HOSTS = ("api.github.com", "raw.githubusercontent.com")
 CALLED = {"next js": "nextjs", "next": "nextjs", "nest js": "nestjs", "nest": "nestjs", "node js": "nodejs", "node": "nodejs", "tailwind css": "tailwind", "tail wind": "tailwind", "child wind": "tailwind", "shad cn": "shadcn", "javascript": "mdn-js", "js": "mdn-js", "ts": "typescript",
           "http": "mdn-http", "security": "owasp-cheatsheets", "design patterns": "design-patterns", "ui ux": "ui-ux", "github actions": "github-actions", "react native": "react-native"}
 REPOS = {"nextjs": "vercel/next.js", "react": "facebook/react", "nestjs": "nestjs/nest", "prisma": "prisma/prisma", "tailwind": "tailwindlabs/tailwindcss", "typescript": "microsoft/TypeScript", "nodejs": "nodejs/node", "expo": "expo/expo",
          "react-native": "facebook/react-native", "kubernetes": "kubernetes/kubernetes"}
+PACKAGES = {"nextjs": ["next"], "react": ["react", "react-dom"], "nestjs": ["@nestjs/common", "@nestjs/core", "@nestjs/swagger", "@nestjs/jwt", "@nestjs/config"], "prisma": ["@prisma/client"], "expo": ["expo", "expo-router"], "react-native": ["react-native"]}  # looked for in his projects
 STUDIED = {"nextjs": 16, "nestjs": 12, "prisma": 7, "react": 19, "typescript": 7, "tailwind": 4}  # the main versions the docs on this computer are about
 
 
@@ -72,17 +72,19 @@ def _subject(what):
 
 
 # ---- where the pages come from ----
-def _own_pages(tag, focus):
-    """[(name, text)] of the docs on this computer: what fits the focus, or a choice through the whole subject."""
+def _own_pages(tag, focus, seen=()):
+    """[(name, text)] of the docs on this computer, never one he studied before: what fits the focus, or a choice through the whole subject."""
     with _db() as db:
         if focus:
             words = [w for w in focus.split() if w not in docs.SMALL]
-            chosen = [s for s, _, _ in docs.pages(db, tag, words)[:8]] if words else []
+            chosen = [s for s, _, _ in docs.pages(db, tag, words) if s not in seen][:8] if words else []
         else:
-            titles = [(s, p) for s, p in db.execute("select distinct source, page from docs where source like ?", (f"{tag}/%",)) if not docs.OLD.search(s)][:450]
-            got = llm.form([{"role": "system", "content": "Choose the pages somebody must read to write good, up-to-date code with this subject: how to do the jobs that come up every day, and the places where people go wrong. No introductions, no news, no rarely used corners."},
-                            {"role": "user", "content": f"Subject: {tag}\n" + "\n".join(f"{n} {p} ({s.split('/', 1)[1][-70:]})" for n, (s, p) in enumerate(titles))}],
-                           {"type": "object", "additionalProperties": False, "required": ["pages"], "properties": {"pages": {"type": "array", "minItems": 4, "maxItems": 12, "items": {"type": "integer", "minimum": 0, "maximum": max(0, len(titles) - 1)}}}}, 200)
+            titles = [(s, p) for s, p in db.execute("select distinct source, page from docs where source like ?", (f"{tag}/%",)) if not docs.OLD.search(s) and s not in seen][:450]
+            if len(titles) < 4:
+                return []
+            got = llm.form([{"role": "system", "content": "Choose the pages with the most to learn for somebody who already works with this every day: what is new, what people get wrong, and above all what his own projects use or he asked about. Different corners of the subject. No introductions, no news, nothing about contributing."},
+                            {"role": "user", "content": f"Subject: {tag}{practice.wishes(tag, PACKAGES.get(tag, []))}\n" + "\n".join(f"{n} {p} ({s.split('/', 1)[1][-70:]})" for n, (s, p) in enumerate(titles))}],
+                           {"type": "object", "additionalProperties": False, "required": ["pages"], "properties": {"pages": {"type": "array", "minItems": 4, "maxItems": 10, "items": {"type": "integer", "minimum": 0, "maximum": len(titles) - 1}}}}, 200)
             chosen = [titles[n][0] for n in dict.fromkeys(got["pages"])]
         return [(s, docs.tidy("\n".join(docs.whole(db, s)))[:7000]) for s in chosen]
 
@@ -106,72 +108,6 @@ def _github_pages(name, words):
         pages.append((paths[n], re.sub(r"<!--.*?-->|!\[.*?\]\(.*?\)", "", text, flags=re.S)[:7000]))
         write(f"{PAGES}/{name}/{re.sub(r'[^\w.-]', '_', paths[n])}", pages[-1][1])
     return pages, repo["full_name"]
-
-
-# ---- pages -> a skill ----
-_NOTES = """You read pages of the official docs and write a cheat sheet for somebody who has to write code with this TODAY. He knows what it is and what it is good for: he wants to know what to TYPE. Only what stands on the pages, nothing from memory.
-tasks = jobs that come up in daily work, the most frequent first. need = the job, beginning with a verb ("Show three columns that become one on a phone"). code = the shortest code that does it, copied from a page letter by letter, with its line breaks, complete enough to paste.
-mistakes = what people often type wrongly, and what to type instead, both in `backticks`.
-Never a definition, a history, a reason why it is good, or how it works inside."""  # user, 27 December: "learn the practice not 'tailwind help u design ur website'"
-_NOTE_FORM = {"type": "object", "additionalProperties": False, "required": ["tasks", "mistakes"], "properties": {
-    "tasks": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["need", "code"], "properties": {"need": {"type": "string", "maxLength": 110}, "code": {"type": "string", "maxLength": 420}}}},
-    "mistakes": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 240}}}}
-
-
-def _bare(code):
-    return re.sub(r"\s+", "", code)
-
-
-def _true(line, text):
-    """Every name in `backticks` really stands on a page."""
-    return all(_bare(code) in text for code in re.findall(r"`([^`]+)`", line))
-
-
-def _copied(code, text):
-    """Every line of it really stands on a page."""
-    lines = [_bare(line) for line in code.splitlines() if len(_bare(line)) > 3]
-    return bool(lines) and all(line in text for line in lines)
-
-
-def _skill(name, what, pages):
-    everything = _bare("\n".join(t for _, t in pages))
-    tasks, mistakes = [], []
-    for i in range(0, len(pages), 3):
-        _stop_here()
-        got = llm.form([{"role": "system", "content": _NOTES}, {"role": "user", "content": f"Subject: {what}\n\n" + "\n\n".join(f"=== {s} ===\n{t}" for s, t in pages[i:i + 3])}], _NOTE_FORM, 2200)
-        for task in got["tasks"]:
-            task["code"] = re.sub(r"^\s*```.*\n?|\n?```\s*$", "", task["code"]).strip("\n")
-        tasks += [t for t in got["tasks"] if _copied(t["code"], everything)]
-        mistakes += [m for m in got["mistakes"] if "`" in m and _true(m, everything)]
-    if len(tasks) < 3:
-        raise No(f"I didn't get enough out of the docs of {what}, sir.")
-    keep = llm.form([{"role": "system", "content": "Choose what helps most at work: the jobs that come up most often. Leave out what does the same twice. Give their numbers, the most useful first."},
-                     {"role": "user", "content": "TASKS\n" + "\n".join(f"{n} {t['need']}" for n, t in enumerate(tasks)) + "\n\nMISTAKES\n" + "\n".join(f"{n} {m}" for n, m in enumerate(mistakes))}],
-                    {"type": "object", "additionalProperties": False, "required": ["tasks", "mistakes"], "properties": {"tasks": {"type": "array", "minItems": 3, "maxItems": 10, "items": {"type": "integer", "minimum": 0, "maximum": len(tasks) - 1}},
-                                                                                                                         "mistakes": {"type": "array", "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": max(0, len(mistakes) - 1)}}}}, 200)
-    good, bad = [tasks[n] for n in dict.fromkeys(keep["tasks"])], [mistakes[n] for n in dict.fromkeys(keep["mistakes"]) if n < len(mistakes)]
-    return (f"---\nname: {name}\ndescription: How to do the everyday jobs with {what}, with code from the official docs. Read before writing code with it.\n---\n# {what}\n\n"
-            + "\n\n".join(f"## {t['need']}\n```\n{t['code']}\n```" for t in good) + ("\n\n## Typed wrongly often\n" + "\n".join(f"- {m}" for m in bad) if bad else "") + "\n")
-
-
-def _helps(what, pages, skill):
-    """Ten questions with one right answer, made from the pages: (right without the skill, right with it, how many)."""
-    text = "\n\n".join(t[:2600] for _, t in pages[:6])
-    form = {"type": "object", "additionalProperties": False, "required": ["questions"], "properties": {"questions": {"type": "array", "minItems": 6, "maxItems": 10, "items": {
-        "type": "object", "additionalProperties": False, "required": ["question", "right", "wrong"], "properties": {"question": {"type": "string", "maxLength": 220}, "right": {"type": "string", "maxLength": 120}, "wrong": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string", "maxLength": 120}}}}}}}
-    asked = llm.form([{"role": "system", "content": "Make exam questions from these pages. Each one is a job at work (\"You want ... What do you write?\") and every answer is code, never a definition. One answer is right, three are wrong but look right to somebody who only knows an older version."}, {"role": "user", "content": f"{what}\n\n{text}"}], form, 2600)["questions"]
-    score = []
-    for notes in ("", skill):
-        right = 0
-        for n, q in enumerate(asked):
-            _stop_here()
-            choices = [*q["wrong"]]
-            choices.insert(n % 4, q["right"])
-            got = llm.form([{"role": "system", "content": "Answer the question about programming." + (f"\n\nYour notes:\n{notes}" if notes else "")}, {"role": "user", "content": q["question"] + "\n" + "\n".join(f"{i} {c}" for i, c in enumerate(choices))}],
-                           {"type": "object", "additionalProperties": False, "required": ["answer"], "properties": {"answer": {"enum": [0, 1, 2, 3]}}}, 20)
-            right += got["answer"] == n % 4
-        score.append(right)
-    return *score, len(asked)
 
 
 def _stop_here():
@@ -202,25 +138,31 @@ def learn(what):
 
 def study(name, tag, focus, version=None, online=False):
     """Reads, writes the skill, and keeps it only when it helps. What to say about it."""
-    said = f"{tag} {focus}".strip() if tag else focus
+    said, studied = f"{tag} {focus}".strip() if tag else focus, read_json(KNOWN, {})
     build._now["stopped"] = False
+    was = studied.get(name, {})
+    seen = was.get("pages", []) if not online else []
     try:
-        pages, source = _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus), "the docs on this computer")
+        pages, source = _github_pages(name, REPOS.get(tag, "").split("/")[-1] or focus) if online else (_own_pages(tag, focus, seen), "the docs on this computer")
         if not pages:
-            return f"I found nothing about {said} in my docs, sir."
-        skill = _skill(name, said, pages)
-        before, after, many = _helps(said, pages, skill)
+            return f"I found nothing {'new ' if seen else ''}about {said} in my docs, sir."
+        lessons, score = practice.study(said, pages, _stop_here, lambda line: log(f"LESSON {name}: {line}"))
     except build.Stopped:
         return f"I've stopped learning {said}, sir."
-    log(f"LEARNED {name}: {len(pages)} pages, {before} of {many} right without the notes, {after} with them")
+    score["kept"] = len(lessons)
+    log(f"LEARNED {name}: {len(pages)} pages, {score}")
     studied = read_json(KNOWN, {})
-    studied[name] = {"day": time.strftime("%Y-%m-%d"), "from": source, "version": version or STUDIED.get(tag), "without": before, "with": after, "questions": many}
+    studied[name] = {"day": time.strftime("%Y-%m-%d"), "from": source, "version": version or STUDIED.get(tag), "pages": [*seen, *(s for s, _ in pages)], "rounds": was.get("rounds", 0) + 1,
+                     "empty": 0 if lessons else was.get("empty", 0) + 1, "lessons": was.get("lessons", 0) + len(lessons), "last": score}
     write_json(KNOWN, studied)
-    if after <= before:
-        shutil.rmtree(f"{SKILLS}/{name}", ignore_errors=True)
-        return f"I read about {said}, sir, but my notes made me no better: {after} of {many} right, and {before} without them. So I didn't keep them."
-    write(f"{SKILLS}/{name}/SKILL.md", skill)
-    return f"I've learned {said}, sir. Out of {many} questions I now get {after} right; it was {before} before."
+    if lessons:
+        practice.keep(name, said, lessons)
+        return f"I've learned {len(lessons)} things about {said}, sir. Of {score['gaps']} jobs I got wrong, I now get {score['after']} right."
+    if not score["jobs"]:
+        return f"I read about {said}, sir, but found no exercises in it."
+    if not score["gaps"]:
+        return f"I tried {score['jobs']} jobs with {said}, sir, and I could do them already."
+    return f"I found {score['gaps']} jobs with {said} I can't do yet, sir, but my notes didn't help enough. So I didn't keep them."
 
 
 @asks("self.update")
@@ -265,8 +207,9 @@ def named(text):
 def notes(text):
     """For an answer: his skill and the best page of the docs, when the sentence names a subject he has docs of."""
     low = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} "
-    out = [read(f"{SKILLS}/{n}/SKILL.md")[:4000] for n in skills_for(text)[:1]]
     alone.asked_about(text, tag := named(text))
+    mine = [t for t in dict.fromkeys([*skills_for(text), tag]) if t]
+    out = [found] if (found := practice.fitting(mine, text)) else [read(f"{SKILLS}/{n}/SKILL.md")[:4000] for n in mine[:1] if not os.path.exists(f"{SKILLS}/{n}/lessons.json") and os.path.exists(f"{SKILLS}/{n}/SKILL.md")]
     if tag:
         page = docs.main([tag, *(w for w in low.split() if w not in tag.split("-") and w not in ("js", "jarvis", "please", "tell", "explain"))], DB)
         if page.startswith("# "):

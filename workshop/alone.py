@@ -1,7 +1,7 @@
 """Learning by himself, when nobody needs him.
 
 He keeps what you asked about and what he had no answer to (state/curious.json: subjects, and at most 30 open questions; only on this PC). In a quiet moment he studies ONE
-subject of these, or one your projects are built with, from the official docs that are on this computer, the same way as after "learn X": kept only when he gets better with it.
+subject of these, or one your projects are built with, from pages of the official docs on this computer that he hasn't read yet, the same way as after "learn X".
 He never goes on the internet by himself: when he has no docs of something, he asks you.
 """
 import json
@@ -22,7 +22,7 @@ _USED = {"next": "nextjs", "react": "react", "@nestjs/core": "nestjs", "prisma":
 
 
 def _kept():
-    return {"asked": {}, "open": [], "tried": {}, "offered": [], **read_json(FILE, {})}
+    return {"asked": {}, "words": {}, "open": [], "tried": {}, "offered": [], **read_json(FILE, {})}
 
 
 def asked_about(text, tag):
@@ -30,6 +30,8 @@ def asked_about(text, tag):
     if tag:
         kept = _kept()
         kept["asked"][tag] = kept["asked"].get(tag, 0) + 1
+        if len(text) < 200 and not _PRIVATE.search(text):
+            kept["words"][tag] = [*(w for w in kept["words"].get(tag, []) if w != text), text][-8:]  # so the pages he studies are about this
         write_json(FILE, kept)
 
 
@@ -42,7 +44,7 @@ def answered(question, answer):
 
 
 def next_subject():
-    """The subject he knows least of what is asked most; then what the projects are built with. "" = nothing left."""
+    """What is asked most and what the projects are built with, but every round studied makes a subject less urgent. "" = nothing left."""
     from . import learn
     have, kept = learn.subjects(), _kept()
     used = []
@@ -51,9 +53,13 @@ def next_subject():
             pack = read_json(f"{here}/package.json", {})
             used += [tag for lib, tag in _USED.items() if lib in {**pack.get("dependencies", {}), **pack.get("devDependencies", {})}]
     rank = {t: 10 * kept["asked"].get(t, 0) + used.count(t) for t in {*kept["asked"], *used} if t in have}
-    again = time.time() - 60 * 86400  # tried and no better for it: not again for two months
-    left = [t for t in rank if t not in read_json(learn.KNOWN, {}) and kept["tried"].get(t, 0) < again]
-    return max(left, key=rank.get, default="")
+    done, tried = read_json(learn.KNOWN, {}), {}
+    for tag in rank:
+        row = done.get(tag, {})
+        rounds = row.get("rounds", 0)  # what he "studied" before 28 December has none: that exam was too easy to find anything
+        if row.get("empty", 0) < 2 or kept["tried"].get(tag, 0) < time.time() - 30 * 86400:  # twice nothing to learn: not again for a month
+            tried[tag] = rank[tag] / (1 + rounds) ** 2
+    return max(tried, key=tried.get, default="")
 
 
 def _offer():
@@ -83,9 +89,13 @@ def study():
     kept["tried"][tag] = time.time()
     write_json(FILE, kept)
     said = learn.study(tag, tag, "")
+    if said.startswith("I found nothing"):  # every page of it is read
+        done = read_json(learn.KNOWN, {})
+        done[tag] = {**done.get(tag, {}), "empty": 2}
+        write_json(learn.KNOWN, done)
     if said.startswith("I've learned"):
         kept = _kept()
-        kept["news"] = [*kept.get("news", []), f"While you were away I studied {tag} by myself, sir."][-3:]
+        kept["news"] = [*kept.get("news", []), f"While you were away I practised {tag}, sir, and learned {read_json(learn.KNOWN, {})[tag]['last']['kept']} things I did wrong before."][-3:]
         write_json(FILE, kept)
     return None
 

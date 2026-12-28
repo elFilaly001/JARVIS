@@ -6,7 +6,8 @@ Rules (launchers such as Steam itself never count, only the game):
   2. Steam's `reaper ... AppId=<n>` wrapper process.
   3. A process of a game that Lutris started (it carries LUTRIS_GAME_UUID), or gamescope.
      Not Wine's own helpers: they can stay for a while after the game.
-  4. GameMode reports active (if gamemoded is installed).
+  4. A Windows program that Wine runs and that draws on the graphics card, whoever started it. Not Wine's own helpers, not an installer without a picture.
+  5. GameMode reports active (if gamemoded is installed).
 """
 import os
 import shutil
@@ -14,6 +15,17 @@ import subprocess
 
 _STEAM_VARS = (b"SteamAppId=", b"SteamGameId=")
 _HELPERS = {"wineserver", "wineserver64", "services.exe", "winedevice.exe", "plugplay.exe", "explorer.exe", "svchost.exe", "rpcss.exe", "tabtip.exe", "conhost.exe", "start.exe"}
+
+
+def _wine_game(base, cmd):
+    """The name of the Windows program when it draws on the card. By its name first: that costs nothing, and looking through open files does."""
+    name = cmd.split(b"\0")[0].decode(errors="ignore").replace("\\", "/").split("/")[-1]
+    if not name.lower().endswith(".exe") or name.lower() in _HELPERS or "crashhandler" in name.lower():
+        return ""
+    try:
+        return name if any(os.readlink(f"{base}/fd/{n}").startswith("/dev/dri/render") for n in os.listdir(f"{base}/fd")) else ""
+    except OSError:
+        return ""
 
 
 def _read(path):
@@ -63,5 +75,8 @@ def game_running():
                         return f"steam app {value.decode(errors='ignore')} ({comm})"
                 if item.startswith(b"LUTRIS_GAME_UUID=") and len(item) > 17 and comm.lower() not in _HELPERS:
                     return f"lutris game ({comm})"
+
+        if name := _wine_game(base, cmd):
+            return f"windows game ({name})"
 
     return "gamemode active" if _gamemode_active() else None

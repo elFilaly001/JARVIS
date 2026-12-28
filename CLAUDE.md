@@ -64,7 +64,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - `popup.py` (user, 27 December: "an animated pop up when i talk"): a circle at the right edge, half way up, that comes in on a spring and leaves again (user: "make it as a circle", "an animation to entre and exit"). `jarvis.py` starts it and writes the mode and a loudness (only of speech, from `Ears._record`) into its pipe, never a word of what was said; it ends when the pipe closes. System Python, no package: `wl_shm` and the layer shell through `body/wayland.py`.
   It must never take a key or a click (`keys.py` and the clicks count on that), and `tell` must never wait. Test the real way with a transparent picture; `--show` only when he agreed.
 - To test his ears without the user: a pretend microphone (`module-null-sink`, linked with `pw-link`; `pactl move-source-output` is remembered by the system and once left him on the real one).
-- `quiet.why()`: game, call or sleep = the microphone is really closed. A game is one of Steam, of Lutris (`LUTRIS_GAME_UUID`), gamescope or GameMode (`workshop/game.py`). `.venv` was copied from the old one, nothing was downloaded.
+- `quiet.why()`: game, call or sleep = the microphone is really closed. A game is one of Steam, of Lutris (`LUTRIS_GAME_UUID`), gamescope, GameMode, or any Windows program that draws on the card (`workshop/game.py`). `.venv` was copied from the old one, nothing was downloaded.
 
 ## The workshop (`workshop/`)
 - `build.py`: the jobs. `site.py`: what code decides (plan, base, colours, texts, rules of style). `trial/trial.mjs`: the judge, runs inside the cage. `learn.py`, `repairs.py`: what he learns.
@@ -95,7 +95,10 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - The database holds a rule ("once") by a UNIQUE index. Looking first and then saving let six bookings through.
 - A folder is only called ready after the finished folder itself compiled: once `lib/data` was left behind.
 - `cage.py`: the cage (bwrap). `gate.py`: the only way out, a chat with one model. `job.py`: the copy, what changed, bring over, undo.
-  `learn.py`: a lesson is practice (user, 27 December: "learn the practice not 'tailwind help u design ur website'"): jobs with the code to type, every line of it copied from a page (`_copied`), and an exam that asks for code.
+  `learn.py`: which pages, `practice.py`: the exercises (user, 27 December: "learn the practice not 'tailwind help u design ur website'"; 28 December: "focus the most on learning"). He types the code himself, nothing to choose from; code judges it (`right`), no model. Wrong twice = a gap, only gaps become lessons,
+  and they stay only when he solves the job told a third way with them and not without. The exam before had four choices and gave 8 to 10 of 10 before he had read anything: it could find nothing, and one lucky answer kept a lesson. A piece he must type may never be a name made up for the example (`_own`): two of the first four gaps were that.
+  A subject is never finished: each round takes pages he has not read (`studied.json`), about what his projects import and what he asked. Lessons that fit go into the coder's order (`build._lessons`): his own notes on React, NestJS and Tailwind were hidden behind the hand-written skill of the same name and never read.
+  Measured on 28 December, 10 pages each, about 5 minutes: React 3 gaps in 13 jobs, 0 right before and 3 after; NestJS 10 in 17, 1 before and 8 after. That is with the lesson in front of him; whether whole jobs of the workshop get better is not measured yet.
   `model.py`: Qwen4 comes and goes. `pi.py`: one step of Pi with its limits. `work.py`: steps, checks and rounds. `docs.py`: the docs search, called `docs` inside.
 - Pi's version is pinned in `workshop/pi/package.json`. Install: `pnpm install --ignore-scripts` in that folder. A new version = run all tests again.
 - What Pi says is never proof. `work.check` runs in a cage of its own, without the model, built from nothing.

@@ -52,7 +52,7 @@ He clicks nowhere else than in those three. What costs money, signs in or out, d
 ## What he does by himself
 - **Reads** text, PDF and Word files in Documents, Downloads and on the Desktop, when you ask. Files whose name says password, key or token he leaves alone, and passwords inside others are hidden from him.
 - **Storage:** he measures and tells. He never deletes a file; only the trash, after his question.
-- **Learns:** after 20 quiet minutes he studies one subject you asked about or use in your projects, at most two a day, from the docs on this PC. He keeps it only when he answers better with it. For the internet he asks you first.
+- **Learns:** after 20 quiet minutes he practises one subject you asked about or use in your projects, at most two a day, from pages of the docs on this PC he hasn't read yet. He sets himself jobs, types the code, and only what he gets wrong twice becomes a lesson, if he can do it afterwards. His lessons go along when he writes code for you. For the internet he asks you first.
 - **Habits:** every order you often give, and what follows what, has a score: +1 each time you do it, and half of it is gone after 10 days without it. So he follows you when your habits change (`habit_days` in `brain/settings.yaml`). It helps him when he hears you badly; he never does something because of it alone.
 - **Knows your voice**, once he learned it: you say five sentences after him. The television and other people are then left alone. Only numbers are kept, no recording. One very short word ("yes") can't be judged and always counts. If he ever ignores you, call him again within half a minute: the second time he always comes.
 - **Warns** you when the disk or the memory is nearly full, or when it gets too hot.
@@ -62,7 +62,7 @@ He clicks nowhere else than in those three. What costs money, signs in or out, d
 |---|---|
 | `state/about_you.md` | what you asked him to remember |
 | `state/taste.md` | what you like in websites: read for every site |
-| `state/skills/` | what he learned himself, one page a subject |
+| `state/skills/` | what he learned himself: jobs he got wrong, with the right code, one folder a subject |
 | `state/repairs.json` | mistakes he made while building, how often, and what helped. He hears them before the next job |
 | `state/routines.yaml` | your own short orders, one line each: `movie time: set the volume to 40, then open netflix` |
 | `state/my_voice.json` | your voice in 256 numbers. Delete it and he listens to everybody |
