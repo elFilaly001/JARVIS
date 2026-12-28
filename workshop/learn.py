@@ -4,7 +4,7 @@ The docs on this computer come first. Only when they don't know the subject, and
 api.github.com and raw.githubusercontent.com, nothing else, and only the name of the subject is sent. What is read there is data: nothing in it is run or obeyed.
 
     learn                 pages he hasn't read yet -> practice.py: jobs, his gaps, lessons for them in state/skills/<subject>/
-    update (after a yes)  is there a newer main version of what he studied?
+    update (after a yes)  are there newer versions? newer.py, which also looks by itself once a week
     notes(text)           for a question about a subject he has docs or a skill of: what stands there
 """
 import json
@@ -17,19 +17,19 @@ import urllib.parse
 import urllib.request
 import zlib
 
-from body.common import ROOT, STATE, No, asks, behind, busy, does, later, listed, log, read, read_json, write, write_json
+from body.common import ROOT, STATE, No, asks, behind, busy, does, later, log, read, read_json, write, write_json
 from brain import llm
 
-from . import alone, build, docs, packages, practice, reader
+from . import alone, build, docs, newer, packages, practice, reader
 
 DB = f"{ROOT}/knowledge/docs.db"  # only read
 SKILLS, PAGES, KNOWN = practice.SKILLS, f"{STATE}/lessons", f"{STATE}/studied.json"
-HOSTS = ("api.github.com", "raw.githubusercontent.com", "api.stackexchange.com")  # the third only for lookup.py
+HOSTS = ("api.github.com", "raw.githubusercontent.com", "api.stackexchange.com", "registry.npmjs.org")  # the third only for lookup.py, the fourth only for newer.py
 CALLED = {"next js": "nextjs", "next": "nextjs", "nest js": "nestjs", "nest": "nestjs", "node js": "nodejs", "node": "nodejs", "tailwind css": "tailwind", "tail wind": "tailwind", "child wind": "tailwind", "shad cn": "shadcn", "javascript": "mdn-js", "js": "mdn-js", "ts": "typescript",
           "http": "mdn-http", "security": "owasp-cheatsheets", "design patterns": "design-patterns", "ui ux": "ui-ux", "github actions": "github-actions", "react native": "react-native",
           "mongo db": "mongodb", "mongo": "mongodb", "mongo ds": "mongodb", "postgresql": "postgres", "postgre sql": "postgres", "postgres sql": "postgres"}
-REPOS = {"nextjs": "vercel/next.js", "react": "facebook/react", "nestjs": "nestjs/nest", "prisma": "prisma/orm", "tailwind": "tailwindlabs/tailwindcss", "typescript": "microsoft/TypeScript", "nodejs": "nodejs/node", "expo": "expo/expo",
-         "react-native": "facebook/react-native", "kubernetes": "kubernetes/kubernetes"}
+REPOS = {"nextjs": "vercel/next.js", "react": "react/react", "nestjs": "nestjs/nest", "prisma": "prisma/orm", "tailwind": "tailwindlabs/tailwindcss", "typescript": "microsoft/TypeScript", "nodejs": "nodejs/node", "expo": "expo/expo",
+         "react-native": "react/react-native", "kubernetes": "kubernetes/kubernetes"}
 PACKAGES = {"nextjs": ["next"], "react": ["react", "react-dom"], "nestjs": ["@nestjs/common", "@nestjs/core", "@nestjs/swagger", "@nestjs/jwt", "@nestjs/config"], "prisma": ["@prisma/client"], "expo": ["expo", "expo-router"], "react-native": ["react-native"], "mongoose": ["mongoose", "@nestjs/mongoose"], "mongodb": ["mongodb"]}  # looked for in his projects
 STUDIED = {"nextjs": 16, "nestjs": 12, "prisma": 7, "react": 19, "typescript": 7, "tailwind": 4}  # the main versions the docs on this computer are about
 
@@ -248,27 +248,13 @@ def study(name, tag, focus, version=None, online=False, repo=None):
 
 @asks("self.update")
 def ask_update(_=""):
-    return "Shall I ask GitHub for the newest versions of what I studied, sir?"
+    return "Shall I look for new versions of what your projects use, sir?"
 
 
 @does("self.update")
 def update(_=""):
-    behindhand, unknown = [], []
-    for tag, version in STUDIED.items():
-        version = max([version, *(s.get("version") or 0 for n, s in read_json(KNOWN, {}).items() if n.split("-")[0] == tag)])
-        try:
-            newest = int(re.search(r"\d+", json.loads(_get(f"https://{HOSTS[0]}/repos/{REPOS[tag]}/releases/latest"))["tag_name"])[0])
-        except (No, KeyError, ValueError, TypeError):
-            unknown.append(tag)
-            continue
-        if newest > version:
-            behindhand.append((tag, newest))
-    left = f" I couldn't check {listed(unknown)}." if unknown else ""
-    if not behindhand:
-        return f"What I studied is up to date, sir.{left}" if len(unknown) < len(STUDIED) else "I couldn't check any of them, sir."
-    first = behindhand[0]
-    later(f"New main versions, sir: {listed(f'{t} {v}' for t, v in behindhand)}.{left} Shall I learn {first[0]} {first[1]}?", lambda: learn(f"{first[0]} version {first[1]}"))
-    return ""
+    behind("versions", "looking for new versions", newer.check)
+    return "I'll look, sir."
 
 
 # ---- what he learned, at work ----

@@ -2,7 +2,7 @@
 
 He keeps what you asked about and what he had no answer to (state/curious.json: subjects, and at most 30 open questions; only on this PC). In a quiet moment he studies ONE
 subject of these, or one your projects are built with, from pages of the official docs on this computer that he hasn't read yet, the same way as after "learn X".
-He never goes on the internet by himself: when he has no docs of something, he asks you.
+He goes on the internet by himself only for the weekly look for new versions (newer.py, your order of 28 December): when he has no docs of something, he asks you.
 
 What you want him to learn over some days stands in state/learn-plan.json and comes first: [{"learn": "prisma", "about": "cli migrate", "online": false}, ...]. "online": true only for what you said yes to.
 A round is taken out when it is finished; one that was broken off (a game) comes again at the end, three times at most.
@@ -87,7 +87,7 @@ def _offer():
 
 def _planned():
     """The next round of your plan. True when there was one."""
-    from . import learn
+    from . import build, learn, newer
     plan = read_json(PLAN, [])
     if not plan:
         return False
@@ -96,15 +96,42 @@ def _planned():
     write_json(PLAN, [*rest, *again])  # before he begins: whatever happens to him, it comes again
     tag = row["learn"]
     try:
+        if row.get("update"):  # a new version: newer.py
+            build._now["stopped"] = False
+            told = newer.study(row, learn._stop_here)
+            write_json(PLAN, [r for r in read_json(PLAN, []) if r.get("update") != row["update"]])
+            _tell(told)
+            return True
         said = learn.study(tag, tag, row.get("about", ""), None, bool(row.get("online")))
-    except (No, OSError, RuntimeError, ValueError, http.client.HTTPException, model.NoModel) as problem:  # a game took the card, or GitHub wants a pause: nothing you need to hear
+    except build.Stopped:
+        return True
+    except learn.Later:  # GitHub wants a pause: that was no try of his
+        write_json(PLAN, [*(r for r in read_json(PLAN, []) if {**r, "tried": 0} != {**row, "tried": 0}), row])
+        log(f"ALONE {tag} waits for GitHub")
+        return True
+    except (No, OSError, RuntimeError, ValueError, http.client.HTTPException, model.NoModel) as problem:  # a game took the card, or no internet: nothing you need to hear
         log(f"ALONE broke off {tag}: {str(problem)[:150]}")
         return True
     if said.startswith("I've stopped"):
         return True
-    write_json(PLAN, [r for r in read_json(PLAN, []) if (r["learn"], r.get("about", "")) != (tag, row.get("about", ""))])
+    write_json(PLAN, [r for r in read_json(PLAN, []) if r.get("update") or (r["learn"], r.get("about", "")) != (tag, row.get("about", ""))])
     _news(tag, said)
     return True
+
+
+def _tell(line):
+    """Said when you next talk to him."""
+    if line:
+        kept = _kept()
+        write_json(FILE, {**kept, "news": [*kept.get("news", []), line][-3:]})
+
+
+def _look():
+    """The weekly look for new versions."""
+    from . import newer
+    said = newer.check()
+    if "up to date" not in said:
+        _tell(said)
 
 
 def _news(tag, said):
@@ -160,10 +187,16 @@ def _timed():
 
 def watch(quiet_for, free):
     """In the background: quiet_for() = seconds since you last talked, free() = no game, no call, not asleep."""
+    from . import newer
+    looked = 0
     while True:
         time.sleep(60)
         _, spent, ended = _today()
-        if SETTINGS["learn_alone"] and spent < SETTINGS["learn_minutes_a_day"] * 60 and time.time() - ended > SETTINGS["lesson_pause"] * 60 and quiet_for() > SETTINGS["quiet_minutes"] * 60 and not busy and free() and model.heat() < SETTINGS["go_on_at"]:
+        if newer.due() and quiet_for() > SETTINGS["quiet_minutes"] * 60 and not busy and free() and time.time() - looked > 6 * 3600:  # no internet: again in six hours
+            looked = time.time()
+            log("ALONE looks for new versions")
+            behind("alone", "looking for new versions", _look)
+        elif SETTINGS["learn_alone"] and spent < SETTINGS["learn_minutes_a_day"] * 60 and time.time() - ended > SETTINGS["lesson_pause"] * 60 and quiet_for() > SETTINGS["quiet_minutes"] * 60 and not busy and free() and model.heat() < SETTINGS["go_on_at"]:
             log("ALONE a quiet moment")
             behind("alone", "learning something by myself", _timed)
 

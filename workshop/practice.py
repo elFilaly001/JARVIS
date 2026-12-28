@@ -121,8 +121,18 @@ def _solve(what, ask, lessons=()):
         return ""
 
 
+def _since(lesson):
+    return f" (only from version {lesson['of']} on)" if lesson.get("new") else ""
+
+
+def _right_version(lesson, have):
+    """Not Prisma 8 for a project with 7, and not what was learned about 7 for one with 8."""
+    mine, its = (tuple(int(x) for x in re.findall(r"\d+", str(v))[:2]) for v in (have or "", lesson.get("of") or ""))
+    return not mine or not its or (mine >= its if lesson.get("new") else mine[0] <= its[0])
+
+
 def told(lessons):
-    return "\n\n".join(f"## {x['asks'][0]}\n```\n{x['code']}\n```\nNot: {x['trap']}" for x in lessons)
+    return "\n\n".join(f"## {x['asks'][0]}{_since(x)}\n```\n{x['code']}\n```\nNot: {x['trap']}" for x in lessons)
 
 
 def study(what, pages, stop=lambda: None, tell=lambda line: None):
@@ -156,20 +166,21 @@ def study(what, pages, stop=lambda: None, tell=lambda line: None):
 
 
 def keep(name, what, new):
+    """What is only in a newer version ("new") stays out of SKILL.md, which every project gets: it comes with the order, and only where the version fits (fitting)."""
     here = f"{SKILLS}/{name}"
     marks = {frozenset(map(bare, x["must"])) for x in new}
     rows = [*(x for x in read_json(f"{here}/lessons.json", []) if frozenset(map(bare, x["must"])) not in marks), *new][-MOST:]
     write_json(f"{here}/lessons.json", rows)
-    write(f"{here}/SKILL.md", f"---\nname: {name}\ndescription: Jobs with {what} that were done wrong before, with the right code from the official docs. Read before writing code with it.\n---\n# {what}\n\n{told(rows[-12:])}\n")
+    write(f"{here}/SKILL.md", f"---\nname: {name}\ndescription: Jobs with {what} that were done wrong before, with the right code from the official docs. Read before writing code with it.\n---\n# {what}\n\n{told([x for x in rows if not x.get('new')][-12:])}\n")
 
 
 def _words(text):
     return {w[:6] for w in re.findall(r"[a-z]{3,}", text.lower())} - _SMALL
 
 
-def fitting(names, text, most=3):
-    """The lessons of these subjects that fit best, as text; "" when none does. Seldom words count more than those many lessons have."""
-    rows = [x for n in names for x in read_json(f"{SKILLS}/{n}/lessons.json", [])]
+def fitting(names, text, most=3, have=None):
+    """The lessons of these subjects that fit best, as text; "" when none does. Seldom words count more than those many lessons have. have = {subject: version} of the project they are for."""
+    rows = [x for n in names for x in read_json(f"{SKILLS}/{n}/lessons.json", []) if _right_version(x, (have or {}).get(n))]
     each, asked = [_words(" ".join([*x["asks"], *x["must"], x["trap"]])) for x in rows], _words(text)
     often = Counter(w for words in each for w in words)
     points = [(sum(1 / often[w] ** 0.5 for w in words & asked) if len(words & asked) > 1 else 0, n) for n, words in enumerate(each)]

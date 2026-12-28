@@ -436,7 +436,7 @@ class Brain(unittest.TestCase):
 
         def get(url, most=0):
             asked.append(url)
-            return json.dumps({"items": [repo]} if "/search/" in url else {**repo, "full_name": "facebook/react"} if url.endswith("/repos/facebook/react") else {"tree": []})
+            return json.dumps({"items": [repo]} if "/search/" in url else {**repo, "full_name": "react/react"} if url.endswith("/repos/react/react") else {"tree": []})
         known = f"{self.file}.known"
         for name, new in (("_get", get), ("KNOWN", known), ("log", lambda line: None)):
             self.addCleanup(setattr, learn, name, getattr(learn, name))
@@ -651,6 +651,76 @@ class Brain(unittest.TestCase):
             self.assertEqual(alone._today()[:2], [time.strftime("%Y-%m-%d"), 1200])  # his minutes of today go on after a restart
             alone.write_json(alone.FILE, {"today": ["2026-01-01", 3000, 5]})
             self.assertEqual(alone._today()[1:], [0, 5])
+
+    def _newer(self):
+        from workshop import alone, newer, packages, practice
+        at = tempfile.mkdtemp()
+        for module, name, new in ((alone, "PLAN", f"{at}/plan.json"), (alone, "FILE", f"{at}/curious.json"), (newer, "FILE", f"{at}/versions.json"), (practice, "SKILLS", f"{at}/skills")):
+            self.enterContext(unittest.mock.patch.object(module, name, new))
+        have = {n: packages.Package(n, v, at, 1) for n, v in (("prisma", "7.10.1"), ("zod", "4.6.1"), ("axios", "1.22.0"), ("next", "16.5.0"))}
+        self.enterContext(unittest.mock.patch.object(packages, "everything", lambda: have))
+        return alone, newer, packages, practice
+
+    def test_once_a_week_he_looks_for_new_versions(self):
+        """28 December (user: "make him check once a week ... see what changes and learned from it")."""
+        alone, newer, _, _ = self._newer()
+        latest = {"prisma": "8.0.1", "zod": "4.6.7", "axios": "1.23.0", "next": "17.0.0-rc.1"}
+        asked = []
+
+        def get(url, most=0):
+            asked.append(url)
+            return json.dumps({"latest": latest[url.split("/")[-2]]})
+        self.assertTrue(newer.due())
+        alone.write_json(alone.PLAN, [{"learn": "postgres", "online": True}])
+        said = newer.check(get)
+        self.assertIn("prisma 8, you have 7", said)
+        self.assertIn("1 other packages", said)
+        self.assertTrue(all(u.startswith("https://registry.npmjs.org/-/package/") for u in asked))
+        # 4.6.7 only repairs, 17 isn't finished; what is new comes before the old plan
+        self.assertEqual([r.get("update", r["learn"]) for r in alone.read_json(alone.PLAN, [])], [["prisma", "7.10.1", "8.0.1"], ["axios", "1.22.0", "1.23.0"], "postgres"])
+        self.assertFalse(newer.due())
+        newer.check(get)
+        self.assertEqual(len(alone.read_json(alone.PLAN, [])), 3)  # not twice in the plan
+        newer._done("prisma", "8.0.1", "")
+        self.assertNotIn("prisma", newer.check(get))  # learned, also when the project stays with 7
+
+    def test_a_pause_of_github_keeps_the_round(self):
+        alone, newer, _, _ = self._newer()
+        from workshop import learn
+        row = {"learn": "axios", "update": ["axios", "1.22.0", "1.23.0"], "online": True}
+        alone.write_json(alone.PLAN, [row])
+        with unittest.mock.patch.object(newer, "study", side_effect=learn.Later("pause")):
+            self.assertEqual([alone._planned() for _ in range(4)], [True] * 4)
+        self.assertEqual(alone.read_json(alone.PLAN, []), [row])
+        with unittest.mock.patch.object(newer, "study", return_value="I learned 2 things that are new in axios 1.23, sir."):
+            alone._planned()
+        self.assertEqual((alone.read_json(alone.PLAN, [1]), alone.news()), ([], "I learned 2 things that are new in axios 1.23, sir."))
+
+    def test_he_reads_only_what_is_new(self):
+        _, newer, _, _ = self._newer()
+        same, fresh = "# Old\n\nThis part stood there before already.\n\n```ts\nold()\n```\n", "\n## Fresh\n\nA whole new paragraph about it.\n\n```ts\nconst a = brandNew(1)\nconst b = brandNew(2)\n```\n"
+
+        def get(url, most=0):
+            if "/git/trees/" in url:
+                new = "v1.23.0" in url
+                return json.dumps({"tree": [{"path": "a.md", "type": "blob", "sha": "2" if new else "1", "size": 9}, {"path": "same.md", "type": "blob", "sha": "7", "size": 9}, *([{"path": "migration.md", "type": "blob", "sha": "3", "size": 9}] if new else [])]})
+            return same + (fresh if "v1.23.0" in url else "")
+        listed = []
+        got = newer._changed("axios/axios", "v1.22.0", "v1.23.0", get, lambda names: listed.extend(names) or [0])
+        self.assertEqual(listed, ["a.md", "migration.md  (new page)"])
+        self.assertIn("brandNew", got[0][1])
+        self.assertNotIn("old()", got[0][1])
+
+    def test_a_new_version_never_reaches_an_old_project(self):
+        _, newer, _, practice = self._newer()
+        lesson = lambda word, **more: {"asks": [f"Save the {word} booking of a customer"], "code": f"{word}()", "must": [word], "trap": "x()", **more}  # noqa: E731
+        practice.keep("prisma", "prisma", [lesson("seven")])
+        practice.keep("prisma", "prisma", [lesson("eight", of="8.0.1", new=True)])
+        ask = lambda have: practice.fitting(["prisma"], "save the booking of a customer", have=have)  # noqa: E731
+        self.assertNotIn("eight()", ask({"prisma": "^7.10.1"}))
+        self.assertIn("eight()", ask({"prisma": "^8.0.1"}))
+        self.assertIn("only from version 8.0.1 on", ask(None))
+        self.assertNotIn("eight()", open(f"{practice.SKILLS}/prisma/SKILL.md").read())  # that one goes to every project
 
     def test_vram_is_the_memory_of_the_card(self):
         """27 December: "how much VRAM is used" got the temperatures, "V RAM" the normal memory."""

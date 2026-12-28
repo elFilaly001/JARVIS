@@ -1,5 +1,6 @@
 """The npm packages his projects are built with, as subjects to learn (user, 28 December 2026: "make him learn about packages too"). Used by learn.py.
 
+    everything()         {name: Package} of all of them, for newer.py
     installed()          {subject: Package}: "nestjs-throttler" for @nestjs/throttler. Not those he has whole docs of (next, react, prisma ...), and no tools like eslint
     guide(tag, seen)     the parts he hasn't read yet of the guide that lies in the package itself: the exact version of the project, nothing is fetched
     source(tag)          its own repository and version, for reader.pages: only after a yes
@@ -21,22 +22,43 @@ _TOOLS = re.compile(r"^@types/|eslint|prettier|oxlint|fontsource|postcss|autopre
 
 
 _OTHERS = r"(?!.*(?:^|/)(?:beta|alpha|canary|vue|nuxt|angular|svelte|solid|qwik|lit|alpine|preact|ember|octane)/)"  # docs of a version he hasn't got, or for somebody who doesn't work with React
+WHICH = rf"(?i)(?!.*(?:/|^)(?:node_modules|test|tests|blog|zh|ja|ko|fr|es|pt|ru|de|tr|[a-z]{{2}}-[a-z]{{2}})/)(?!\..*|.*/\.)(?!.*(?:changelog|contributing|migrat|code_of|release|security|\.[a-z]{{2}}-[a-z]{{2}}\.|/api/(?:classes|interfaces|functions|modules|type-aliases|enumerations|variables)/)){_OTHERS}(?:readme\.md|(?:.*/)?(?:docs?|guides?|documentation|website)/.*\.mdx?)"  # the files with docs
+_MOVED = {"facebook/react": "react/react", "facebook/react-native": "react/react-native"}  # they have a new owner on GitHub, and he follows no redirect
+_ASKED = {"@nestjs/core"}  # a part of what he has whole docs of, but the one whose version counts
 
 
 def tag_of(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def installed():
+def _folders(project, deep=2):
+    """The project and the folders in it, two deep: the app of Taxi is Taxi/Taxi/TaxiFront."""
+    inside = [f"{project}/{d}" for d in sorted(os.listdir(project)) if d[0] != "." and d not in ("node_modules", "ios", "android", "src", "public", "dist") and os.path.isdir(f"{project}/{d}")] if deep else []
+    return [project, *(f for d in inside for f in _folders(d, deep - 1))]
+
+
+def everything():
+    """{name: Package} of all that is installed, also what he has whole docs of; no tools. The highest version when two projects differ."""
     used, at = collections.Counter(), {}
     for project in projects().values():
-        for folder in [project, *(f"{project}/{d}" for d in sorted(os.listdir(project)) if d[0] != "." and d != "node_modules")]:
+        for folder in _folders(project):
             pack = read_json(f"{folder}/package.json", {})
-            for name in {**pack.get("dependencies", {}), **pack.get("devDependencies", {})}:
-                if name not in _COVERED and not _TOOLS.search(name) and re.fullmatch(r"(?:@[\w.-]+/)?[\w.-]+", name) and os.path.isfile(f"{folder}/node_modules/{name}/package.json"):
-                    used[name] += 1
-                    at.setdefault(name, f"{folder}/node_modules/{name}")
-    return {tag_of(n): Package(n, str(read_json(f"{at[n]}/package.json", {}).get("version", "")), at[n], many) for n, many in used.items()}
+            for name, range_ in {**pack.get("dependencies", {}), **pack.get("devDependencies", {})}.items():
+                here = f"{folder}/node_modules/{name}"
+                if (_TOOLS.search(name) and name not in _ASKED) or re.match(r"workspace:|file:|link:|git", str(range_)) or not re.fullmatch(r"(?:@[\w.-]+/)?[\w.-]+", name) or not os.path.isfile(f"{here}/package.json"):
+                    continue
+                mine = read_json(f"{here}/package.json", {})
+                if mine.get("private"):
+                    continue
+                used[name] += 1
+                version = str(mine.get("version", ""))
+                if name not in at or [int(x) for x in re.findall(r"\d+", version)[:3]] > [int(x) for x in re.findall(r"\d+", at[name][0])[:3]]:
+                    at[name] = (version, here)
+    return {n: Package(n, *at[n], many) for n, many in used.items()}
+
+
+def installed():
+    return {tag_of(n): p for n, p in everything().items() if n not in _COVERED and n not in _ASKED}
 
 
 def called(packages):
@@ -65,8 +87,8 @@ def source(package):
     found = re.fullmatch(r"(?:(?:git\+)?(?:https?|git|ssh)://(?:git@)?github\.com/|github:|git@github\.com:)?([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/ #].*)?", where)
     if not found or not package.version:
         return None
-    return (f"{package.name} {package.version}", found[1], (f"v{package.version}", package.version, f"{package.name}@{package.version}"), "",
-            rf"(?i)(?!.*(?:/|^)(?:node_modules|test|tests|blog|zh|ja|ko|fr|es|pt|ru|de|tr|[a-z]{{2}}-[a-z]{{2}})/)(?!\..*|.*/\.)(?!.*(?:changelog|contributing|migrat|code_of|release|security|\.[a-z]{{2}}-[a-z]{{2}}\.|/api/(?:classes|interfaces|functions|modules|type-aliases|enumerations|variables)/)){_OTHERS}(?:readme\.md|(?:.*/)?(?:docs?|guides?|documentation|website)/.*\.mdx?)")
+    return (f"{package.name} {package.version}", _MOVED.get(found[1], found[1]), (f"v{package.version}", package.version, f"{package.name}@{package.version}"), "",
+            WHICH)
 
 
 def worth(known):

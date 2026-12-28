@@ -19,7 +19,7 @@ from brain import llm
 from .cage import SETTINGS
 from .job import files
 
-REPOS = {"next": "vercel/next.js", "next-intl": "amannn/next-intl", "@nestjs/core": "nestjs/nest", "mongoose": "Automattic/mongoose", "react-native": "facebook/react-native", "tailwindcss": "tailwindlabs/tailwindcss", "@prisma/client": "prisma/orm"}
+REPOS = {"next": "vercel/next.js", "next-intl": "amannn/next-intl", "@nestjs/core": "nestjs/nest", "mongoose": "Automattic/mongoose", "react-native": "react/react-native", "tailwindcss": "tailwindlabs/tailwindcss", "@prisma/client": "prisma/orm"}
 _TAGS = {"next": "Next.js", "@nestjs/core": "NestJS", "@prisma/client": "Prisma", "mongoose": "Mongoose", "react-native": "React Native"}
 _CODE = re.compile(r"\b(?:TS\d{4,5}|P\d{4}|ERR_[A-Z_]{3,40}|E[A-Z]{5,14}|\d{5}|E\d{5})\b")  # numbers of errors: TypeScript, Prisma, Node, PostgreSQL, MongoDB
 _SECRET = re.compile(r"password|passwd|secret|api[_-]?key|bearer|private key|://[^/\s]*:[^/\s]*@|\beyJ[\w-]{10,}", re.I)
