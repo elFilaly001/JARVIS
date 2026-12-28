@@ -397,7 +397,7 @@ class Mind:
         return " ".join(low.split())
 
     def reflex(self, text):
-        bare = self._bare(text)
+        bare = re.sub(r"^i said ", "", self._bare(text))
         return "music.next" if SKIP.fullmatch(bare) else REFLEX.get(known._key(bare))  # "stopped the music" is the order, heard wrongly
 
     def quick(self, text):
@@ -434,7 +434,7 @@ class Mind:
     def whole(self, text):
         """Is this a complete order, so that the ears needn't wait for more? "Open" or "switch to" and a name, or words that did the same thing twice before.
         Never one that closes, stops or deletes: "close VS Code ... terminal" would end all of it. What he says after a pause is heard as the next sentence."""
-        if (action := self.reflex(text)) and self._bare(text) not in ("play", "stop"):  # "play ... Tame Impala", "stop ... the garage project": there may be more
+        if (action := self.reflex(text)) and self._bare(text).removeprefix("i said ") not in ("play", "stop"):  # "play ... Tame Impala", "stop ... the garage project": there may be more
             return action != "self.restart"
         steps = self.quick(text)
         if steps is None and (steps := self.known.steps(self._bare(text))) and not self._simple(text, steps):

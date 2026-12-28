@@ -1396,13 +1396,20 @@ class Brain(unittest.TestCase):
 
     def test_skip_is_never_thought_about(self):
         """28 December: "he still thinks about skipping, it shouldn't"."""
-        for text in ("Skip.", "Skip again.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
+        for text in ("Skip.", "Skip again.", "I said skip.", "No, I said skip.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
             self.hands.did.clear()
             self.him.hear(text)  # no form is left: the model isn't asked
             self.assertEqual(self.hands.did, [("music.next", "")], text)
             self.assertTrue(self.him.whole(text), text)
         for text in ("Skip the ad", "open the script", "what does this script do?", "skip two songs", "Don't skip this song", "the next tab", "script the garage", "subscribe"):
             self.assertIsNone(self.him.reflex(text), text)
+
+    def test_a_song_called_loading(self):
+        """28 December: "Loading" by Central Cee played, and he said "Spotify isn't playing anything"."""
+        from body import music
+        for line, title in (("Playing\tspotify:track:0123456789012345678901\tLoading\tCentral Cee", "Loading"), ("Playing\t\tLoading...\t", None), ("Playing\t\t\t", None)):
+            with unittest.mock.patch.object(music, "_player", lambda *_: (True, line)):
+                self.assertEqual((music.playing() or {}).get("title"), title)
 
     def test_skip_with_his_accent(self):
         """28 December: "the problem is not the reflex, the problem is the hearing"."""

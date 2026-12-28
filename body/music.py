@@ -26,7 +26,7 @@ def playing():
     """{"id", "title", "artist", "on"}, or None."""
     there, line = _player("metadata", "--format", _FORMAT)
     status, track, title, artist = ((line if there else "").split("\t") + [""] * 4)[:4]
-    if not there or not title or title.lower().startswith("loading"):
+    if not there or not title or title.lower().startswith("loading") and not artist:  # Spotify's own "Loading..." has no artist; "Loading" by Central Cee is a song
         return None
     m = re.search(r"track[:/]([A-Za-z0-9]{22})$", track)
     return {"id": m[1] if m else "", "title": title, "artist": artist, "on": status == "Playing"}
