@@ -1394,6 +1394,16 @@ class Brain(unittest.TestCase):
         self.assertEqual(name.answer("Yes, stop it.", "Shall I stop Taxi, sir?"), "yes")
         self.assertEqual(name.answer("No, stop.", "Shall I stop Taxi, sir?"), "no")
 
+    def test_skip_is_never_thought_about(self):
+        """28 December: "he still thinks about skipping, it shouldn't"."""
+        for text in ("Skip.", "Scrib again.", "Script.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
+            self.hands.did.clear()
+            self.him.hear(text)  # no form is left: the model isn't asked
+            self.assertEqual(self.hands.did, [("music.next", "")], text)
+            self.assertTrue(self.him.whole(text), text)
+        for text in ("Skip the ad", "open the script", "what does this script do?", "skip two songs", "Don't skip this song", "the next tab", "script the garage", "subscribe"):
+            self.assertIsNone(self.him.reflex(text), text)
+
     def test_half_of_what_he_asked(self):
         docker, learn, chrome = ("project.start", "Dor"), ("self.learn", "Tailwind"), ("app.open", "chrome")
         self.hands.question = lambda action, what: f"Shall I {action} {what}, sir?" if action in ("project.start", "self.learn") else ""

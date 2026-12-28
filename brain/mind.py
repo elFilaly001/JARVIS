@@ -238,6 +238,10 @@ def games_called(names):
     return out
 
 
+# "Skip" as his ears write it down: 28 December "Scrib again." took 23.6 s and "Script." got a question. Only the whole sentence: "skip the ad" or "open the script" is something else.
+SKIP = re.compile(r"(?:skip(?:s|ped|ping)?|scrip(?:s|t|ts)?|s[ck]ribe?|skib|scip|skipp?e)(?: to)?(?: (?:it|this|that|the|a))?(?: next)?(?: (?:one|song|music|track))?(?: again)?|(?:play )?(?:the )?next (?:song|track|music)(?: again)?")
+
+
 class Mind:
     """`ask(question)` -> True, False, or what he said instead of yes or no: then that is his new sentence. `learned` = the file with his corrections (None = learn nothing)."""
 
@@ -393,7 +397,8 @@ class Mind:
         return " ".join(low.split())
 
     def reflex(self, text):
-        return REFLEX.get(known._key(self._bare(text)))  # "stopped the music" is the order, heard wrongly
+        bare = self._bare(text)
+        return "music.next" if SKIP.fullmatch(bare) else REFLEX.get(known._key(bare))  # "stopped the music" is the order, heard wrongly
 
     def quick(self, text):
         """[(action, name)] of "open Spotify", "close VS Code" or "start Hollow Knight", or None. Only the whole sentence and exact names: anything more is thought about, and so is what he once corrected."""
