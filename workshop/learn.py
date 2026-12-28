@@ -105,7 +105,9 @@ def _project(tag, words):
     if tag in REPOS:
         return json.loads(_get(f"https://{HOSTS[0]}/repos/{REPOS[tag]}"))
     found = json.loads(_get(f"https://{HOSTS[0]}/search/repositories?per_page=5&sort=stars&q=" + urllib.parse.quote(f"{words} in:name")))
-    repo = next((r for r in found.get("items", []) if r["stargazers_count"] >= 2000 and re.sub(r"\W", "", words) in re.sub(r"\W", "", r["full_name"].lower())), None)
+    bare = lambda text: re.sub(r"\W", "", text.lower())
+    fits = [r for r in found.get("items", []) if r["stargazers_count"] >= 2000 and bare(words) in bare(r["full_name"])]
+    repo = next((r for r in fits if bare(words) in (bare(x) for x in r["full_name"].split("/"))), fits[0] if fits else None)  # "graphql": something of graphql itself before the better known graphql-engine of hasura
     if not repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo["full_name"]):
         raise No("I find no official docs of that, sir.")
     return repo

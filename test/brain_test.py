@@ -441,6 +441,9 @@ class Brain(unittest.TestCase):
         for name, new in (("_get", get), ("KNOWN", known), ("log", lambda line: None)):
             self.addCleanup(setattr, learn, name, getattr(learn, name))
             setattr(learn, name, new)
+        rows = [{"full_name": n, "stargazers_count": 9000} for n in ("hasura/graphql-engine", "graphql/graphql-js")]
+        with unittest.mock.patch.object(learn, "_get", lambda url, most=0: json.dumps({"items": rows})):
+            self.assertEqual(learn._project("", "graphql")["full_name"], "graphql/graphql-js")
         common.waiting.clear()
         self.addCleanup(common.waiting.clear)
         with unittest.mock.patch.object(learn.packages, "installed", lambda: {}):
