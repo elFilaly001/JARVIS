@@ -34,6 +34,7 @@ UPDATE = re.compile(r"(?P<full>fully |completely )?(?:up ?date|up ?grade)s? ?(?:
 FULL_UPDATE = re.compile(r"(?:i want you to )?(?:give (?:the|my) (?:system|computer|pc)|do|make|run) (?:a |the )?(?:full|complete) (?:system )?(?:up ?date|up ?grade)(?: of (?:the|my) (?:system|computer|pc))?")
 PLAIN = re.compile(r"(?:you can )?(?:(?P<open>open|opens|opened|open up|launch)|close|closes|closed|quit) (?:the |my )?(?P<name>.+?)(?: app)?(?: for me)?")  # "open Spotify": one verb, one name, nothing else
 SWITCH = re.compile(r"(?:switch|switched|switches|go|change) (?:back )?to (?:the |my )?(?P<name>.+?)(?: app| window)?")  # "switch to Chrome"; with "tab" in it, it is no name and is thought about
+WINDOW = re.compile(r"(?:(?:i want to |i want you to |let s )?(?:open|opens|opened|open up|launch|start) )?(?:me )?(?:a new|new|another|one more) (?P<name>.+?) window(?: for me)?")  # "open a new VS Code window"
 GAME = re.compile(r"(?:you can |let s |i want to )?(?:open|opens|opened|open up|launch|launches|start|starts|started|start up|play|plays|run|runs) (?:the |my )?(?:game )?(?P<name>.+?)(?: game)?(?: on steam)?(?: for me)?")
 _ROMAN = {"ii": "2", "iii": "3", "iv": "4", "two": "2", "three": "3", "four": "4"}
 DOUBLE = {"files", "terminal", "code"}  # these are also things inside VS Code: the model looks which one he means
@@ -199,9 +200,10 @@ def sounds_like(action, what, text, talk=""):
 _FULL = re.compile(r"(?=.*\b(?:up ?dat|up ?grad)).*\b(?:full|complete|everything|kernel)", re.I | re.S)
 _DOCS = re.compile(r"\b(?:look|read|check|go through|see|search)\w*\b.*\b(?:docs?|documents?|documentation|read ?me|code|files|project)\b")
 _LIST = re.compile(r"\b(?:add|adds|added|put|save|remove|removes|removed|delete|deleted|take|drop|kick)\b(?=.*\b(?:play ?lists?|{})\b)".format("|".join(re.escape(n) for n in SETTINGS["music"])), re.I | re.S)  # "add this to Zho Pro Max"
+_NEW = re.compile(r"(?<!\bin )(?<!\bin a )\b(?:new|another|one more|extra)\b.{0,40}\bwindows?\b", re.I)
 _ASKS = re.compile(r"(?:did|have|has|had|is|was|were|why|when|how|which|what)\b", re.I)  # "did you add the song to the playlist?" is no order
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
-SPOKEN = {"music.play": "play", "terminal.studio": "open Prisma Studio of", "screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
+SPOKEN = {"window.new": "open a new window of", "music.play": "play", "terminal.studio": "open Prisma Studio of", "screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
 ALSO = {"self.learn": "teach yourself", "pc.health": "vram", "music.play": "start"}  # other words for an order; not in actions.yaml, because that is part of the prompt
 SAID = {"screen.click": re.compile(r"\b(?:(?:click|press|hit|tap|push|choose|select|pick|open)\w*|play|watch|start|put on)\b", re.I), "screen.scroll": re.compile(r"\b(?:scroll\w*|down|up|top|bottom|further)\b", re.I),
         "chess.move": re.compile(r"\b[a-h]\W?(?:[1-8]|one|two|three|four|five|six|seven|eight)\b|\bcastl", re.I)}
@@ -269,7 +271,7 @@ class Mind:
         there = bool(_HAND.search(text)) or self.hands.there()
         names = self.hands.names("projects")
         before = [s[4:] for s in self.said[-6:] if s.startswith("He: ")][-2:]
-        now = {"there": there, "full": bool(_FULL.search(text)), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
+        now = {"there": there, "full": bool(_FULL.search(text)), "new": bool(_NEW.search(text)), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
         return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]]}
 
     def _now(self, text, done, problem, alike=True, hidden=None):
@@ -280,7 +282,7 @@ class Mind:
         if alike and hidden is None:
             hidden = self._hidden(text)
         shown = [a for a, row in ACTIONS.items() if len(row) > 3 and a not in hidden] if alike else []
-        for more in filter(None, ([a for a in shown if ACTIONS[a][3] not in ("about", "list")], [a for a in shown if ACTIONS[a][3] == "about"], [a for a in shown if ACTIONS[a][3] == "list"])):
+        for more in filter(None, ([a for a in shown if ACTIONS[a][3] not in ("about", "list", "new")], [a for a in shown if ACTIONS[a][3] == "about"], [a for a in shown if ACTIONS[a][3] in ("list", "new")])):
             part.append(("MORE ACTIONS, ONLY FOR THE WINDOW IN FRONT\n" if any(ACTIONS[a][3] == "there" for a in more) else "ONE MORE ACTION\n" if len(more) == 1 else "MORE ACTIONS\n") + "\n".join(f"{a}: {ACTIONS[a][1]}; {ACTIONS[a][2]}" for a in more))
         if alike and (rows := [r for r in self.examples.like(text, SETTINGS["examples_shown"] + 8, self.never) if not any(s.split()[0] in hidden for s in r["right"])][-SETTINGS["examples_shown"]:]):  # the best stand last
             part.append("SENTENCES FROM BEFORE THAT LOOK LIKE THIS ONE, AND WHAT WAS RIGHT\n" + "\n".join(examples.shown(r) for r in rows))
@@ -383,6 +385,10 @@ class Mind:
         if m := SWITCH.fullmatch(self._bare(text)):
             app = next((n for n in self.hands.names("apps") if m["name"] in {examples.plain(w) for w in (n, *SETTINGS["other_names"].get(n, []))}), None)
             return [("window.focus", app)] if app and m["name"] not in DOUBLE else None
+        if w := WINDOW.fullmatch(self._bare(text)):
+            called = {examples.plain(o): n for n in self.hands.names("apps") for o in (n, *SETTINGS["other_names"].get(n, []))}
+            near = difflib.get_close_matches(w["name"], called, 1, 0.85)  # "VSCOD"; not "private Chrome": that is another window
+            return self._not_corrected(text, [("window.new", called[near[0]])]) if near else None
         if FULL_UPDATE.fullmatch(self._bare(text)):
             return self._not_corrected(text, [("update.full", "")])
         if (u := UPDATE.fullmatch(self._bare(text))) and u["what"]:

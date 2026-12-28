@@ -495,6 +495,26 @@ class Brain(unittest.TestCase):
         self.assertTrue("studio" in mind.ONLY and not {"start", "stop", "open"} & mind.ONLY)
         self.assertEqual(self.him.quick("skip again") or self.him.reflex("Skip again."), "music.next")
 
+    def test_a_new_window(self):
+        """28 December: "Open a new VS Code window please", twice, and he only brought the old one to the front."""
+        from body import apps
+        for text, app in (("Open a new VS Code window please.", "vscode"), ("Open a new VSCOD window please", "vscode"), ("opened another Chrome window", "chrome"), ("new terminal window", "terminal")):
+            self.assertEqual(self.him.quick(text), [("window.new", app)], text)
+        for text in ("open a new private Chrome window", "open a new window", "open VS Code window", "don't open a new Chrome window", "open a new tab"):
+            self.assertNotEqual((self.him.quick(text) or [("", "")])[0][0], "window.new", text)
+        for text, hears in (("open Dor and another window of Chrome", True), ("switch to the other window", False), ("open a new terminal", False), ("open the Dor project in a new window", False)):
+            self.assertEqual("window.new" not in self.him._hidden(text), hears, text)
+        there, started = [{"app": "code"}], []
+        def launch(*command):
+            started.append(command)
+            there.append({"app": "code"})
+        with unittest.mock.patch.object(apps.windows, "every", lambda: there), unittest.mock.patch.object(apps.windows, "is_app", lambda w, name: name == "vscode"), unittest.mock.patch.object(apps, "until", lambda test, *a: test()):
+            with unittest.mock.patch.object(apps, "launch", launch):
+                self.assertEqual((apps.new_window("vscode"), started), ("", [("code", "--new-window")]))
+                self.assertRaisesRegex(apps.No, "Spotify has only one window", apps.new_window, "spotify")
+            with unittest.mock.patch.object(apps, "launch", lambda *a: None):
+                self.assertRaisesRegex(apps.No, "No new window of VS Code came", apps.new_window, "vscode")
+
     def test_shuffle_goes_through_spotify_itself(self):
         from body import click
         state, asked = {"shuffle": "Off", "loop": "None"}, []

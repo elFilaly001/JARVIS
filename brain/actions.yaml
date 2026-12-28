@@ -133,3 +133,5 @@ project.about: [free, "say what a project is for: what it does and who uses it, 
 #   list = only when he wants a song put into a list, or taken out of one
 music.add: [free, "put the song that plays into one of his playlists", "the playlist", list]
 music.remove: [free, "take the song that plays out of one of his playlists", "the playlist; empty = the one it is in", list]
+#   new = only when he speaks of a new or another window
+window.new: [free, "open one more, new window of an app that may be open already", app, new]

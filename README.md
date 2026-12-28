@@ -52,7 +52,7 @@ These are examples, not commands to learn by heart. Say it your own way.
 
 | About | For example |
 |---|---|
-| Apps and windows | "open Spotify", "switch to Chrome", "minimize it", "go back to the last window", "close Discord" |
+| Apps and windows | "open Spotify", "open a new VS Code window", "switch to Chrome", "minimize it", "go back to the last window", "close Discord" |
 | Sites and tabs | "open YouTube", "search the weather in Rabat", "go to the first tab", "close this tab" |
 | Games | "open CS2", "how far are the downloads?" |
 | The PC | "how hot is it?", "volume 40", "lock the screen" |

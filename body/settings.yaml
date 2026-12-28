@@ -1,16 +1,17 @@
 # Everything that can be set about what Jarvis can do on this computer. Commands stand here and nowhere else: he never makes one up.
 
 # The apps he may open and close. window = how the desktop names its windows. tray = "close" only closes the window; it goes on in the tray.
+# new = opens one more window; without it the app has only one.
 # The terminal has no "close": he may be running in it.
 apps:
   # --force-renderer-accessibility: they tell him what stands where, so a click takes one second and not twelve. It only counts when the app starts with it
-  chrome: {open: google-chrome-stable --force-renderer-accessibility, close: pkill -x chrome, window: chrome}
+  chrome: {open: google-chrome-stable --force-renderer-accessibility, new: google-chrome-stable --force-renderer-accessibility --new-window, close: pkill -x chrome, window: chrome}
   spotify: {open: spotify --force-renderer-accessibility, close: pkill -x spotify, window: spotify}
-  vscode: {open: code, close: pkill -x code, window: code}
+  vscode: {open: code, new: code --new-window, close: pkill -x code, window: code}
   bruno: {open: flatpak run com.usebruno.Bruno, close: flatpak kill com.usebruno.Bruno, window: bruno}
   steam: {open: steam, close: steam -shutdown, window: steam, tray: true}
-  files: {open: cosmic-files, close: pkill -x cosmic-files, window: cosmicfiles}
-  terminal: {open: cosmic-term, window: cosmicterm}
+  files: {open: cosmic-files, new: cosmic-files, close: pkill -x cosmic-files, window: cosmicfiles}
+  terminal: {open: cosmic-term, new: cosmic-term, window: cosmicterm}
   claude: {open: claude-desktop, close: pkill -x claude-desktop, window: claude}
   discord: {open: discord, close: pkill -x Discord, window: discord, tray: true}
   whatsapp: {open: flatpak run com.ktechpit.whatsie, close: flatpak kill com.ktechpit.whatsie, window: whatsie}

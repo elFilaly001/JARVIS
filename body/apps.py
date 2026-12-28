@@ -25,6 +25,20 @@ def open_app(name):
     return ""
 
 
+@does("window.new")
+def new_window(name):
+    """One more window, also when the app is open already. Done is only when it is there."""
+    called = SETTINGS["say"].get(name, name)
+    if not (new := APPS[name].get("new")):
+        raise No(f"{called[0].upper()}{called[1:]} has only one window, sir.")
+    count = lambda: sum(windows.is_app(w, name) for w in windows.every())
+    before = count()
+    launch(*shlex.split(new))
+    if not until(lambda: count() > before, 12, 0.3):
+        raise No(f"No new window of {called} came, sir.")
+    return ""
+
+
 @does("app.close")
 def close_app(name):
     row = APPS[name]
