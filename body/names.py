@@ -1,0 +1,132 @@
+"""What stands where in Spotify and YouTube, told by the program itself as it tells a screen reader: names and places in half a second instead of nine of looking.
+
+It only answers when it was started with --force-renderer-accessibility (settings.yaml has it). Without that, or in any doubt, the answer is None and click.py looks as before.
+Read by the Python of the system, which has the library for it (gi):   /usr/bin/python3 body/names.py spotify "Title of the window"
+"""
+import difflib
+import json
+import os
+import re
+import sys
+import time
+
+SECONDS = 2.5  # longer than this is no quicker than looking
+FLAG = "--force-renderer-accessibility"
+_PRESS = {"button", "toggle button", "link", "entry", "combo box", "check box", "page tab", "menu item", "radio button", "list item"}
+_ROWS = {"table row", "heading", "landmark"}
+
+
+# ---- in the Python of the system ----
+def _tell(app, title):
+    import gi
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi
+    clean = lambda text: re.sub("[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]", "", text or "")
+    end, out, desk = time.time() + SECONDS, [], Atspi.get_desktop(0)
+    for i in range(desk.get_child_count()):
+        program = desk.get_child_at_index(i)
+        try:
+            if not program or app not in os.path.realpath(f"/proc/{program.get_process_id()}/exe"):
+                continue
+            windows = [w for n in range(program.get_child_count()) if (w := program.get_child_at_index(n)) and clean(w.get_name()) == title]
+        except Exception:  # noqa: BLE001  (a program that just closed)
+            continue
+        stack = [(w, False, "") for w in windows[:1]]
+        while stack:
+            if time.time() > end:
+                return []
+            thing, inside, part = stack.pop()
+            try:
+                role, name = thing.get_role_name(), clean(thing.get_name())
+                inside = inside or role == "document web"
+                if role == "landmark":
+                    part = name
+                if inside and name and role in _PRESS | _ROWS | {"static"} and thing.get_state_set().contains(Atspi.StateType.SHOWING):
+                    if role != "static":
+                        box = thing.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+                        out.append([role, name[:200], box.x, box.y, box.width, box.height, part])
+                    elif name in ("Sponsored", "Ad"):
+                        out.append(["advert", name, 0, 0, 0, 0, part])
+                stack += [(child, inside, part) for n in reversed(range(thing.get_child_count())) if (child := thing.get_child_at_index(n))]
+            except Exception:  # noqa: BLE001  (the page changed while it was read)
+                continue
+    return out
+
+
+# ---- in Jarvis ----
+def read(app, title):
+    """[[role, name, left, top, width, height, part of the page]] in the pixels of the window, [] when it tells nothing."""
+    from .common import run
+    worked, said = run("/usr/bin/python3", os.path.abspath(__file__), app, title, seconds=SECONDS + 1.5)
+    try:
+        return json.loads(said) if worked else []
+    except ValueError:
+        return []
+
+
+_NTH = {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
+_COUNTED = re.compile(rf"^(?:the )?(?:({'|'.join(_NTH)})|(\d+)(?:st|nd|rd|th)) (song|track|video|movie)s?$|^(?:the )?(?:song|track|video) (?:number )?(\d+)$", re.I)
+_SEARCH = re.compile(r"^(?:the )?search(?: (?:bar|field|box))?$", re.I)
+_TAIL = re.compile(r"\s+(?:button|link|tab|icon|sign|playlist|artist|album|channel|song|track|video|page|picture|cover)$", re.I)
+_PLACE = re.compile(r"\b(?:left|right|top|bottom|middle|last|next to|under|above|below|red|green|blue|big|small|one|other)\b", re.I)
+
+
+def _words(text):
+    return re.findall(r"\w+", re.sub(r"['\u2019]", "", text.lower()))
+
+
+def _songs(things):
+    """[(title, play button)] from top to bottom: the button of a row says "Play <song> by <artist>"."""
+    rows = [t for t in things if t[0] == "table row"]
+    out = [(m[1], t) for t in things if t[0] == "button" and (m := re.match(r"(?:Play|Pause) (.+) by .+$", t[1])) and any(r[3] <= t[3] + t[5] / 2 <= r[3] + r[5] for r in rows)]
+    return sorted(out, key=lambda x: x[1][3])
+
+
+def choose(what, things, page):
+    """The one thing he means, or None in any doubt: then he looks, or asks."""
+    what = what.strip(" .!?")
+    bars = [t for t in things if t[0] == "landmark" and re.search(r"now playing", t[1], re.I)]
+    hidden = lambda t: any(b[3] <= t[3] + t[5] / 2 <= b[3] + b[5] and t[6] != b[1] for b in bars)  # behind the bar at the bottom
+    free = [t for t in things if t[0] in _PRESS and t[4] > 3 and t[5] > 3 and not hidden(t)]
+    if _SEARCH.match(what):
+        fields = [t for t in free if t[0] in ("entry", "combo box")]
+        return fields[0] if len(fields) == 1 else None
+    songs = _songs([t for t in things if not hidden(t)])
+    if m := _COUNTED.match(what):
+        n = _NTH.get((m[1] or "").lower()) or int(m[2] or m[4])
+        if page == "spotify" and songs:
+            return songs[n - 1][1] if 0 < n <= len(songs) and _first(things, songs) else None
+        if page == "youtube" and not any(t[0] == "advert" for t in things):  # adverts don't count, and code can't tell which one it is
+            heads = [t for t in things if t[0] == "heading"]
+            videos = sorted((t for t in free if t[0] == "link" and t[3] > 150 and any(h[1] == t[1] and abs(h[3] - t[3]) < 15 for h in heads)), key=lambda t: (t[3] // 40, t[2]))
+            return videos[n - 1] if 0 < n <= len(videos) else None
+        return None
+    asked = _words(_TAIL.sub("", re.sub(r"^(?:on )?(?:the |my )", "", what, flags=re.I)))
+    if not asked or len("".join(asked)) < 3 or _PLACE.search(what):
+        return None
+    for title, button in songs:
+        if _words(title) == asked:
+            return button
+    best, found = 0, []
+    for t in free:
+        there = _words(t[1])
+        short = _words(re.sub(r"\s*(?:\(.*|\[.*| [-|] .*)$", "", t[1]))
+        points = 4 if asked in (there, short) else 3 if there[:len(asked)] == asked and len(asked) > 1 else 2 if len(asked) > 1 and set(asked) <= set(there) \
+            else 1 if difflib.SequenceMatcher(None, "".join(asked), "".join(there)).ratio() > 0.85 else 0
+        if points > best:
+            best, found = points, []
+        if points and points == best:
+            found.append(t)
+    if not found or len({" ".join(_words(t[1])) for t in found}) > 1:  # two different things fit
+        return None
+    return max(found, key=lambda t: t[4] * t[5])
+
+
+def _first(things, songs):
+    """Is the list at its beginning? Further down, the third song on the screen is not the third song."""
+    top = [t for t in things if t[0] == "table row"]
+    return bool(top) and any(t[0] in ("heading", "button") and t[3] + t[5] <= min(r[3] for r in top) and t[3] > 90 and (t[0] == "heading" or t[1] == "Play") for t in things) and songs[0][1][3] <= min(r[3] for r in top) + max(r[5] for r in top)
+
+
+if __name__ == "__main__":
+    print(json.dumps(_tell(sys.argv[1], sys.argv[2])))

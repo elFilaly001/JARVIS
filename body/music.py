@@ -39,7 +39,7 @@ def sounds():
 
 def _start():
     if not _player("status")[0]:
-        launch("spotify")
+        launch(*SETTINGS["apps"]["spotify"]["open"].split())
         if not until(lambda: _player("status")[0], 15, 0.7):
             raise No("Spotify didn't start, sir.")
         time.sleep(2)

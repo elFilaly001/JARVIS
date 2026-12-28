@@ -32,7 +32,7 @@ The robot in the top bar shows what he does. Its menu: restart, sleep 30 minutes
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
 | News and chess | "what's the news?", "tell me about the second one", "start a chess game", "let's look at my last game" |
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
-| Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "click rematch", "scroll down", "full screen". It takes about 12 seconds: he looks twice before he presses |
+| Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "click rematch", "scroll down", "full screen". In Spotify and YouTube about 2 seconds when Jarvis opened the app himself (then it tells him where everything is). Otherwise about 12 seconds: he looks twice before he presses |
 | Chess moves on Chess.com | "knight to f3", "e2 to e4", "e takes d5", "castle". You name the move, he plays it; he never suggests one during a game |
 | Short orders of your own | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time"; "which routines do you have?", "forget movie time" |
 | Your day | "give me my briefing": reminders, what waits for your yes, the computer, three headlines |

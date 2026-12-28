@@ -305,6 +305,49 @@ class Brain(unittest.TestCase):
         self.assertFalse(click.only_a_row(before, page, 818))
         self.assertFalse(click.only_a_row(before, before, 818))
 
+    def test_games_are_started_without_a_thought(self):
+        """28 December: "open CS2 please" took 10 seconds, the start itself none."""
+        from brain import mind
+        names = ["Counter-Strike 2", "Red Dead Redemption 2", "Assassin's Creed Syndicate", "Stardew Valley", "Star Trucker", "DarkSoulsRemastered", "LittleNightmaresIII", "Hollow Knight"]
+        plain = self.hands.names
+        self.hands.names = lambda kind: names if kind == "games" else plain(kind)
+        right = {"open CS2 please": names[0], "Play Counter-Strike 2.": names[0], "start red dead": names[1], "open RDR2": names[1], "open assassin's creed": names[2], "started stardew": names[3], "launch star trucker": names[4], "play dark souls": names[5],
+                 "play little nightmares three": names[6], "start the game Hollow Knight": names[7]}
+        for text, game in right.items():
+            self.assertEqual(self.him.quick(text), [("game.start", game)], text)
+            self.assertTrue(self.him.whole(text), text)
+        for text in ("open star", "start a new game", "play some music", "don't open cs2", "why did you open cs2", "close cs2", "play dark souls music", "start the garage project"):
+            self.assertIsNone(self.him.quick(text), text)
+        self.assertEqual(mind.games_called(["Dark Souls II", "Dark Souls III"])["darksouls"], "")  # both fit: he asks
+
+    def test_a_click_by_name(self):
+        """28 December, "make the clicks faster": 12 seconds of looking, 0.5 when the program tells it. Two real pages, public and not logged in."""
+        import numpy as np
+        from body import click, names
+        page = {}
+        for name in ("spotify", "youtube"):
+            with open(os.path.join(os.path.dirname(__file__), "pages", f"{name}.json"), encoding="utf-8") as f:
+                page[name] = json.load(f)
+        found = lambda where, what: (names.choose(what, page[where], where) or [0, None])[1]
+        for what, name in (("the search bar", "What do you want to play?"), ("the home button", "Home"), ("the third song", "Play Rolling in the Deep by Adele"), ("Someone like you", "Play Someone Like You by Adele"), ("play button", "Play"), ("shuffle", "Shuffle"),
+                           ("Coldplay", None), ("the tenth song", None), ("the green button", None), ("the last song", None), ("more", None)):
+            self.assertEqual(found("spotify", what), name, what)
+        self.assertIn("1 A.M Study", found("youtube", "the first video"))
+        self.assertIn("cozy winter", found("youtube", "the third video"))
+        self.assertIsNone(found("youtube", "the fourth video"))
+        arabic = [["heading", "أغنية فيروز", 8, 249, 1184, 27, ""], ["link", "أغنية فيروز", 8, 251, 90, 21, ""]]  # its letters stand a little lower than the line: he once left it out and took the next one
+        self.assertEqual(names.choose("the second video", [["heading", "One", 8, 207, 9, 21, ""], ["link", "One", 8, 207, 9, 21, ""], *arabic, ["heading", "Three", 8, 291, 9, 22, ""], ["link", "Three", 8, 291, 9, 22, ""]], "youtube")[1], "أغنية فيروز")
+        self.assertIsNone(names.choose("the first video", [*page["youtube"], ["advert", "Sponsored", 0, 0, 0, 0, ""]], "youtube"))
+        rgb, window = np.zeros((1044 - click.TOP, 1920, 3), np.uint8), {"app": "google-chrome", "title": "lofi - YouTube - Google Chrome"}
+        with unittest.mock.patch.object(names, "read", lambda app, title: page["youtube"]):
+            box, may, _ = click.told(window, rgb, click.TOP, "the first video")
+            self.assertEqual((box, may), ((963, 199 - click.TOP, 1257, 225 - click.TOP), "yes"))
+            self.assertEqual(click.told(window, rgb, click.TOP, "sign in")[1], "no")
+        with unittest.mock.patch.object(names, "read", lambda app, title: page["spotify"]):
+            self.assertEqual(click.told({"app": "Spotify", "title": "Spotify"}, rgb, 0, "premium")[1], "no")
+        with unittest.mock.patch.object(names, "read", lambda app, title: []):
+            self.assertIsNone(click.told(window, rgb, click.TOP, "the first video"))
+
     def test_a_windows_game_without_a_launcher_is_a_game(self):
         """Only when it draws on the card, and never by its folder: a terminal in ~/Games is no game."""
         import subprocess

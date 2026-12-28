@@ -3,8 +3,9 @@
 # The apps he may open and close. window = how the desktop names its windows. tray = "close" only closes the window; it goes on in the tray.
 # The terminal has no "close": he may be running in it.
 apps:
-  chrome: {open: google-chrome-stable, close: pkill -x chrome, window: chrome}
-  spotify: {open: spotify, close: pkill -x spotify, window: spotify}
+  # --force-renderer-accessibility: they tell him what stands where, so a click takes one second and not twelve. It only counts when the app starts with it
+  chrome: {open: google-chrome-stable --force-renderer-accessibility, close: pkill -x chrome, window: chrome}
+  spotify: {open: spotify --force-renderer-accessibility, close: pkill -x spotify, window: spotify}
   vscode: {open: code, close: pkill -x code, window: code}
   bruno: {open: flatpak run com.usebruno.Bruno, close: flatpak kill com.usebruno.Bruno, window: bruno}
   steam: {open: steam, close: steam -shutdown, window: steam, tray: true}

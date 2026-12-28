@@ -29,6 +29,8 @@ SETTINGS, ACTIONS = _yaml("settings.yaml"), _yaml("actions.yaml")
 OF = {"app": ("apps",), "site": ("sites",), "project": ("projects",), "game": ("games",), "app or window": ("apps", "projects", "windows")}  # what stands in "what", and where the real names are
 PLAIN = re.compile(r"(?:you can )?(?:(?P<open>open|opens|opened|open up|launch)|close|closes|closed|quit) (?:the |my )?(?P<name>.+?)(?: app)?(?: for me)?")  # "open Spotify": one verb, one name, nothing else
 SWITCH = re.compile(r"(?:switch|switched|switches|go|change) (?:back )?to (?:the |my )?(?P<name>.+?)(?: app| window)?")  # "switch to Chrome"; with "tab" in it, it is no name and is thought about
+GAME = re.compile(r"(?:you can |let s |i want to )?(?:open|opens|opened|open up|launch|launches|start|starts|started|start up|play|plays|run|runs) (?:the |my )?(?:game )?(?P<name>.+?)(?: game)?(?: on steam)?(?: for me)?")
+_ROMAN = {"ii": "2", "iii": "3", "iv": "4", "two": "2", "three": "3", "four": "4"}
 DOUBLE = {"files", "terminal", "code"}  # these are also things inside VS Code: the model looks which one he means
 REFLEX = {words: action for action, all_words in SETTINGS["reflexes"].items() for words in all_words}
 FORM = {"type": "object", "required": ["meant", "kind", "steps"], "additionalProperties": False, "properties": {
@@ -195,6 +197,24 @@ NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight n
 LITTLE_ONES = {"more", "less", "it", "that", "again", "them", "one", "first", "second", "third", "this", "there", "yes", "yeah", "sure", "okay"}
 
 
+def _said_so(words):
+    return "".join(_ROMAN.get(w, w) for w in words)
+
+
+def games_called(names):
+    """{how he may call it, without spaces: game}: the whole name, without its number or "Remastered", its first words, its first letters with the number ("rdr2"). What fits two games fits none."""
+    out = {}
+    for game in names:
+        words = [w for w in examples.plain(re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[a-z])(?=I{2,3}\b)", " ", game.replace("'", ""))).split() if w != "the"]
+        words = [_ROMAN.get(w, w) for w in words]
+        number = words[-1] if words and words[-1].isdigit() else ""
+        ways = {_said_so(words[:n]) for n in range(2, len(words) + 1)} | {_said_so(words)} | ({"".join(w[0] for w in words[:-1]) + number} if number and len(words) > 2 else set())
+        ways |= {_said_so(examples.plain(w).split()) for w in SETTINGS["other_names"].get(game.lower(), [])}
+        for way in ways:
+            out[way] = game if out.get(way, game) == game else ""
+    return out
+
+
 class Mind:
     """`ask(question)` -> True, False, or what he said instead of yes or no: then that is his new sentence. `learned` = the file with his corrections (None = learn nothing)."""
 
@@ -330,12 +350,14 @@ class Mind:
         return REFLEX.get(self._bare(text))
 
     def quick(self, text):
-        """[(action, name)] of "open Spotify" or "close VS Code", or None. Only the whole sentence and exact names: anything more is thought about, and so is what he once corrected."""
+        """[(action, name)] of "open Spotify", "close VS Code" or "start Hollow Knight", or None. Only the whole sentence and exact names: anything more is thought about, and so is what he once corrected."""
         if {"no", "not"} & set(examples.plain(text).split()):
             return None
         if m := SWITCH.fullmatch(self._bare(text)):
             app = next((n for n in self.hands.names("apps") if m["name"] in {examples.plain(w) for w in (n, *SETTINGS["other_names"].get(n, []))}), None)
             return [("window.focus", app)] if app and m["name"] not in DOUBLE else None
+        if (g := GAME.fullmatch(self._bare(text))) and (game := games_called(self.hands.names("games")).get(_said_so(w for w in g["name"].split() if w != "the"))):
+            return self._not_corrected(text, [("game.start", game)])
         if not (m := PLAIN.fullmatch(self._bare(text))):
             return None
         said = m["name"]
@@ -344,8 +366,11 @@ class Mind:
         if not hits or said in DOUBLE or not m["open"] and hits[0][0] != "app":  # an app and a site of one name (Claude): the app
             return None
         steps = [(f"{hits[0][0]}.{'open' if m['open'] else 'close'}", hits[0][1])]
+        return self._not_corrected(text, steps)
+
+    def _not_corrected(self, text, steps):
         same = [r["right"] for r in self.examples.rows if examples.plain(r["say"]) == examples.plain(text)]
-        return steps if all(right == [" ".join(steps[0])] for right in same) else None
+        return steps if all([r.lower() for r in right] == [" ".join(steps[0]).lower()] for right in same) else None
 
     def whole(self, text):
         """Is this a complete order, so that the ears needn't wait for more? "Open" or "switch to" and a name, or words that did the same thing twice before.

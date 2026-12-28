@@ -1,6 +1,6 @@
 """Clicking on what he names, in YouTube, Spotify and Chess.com and nowhere else (his order of 27 December 2026).
 
-He says "click the second video". The local model finds it in a picture of that one window and looks at the spot a second time, closer: what is this?
+He says "click the second video". Spotify and Chrome can tell what stands where (names.py): half a second. When they don't, or in doubt, the local model finds it in a picture of that one window and looks at the spot a second time, closer: what is this?
 Code decides whether it may be pressed (_MAY). Just before the click the spot is compared with the picture: when the page has moved, nothing is pressed.
 The chess board is painted over before the model sees the picture: moves have a file of their own (chessmove.py), where he always names the move.
 """
@@ -12,7 +12,7 @@ import numpy as np
 
 from brain import llm
 
-from . import keys, look, music, windows
+from . import keys, look, music, names, windows
 from .common import No, does, flat, later, until
 
 PAGES = {"youtube": keys.YOUTUBE, "spotify": keys.SPOTIFY, "chess.com": keys.CHESS}
@@ -144,6 +144,23 @@ def check(rgb, box, what):
     return "yes" if _GAME.match(got["words"]) else _MAY[got["it"]], got["words"]
 
 
+def told(window, rgb, cut, what):
+    """(box, may it be pressed, the words on it) from the names the program itself gives, or None."""
+    page = _page(window)
+    if page not in ("spotify", "youtube"):
+        return None
+    thing = names.choose(what, names.read("spotify" if page == "spotify" else "chrome", window["title"]), page)
+    if not thing:
+        return None
+    role, words, x, y, w, h, _ = thing
+    box = (max(x, 0), max(y - cut, 0), min(x + w, rgb.shape[1]), min(y + h - cut, rgb.shape[0]))
+    if box[0] >= box[2] or box[1] >= box[3]:
+        return None
+    if _MONEY.search(words) or _MINE.search(words):
+        return box, "ask" if role == "link" and len(words.split()) > 4 else "no", words  # a title may hold any word, but nobody has looked at it
+    return box, "ask" if role != "link" and _ASK.search(words) else "yes", words
+
+
 def _still(window, before, cut, box):
     """Does the spot look as it did in the picture? He may have scrolled since."""
     now = windows.front()
@@ -206,9 +223,12 @@ def click(what):
     if _page(window) == "spotify" and len(what.split()) < 6 and _player(what):
         return ""
     rgb, cut = _picture(window)
-    if not (box := find(rgb, what)):
+    if known := told(window, rgb, cut, what):
+        box, may, words = known
+    elif box := find(rgb, what):
+        may, words = check(rgb, box, what)
+    else:
         raise No("I don't see that on the page, sir.")
-    may, words = check(rgb, box, what)
     if may == "other":
         raise No(f"I only found {words or 'something else'}, sir, and that isn't it.")
     if may == "no":
