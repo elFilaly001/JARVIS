@@ -153,16 +153,41 @@ def _still(window, before, cut, box):
     return rgb.shape == before.shape and float(abs(rgb[y0:y1, x0:x1].astype(np.int16) - before[y0:y1, x0:x1]).mean()) < 20
 
 
+def only_a_row(before, after, y):
+    """Did only one line of a list light up, the one at height y? In Spotify a click only marks a song."""
+    if before.shape != after.shape:
+        return False
+    h, w, _ = before.shape
+    new = abs(after.astype(np.int16) - before).max(axis=2) > 12
+    lit = new.mean(axis=1) > 0.3
+    top = bottom = int(y)
+    while top > 0 and lit[top - 1]:
+        top -= 1
+    while bottom < h - 1 and lit[bottom + 1]:
+        bottom += 1
+    rest = (new[:top].sum() + new[bottom + 1:].sum()) / new.size
+    return h * 0.02 < bottom - top < h * 0.09 and rest < 0.2  # measured: 0.12 when a song was marked, 0.34 when the page moved; one other line may change too: where the mouse was before
+
+
 def _press(window, rgb, cut, box):
     if not _still(window, rgb, cut, box):
         raise No("The page moved while I was looking, sir, so I pressed nothing. Say it once more.")
-    look.tap(window, (rgb.shape[0] + cut, rgb.shape[1]), (box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + cut)
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    tap = lambda twice=False: look.tap(window, (rgb.shape[0] + cut, rgb.shape[1]), x, y + cut, twice)
+    song = music.playing() if _page(window) == "spotify" else None
+    tap()
 
     def changed():
         now = windows.front()
         return not now or now["title"] != window["title"] or (new := look._pixels(now)[cut:]).shape != rgb.shape or float(abs(new[::4, ::4].astype(np.int16) - rgb[::4, ::4]).mean()) > 0.15
     if not until(changed, 4, 0.4):
         raise No("I pressed it, sir, but nothing changed.")
+    if _page(window) == "spotify":
+        time.sleep(0.4)
+        if only_a_row(rgb, look._pixels(window)[cut:], y):
+            tap(twice=True)
+            if not until(lambda: (now := music.playing()) and now["on"] and (not song or not song["on"] or now["id"] != song["id"]), 5, 0.3):
+                raise No("I marked the song, sir, but it didn't start.")
     return ""
 
 

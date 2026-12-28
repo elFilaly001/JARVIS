@@ -291,6 +291,20 @@ class Brain(unittest.TestCase):
             self.assertFalse(click._player("the second playlist"))
             self.assertEqual(asked, [])
 
+    def test_a_marked_song_is_not_a_played_one(self):
+        """28 December: "the third song" was only marked, and he said nothing."""
+        import numpy as np
+        from body import click
+        before = np.full((1044, 1920, 3), 20, np.uint8)
+        row, page = before.copy(), before.copy()
+        row[792:848, 112:1460] = 90
+        row[600:656, 112:1460] = 50
+        page[64:900, 80:1480] = 90
+        self.assertTrue(click.only_a_row(before, row, 818))
+        self.assertFalse(click.only_a_row(before, row, 300))
+        self.assertFalse(click.only_a_row(before, page, 818))
+        self.assertFalse(click.only_a_row(before, before, 818))
+
     def test_a_windows_game_without_a_launcher_is_a_game(self):
         """Only when it draws on the card, and never by its folder: a terminal in ~/Games is no game."""
         import subprocess
@@ -781,7 +795,7 @@ class Brain(unittest.TestCase):
                     click.click("the second video")
                 finally:
                     click.time.time = old
-            self.assertEqual(pressed, [(150.0, 120.0 + click.TOP)])
+            self.assertEqual(pressed, [(150.0, 120.0 + click.TOP, False)])
 
     def test_a_yes_that_repeats_the_question(self):
         from voice import name

@@ -166,8 +166,9 @@ def place(window, shape, x, y):
     return left + max(w - shape[1], 0) + x, top + max(h - shape[0], 0) + y
 
 
-def tap(window, shape, x, y):
-    keys.click(window, *place(window, shape, x, y), SETTINGS["screen"])
+def tap(window, shape, x, y, twice=False):
+    spot = place(window, shape, x, y)
+    keys.click(window, *spot, SETTINGS["screen"], spot if twice else None)
 
 
 def press(what):
