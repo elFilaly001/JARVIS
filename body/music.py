@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import apps, clipboard, keys, windows
+from . import apps, clipboard, keys, names, windows
 from .common import No, SETTINGS, STATE, behind, does, flat, launch, log, number, read_json, run, until, write_json
 
 SONGS = f"{STATE}/songs.json"  # the songs Spotify has played here: {id: {title, artist, at}}
@@ -49,16 +49,27 @@ def _words(text):
     return " ".join(re.findall(r"\w+", re.sub(r"['’]", "", str(text).lower())))
 
 
+def _ways(said):
+    """How a song he names may be written: as he said it, and without "the" and "music". Never without "album": that is not the song of the same name."""
+    return [w for w in dict.fromkeys((_words(said), _words(re.sub(r"\b(?:the|my|some|song|music|track)\b", " ", str(said), flags=re.I)))) if w]
+
+
+def _bare(title):
+    """The title without "(feat. ...)" and "- from the series ..."."""
+    return _words(re.sub(r"\s*[(\[].*?[)\]]|\s+-\s+.*$", "", title))
+
+
 def _find(said):
     """(name, address) of the saved playlist or the song heard before that he means, or None."""
     want = flat(re.sub(r"\b(?:my|the|playlist|album)\b", " ", said, flags=re.I))
     saved = {flat(n): (n, u) for n, u in SETTINGS["music"].items()}
     if want in saved:
         return saved[want]
-    best, score = None, (0, 0)
+    best, score, ways = None, (0, 0), _ways(said)
     for key, song in read_json(SONGS, {}).items():
-        title, artist = _words(re.sub(r"\s*[(\[].*?[)\]]|\s+-\s+.*$", "", song["title"])), _words(song["artist"])
-        fits = 2 if _words(said) in (title, f"{title} {artist}", f"{title} by {artist}") else difflib.SequenceMatcher(None, _words(said), title).ratio()
+        title, artist = _bare(song["title"]), _words(song["artist"])
+        whole = (title, f"{title} {artist}", f"{title} by {artist}")
+        fits = 2 if _words(said) in whole else 1.5 if set(ways) & set(whole) else difflib.SequenceMatcher(None, _words(said), title).ratio()
         if fits >= 0.86 and (fits, song["at"]) > score:
             best, score = (song["title"], f"spotify:track:{key}"), (fits, song["at"])
     if best:
@@ -67,9 +78,16 @@ def _find(said):
     return saved[near[0]] if near else None
 
 
+def _alone(what):
+    """"Helicopter in Iris War Iris" -> "Helicopter": the song alone, when what stands behind it is one of his saved playlists."""
+    m = re.match(r"(.+?) (?:in|from|on) (?:the |my )?(.+?)(?: playlist)?$", what.strip(), re.I)
+    return m[1] if m and flat(m[2]) in {flat(n) for n in SETTINGS["music"]} else what
+
+
 @does("music.play")
 def play(what):
     _start()
+    what = _alone(what)
     if not what:
         if (now := playing()) and now["on"]:
             return ""
@@ -77,16 +95,24 @@ def play(what):
         if not until(lambda: (playing() or {}).get("on"), 4, 0.3):
             raise No("Spotify is open, but nothing is lined up, sir. Pick something first.")
         return ""
-    if flat(what) in ("likedsongs", "likes", "myliked", "favorites", "favourites"):
-        raise No("Your liked songs have no address I can open, sir. Save them as a playlist and give me its link.")
+    from . import click  # it needs this file first
+    if flat(re.sub(r"\b(?:my|the|playlist)\b", " ", what, flags=re.I)) in ("likedsongs", "likes", "liked", "favorites", "favourites"):
+        launch("xdg-open", "spotify:collection:tracks")
+        if not click.play_song(lambda things: names.liked(things)):
+            raise No("I opened your liked songs, sir, but I couldn't start them.")
+        return ""
     if not (hit := _find(what)):
         search(what)
+        if not re.search(r"\b(?:album|playlist)\b", what, re.I) and click.play_song(lambda things: names.song(_ways(what), things, _words, _bare)):
+            return ""
         return f"I haven't heard {what} here yet, sir, so I put the search on your screen."
     for _ in range(4):
         if _player("open", hit[1])[0]:
             break
         time.sleep(1)
     if hit[1].startswith("spotify:track:") and not until(lambda: (n := playing()) and n["on"] and n["id"] == hit[1][-22:], 6, 0.3):
+        raise No(f"Spotify didn't start {hit[0]}, sir.")
+    if not until(lambda: (playing() or {}).get("on"), 6, 0.3):  # a playlist: which one plays, Spotify doesn't tell
         raise No(f"Spotify didn't start {hit[0]}, sir.")
     return ""
 

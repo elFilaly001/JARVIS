@@ -13,7 +13,7 @@ import time
 SECONDS = 2.5  # longer than this is no quicker than looking
 FLAG = "--force-renderer-accessibility"
 _PRESS = {"button", "toggle button", "link", "entry", "combo box", "check box", "page tab", "menu item", "radio button", "list item"}
-_ROWS = {"table row", "heading", "landmark"}
+_ROWS = {"table row", "heading", "landmark", "check menu item"}  # the last: a playlist in the menu "Add to playlist"; its tick stands where the part of the page does
 
 
 def same_window(name, title):
@@ -50,7 +50,8 @@ def _tell(app, title):
                 if inside and name and role in _PRESS | _ROWS | {"static"} and thing.get_state_set().contains(Atspi.StateType.SHOWING):
                     if role != "static":
                         box = thing.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
-                        out.append([role, name[:200], box.x, box.y, box.width, box.height, part])
+                        tick = role == "check menu item" and ("checked" if thing.get_state_set().contains(Atspi.StateType.CHECKED) else "not checked")
+                        out.append([role, name[:200], box.x, box.y, box.width, box.height, tick or part])
                     elif name in ("Sponsored", "Ad"):
                         out.append(["advert", name, 0, 0, 0, 0, part])
                 stack += [(child, inside, part) for n in reversed(range(thing.get_child_count())) if (child := thing.get_child_at_index(n))]
@@ -106,6 +107,25 @@ def _songs(things):
     return sorted(out, key=lambda x: x[1][3])
 
 
+def song(ways, things, words, bare):
+    """The play button of the song he named, or of the first one by the artist he named; None when none of them is it. `ways`: how it may be written (music._ways)."""
+    seen = [t for t in things if not _hidden(t, things) and not _covered(t, things)]
+    by_him = None
+    for _, button in _songs(seen):
+        title, artist = re.match(r"(?:Play|Pause) (.+) by (.+)$", button[1]).groups()
+        for t in (words(title), bare(title)):
+            if {t, f"{t} {words(artist)}", f"{t} by {words(artist)}"} & set(ways):
+                return button
+        if by_him is None and {words(artist), *(words(a) for a in artist.split(","))} & set(ways):
+            by_him = button
+    return by_him
+
+
+def liked(things):
+    """The first of his liked songs, when that page is there."""
+    return choose("the first song", things, "spotify") if any(t[0] == "heading" and t[1] == "Liked Songs" for t in things) else None
+
+
 def _covered(thing, things):
     """Does it lie under an open menu, or under the suggestions of the search field? The page still tells it, but a click would press what is on top."""
     x, y = thing[2] + thing[4] / 2, thing[3] + thing[5] / 2
@@ -131,14 +151,16 @@ def choose(what, things, page):
     return None if thing and _covered(thing, things) else thing
 
 
+def _hidden(t, things):
+    """Behind the bar at the bottom, the view at the right, or scrolled up behind the search bar: it is in the list, but a click would hit something else."""
+    x, y = t[2] + t[4] / 2, t[3] + t[5] / 2
+    return y < (64 if t[6] else 0) or any(b[2] <= x <= b[2] + b[4] and b[3] <= y <= b[3] + b[5] and not t[6].startswith("Now playing")
+                                          for b in things if b[0] == "landmark" and b[1] in ("Now playing bar", "Now playing view"))
+
+
 def _choose(what, things, page):
     what = what.strip(" .!?")
-    bars = [t for t in things if t[0] == "landmark" and t[1] in ("Now playing bar", "Now playing view")]
-
-    def hidden(t):
-        """Behind the bar at the bottom, the view at the right, or scrolled up behind the search bar: it is in the list, but a click would hit something else."""
-        x, y = t[2] + t[4] / 2, t[3] + t[5] / 2
-        return y < (64 if t[6] else 0) or any(b[2] <= x <= b[2] + b[4] and b[3] <= y <= b[3] + b[5] and not t[6].startswith("Now playing") for b in bars)
+    hidden = lambda t: _hidden(t, things)
     free = [t for t in things if t[0] in _PRESS and t[4] > 3 and t[5] > 3 and not hidden(t)]
     if _SEARCH.match(what):
         fields = [t for t in free if t[0] in ("entry", "combo box")]

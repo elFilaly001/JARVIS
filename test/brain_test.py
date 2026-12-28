@@ -14,8 +14,12 @@ import urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 import score  # noqa: E402
+from body import common  # noqa: E402
 from brain import examples, habits, llm, mind  # noqa: E402
 from new import Hands  # noqa: E402
+
+
+common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in his real actions.log
 
 
 class Brain(unittest.TestCase):
@@ -345,6 +349,119 @@ class Brain(unittest.TestCase):
         from body import click, wayland
         title = "\u200e\u202bكلمتين - YouTube - Google Chrome\u202c\u200e"
         self.assertEqual(click._page({"app": "google-chrome", "title": wayland.read_text(wayland.text(title))[0]}), "youtube")
+
+    def test_the_helicopter_music(self):
+        """28 December, 16:42 to 16:45: he asked for a song and got a search, for his liked songs and got a no, and was told there are no links for his playlists."""
+        import numpy as np
+        from body import click, music, names
+        songs = {"a" * 22: {"title": "HELICOPTER", "artist": "A$AP Rocky", "at": 5}, "b" * 22: {"title": "The Take (feat. Chris Brown)", "artist": "Tory Lanez", "at": 4}, "c" * 22: {"title": "Bully", "artist": "Ye", "at": 3}}
+        with unittest.mock.patch.object(music, "read_json", lambda *a: songs):
+            for said, key in (("helicopter music", "a"), ("the helicopter song", "a"), ("Helicopter by A$AP Rocky", "a"), ("the take", "b"), ("bully", "c"), ("the bully album", None), ("music", None), ("the song", None), ("hotel", None)):
+                self.assertEqual((music._find(said) or [0, None])[1], key and f"spotify:track:{key * 22}", said)
+            self.assertIn("spotify:playlist:", music._find("the Iris War Iris playlist")[1])
+        with open(os.path.join(os.path.dirname(__file__), "pages", "spotify.json"), encoding="utf-8") as f:
+            page = json.load(f)
+        pick = lambda said, things=page: (names.song(music._ways(said), things, music._words, music._bare) or [0, None])[1]
+        for said, button in (("someone like you music", "Play Someone Like You by Adele"), ("Skyfall by Adele", "Play Skyfall by Adele"), ("Adele", "Play Set Fire to the Rain by Adele"), ("Coldplay", None), ("rain", None), ("music", None)):
+            self.assertEqual(pick(said), button, said)
+        liked = [["heading", "Liked Songs", 112, 158, 1304, 77, "L"], ["table row", "1 Play Pepas by Farruko", 113, 493, 1346, 56, "L"], ["button", "Play Pepas by Farruko", 130, 513, 16, 16, "L"]]
+        self.assertEqual((names.liked(liked)[1], names.liked(page)), ("Play Pepas by Farruko", None))
+        window, pressed, now = {"app": "spotify", "title": "Spotify"}, [], {"title": "Hello", "on": True}
+        def press(_, __, ___, box):
+            pressed.append(box)
+            now["title"] = "Someone Like You"
+        old = [t for t in page if "Someone" not in t[1]]
+        def play(pages, does=press):
+            pressed.clear()
+            now["title"] = "Hello"
+            pages = iter(pages)
+            with unittest.mock.patch.multiple(click.windows, bring=lambda test: window, front=lambda: window), unittest.mock.patch.object(names, "read", lambda *a: next(pages, [])), unittest.mock.patch.object(click, "_picture", lambda w: (np.zeros((1044, 1920, 3), np.uint8), 0)), \
+                    unittest.mock.patch.object(click, "_press", does), unittest.mock.patch.object(music, "playing", lambda: now), unittest.mock.patch.object(click.time, "sleep", lambda s: None), unittest.mock.patch.object(click, "until", lambda test, *a: test()):
+                return click.play_song(lambda things: names.song(music._ways("someone like you"), things, music._words, music._bare))
+        moved = [[*t[:3], t[3] + 40, *t[4:]] if "Someone" in t[1] else t for t in page]
+        self.assertTrue(play([old, moved, page, page]))  # first the page from before, then the new one while it still moves
+        self.assertEqual(pressed, [(478, 766, 494, 783)])
+        self.assertFalse(play([old] * 3))  # not there, then nothing is told any more
+        self.assertEqual(pressed, [])
+        with self.assertRaises(click.No):
+            play([page, page], does=lambda *a: None)  # pressed, and another song plays on
+        paused = [[t[0], t[1].replace("Play Someone", "Pause Someone"), *t[2:]] for t in page]
+        now["title"] = "Someone Like You"
+        with unittest.mock.patch.object(click, "_press", lambda *a: self.fail("it was playing already")), unittest.mock.patch.multiple(click.windows, bring=lambda test: window, front=lambda: window), unittest.mock.patch.object(names, "read", lambda *a: paused), unittest.mock.patch.object(music, "playing", lambda: now):
+            self.assertTrue(click.play_song(lambda things: names.song(["someone like you"], things, music._words, music._bare)))
+        opened, asked = [], []
+        with unittest.mock.patch.object(music, "_start", lambda: None), unittest.mock.patch.object(music, "launch", lambda *a: opened.append(a[-1])), unittest.mock.patch.object(music, "read_json", lambda *a: {}), unittest.mock.patch.object(click, "play_song", lambda pick: asked.append(pick) or True):
+            self.assertEqual([music.play(w) for w in ("liked songs", "my liked songs", "bohemian rhapsody")], ["", "", ""])
+            self.assertEqual(opened, ["spotify:collection:tracks"] * 2 + ["spotify:search:bohemian%20rhapsody"])
+            self.assertIn("on your screen", music.play("Bully album"))
+            self.assertEqual(len(asked), 3)
+        self.assertEqual([music._alone(w) for w in ("Helicopter Music in the Iris War Iris", "Helicopter from iris war iris playlist", "Ni**as in Paris", "iris war iris")], ["Helicopter Music", "Helicopter", "Ni**as in Paris", "iris war iris"])
+        self.order(("music.search", "helicopter music"), ("music.play", ""))
+        self.him.hear("Play the helicopter music, can you?")
+        self.assertEqual(self.hands.did, [("music.search", "helicopter music"), ("music.play", "helicopter music")])
+        search = [("music.search", "helicopter music")]
+        self.assertFalse(self.him._simple("play the helicopter music", search))
+        self.assertTrue(self.him._simple("search for helicopter", search))
+        self.assertEqual(mind._order("music.play", "Bully album"), "play Bully album")
+        heard = []
+        with unittest.mock.patch.object(llm, "words", lambda messages, *a, **k: heard.append(messages[1]["content"]) or iter(["Yes."])):
+            for text in ("No, I'm asking you, do you have any playlist link?", "why is the sky blue"):
+                self.forms.append({"meant": "", "kind": "question", "steps": []})
+                self.him.hear(text)
+        self.assertEqual([mind.PLAYLISTS in h for h in heard], [True, False])
+
+    def test_a_song_into_a_playlist_and_out(self):
+        """28 December: "add the add to playlist and remove from playlist too". The menu is as his real Spotify told it that day; here it is made up, and shows three lines at a time."""
+        from body import playlists as p
+        lists = {"Liked Songs": True, "IRIS WAR IRIS": True, "ZHO PRO MAX": False, "relax": False, "TELEK": False}
+        now = {"id": "a", "title": "Sac", "on": True}
+        at = {}
+        def things(_):
+            out = [["button", "Add to playlist" if at["saved"][LIKED] or any(at["saved"].values()) else "Add to Liked Songs", 236, 984, 17, 32, "Now playing: Sac by Draganov"], ["button", "Add to playlist", 1340, 69, 17, 32, "a list"]]
+            if at["open"]:
+                out += [["entry", "Find a playlist", 249, 526, 268, 32, ""], ["button", "Cancel", 461, 932, 44, 32, ""]] + [["button", "Done", 400, 932, 44, 32, ""]] * (at["ticks"] != at["saved"])
+                out += [["check menu item", n, 249, 665 + 80 * i, 268, 56, "checked" if at["ticks"][n] else "not checked"] for i, n in enumerate(list(lists)[at["top"]:at["top"] + 3])]
+            return out
+        def press(_, thing):
+            at["pressed"].append(thing[1])
+            if thing[1] == "Add to playlist":
+                at.update(open=True, ticks=dict(at["saved"]), top=0)
+            elif thing[1] == "Add to Liked Songs":
+                at["saved"][LIKED] = True
+            elif thing[1] in ("Done", "Cancel"):
+                at.update(open=False, saved=at["ticks"] if thing[1] == "Done" else at["saved"])
+            else:
+                at["ticks"][thing[1]] = not at["ticks"][thing[1]] if thing[1] != at.get("stuck") else at["ticks"][thing[1]]
+        LIKED, window = p.LIKED, {"app": "spotify", "title": "Sac"}
+        def scroll(*a):
+            at["top"] = max(0, min(at["top"] + (2 if a[-1] < 0 else -9), len(lists) - 3))
+        def does(do, what, saved=lists, **more):
+            at.clear()
+            at.update(open=False, saved=dict(saved), ticks={}, top=0, pressed=[], **more)
+            with unittest.mock.patch.multiple(p, _things=things, _press=press, until=lambda test, *a: test()), unittest.mock.patch.multiple(p.windows, bring=lambda t: window, front=lambda: window), unittest.mock.patch.object(p.music, "playing", lambda: now), \
+                    unittest.mock.patch.object(p.time, "sleep", lambda s: None), unittest.mock.patch.object(p.look, "_pixels", lambda w: __import__("numpy").zeros((1044, 1920, 3), "uint8")), unittest.mock.patch.object(p.look, "place", lambda *a: (1, 1)), unittest.mock.patch("body.keys.scroll", scroll):
+                try:
+                    said = do(what)
+                except p.No as why:
+                    said = f"NO {why}"
+            self.assertFalse(at["open"], what)  # no menu stays behind
+            return said, {n for n, on in at["saved"].items() if on}
+        both, none = {"Liked Songs", "IRIS WAR IRIS"}, dict.fromkeys(lists, False)
+        self.assertEqual(does(p.add, "zho pro max"), ("Sac is in ZHO PRO MAX now, sir.", both | {"ZHO PRO MAX"}))
+        self.assertEqual(does(p.add, "my telek playlist"), ("Sac is in TELEK now, sir.", both | {"TELEK"}))  # further down
+        self.assertEqual(does(p.add, "It Is What It Is"), ("Sac was in IRIS WAR IRIS already, sir.", both))  # his other name for it
+        self.assertEqual(does(p.remove, "iris war iris"), ("Sac is out of IRIS WAR IRIS now, sir.", {"Liked Songs"}))
+        self.assertEqual(does(p.remove, ""), ("Sac is out of IRIS WAR IRIS now, sir.", {"Liked Songs"}))  # the one it is in
+        self.assertEqual(does(p.remove, "relax"), ("Sac is not in relax, sir.", both))
+        self.assertEqual(does(p.remove, "", {**lists, "TELEK": True}), ("NO Out of which one, sir? It is in IRIS WAR IRIS and TELEK.", both | {"TELEK"}))
+        self.assertEqual(does(p.add, "road trip"), ("NO I don't see a playlist of yours called road trip, sir.", both))
+        self.assertEqual(does(p.add, "relax", none), ("Sac is in relax now, sir.", {"relax"}))  # not into the liked songs on the way
+        self.assertEqual(does(p.add, "liked songs", none), ("Sac is in Liked Songs now, sir.", {"Liked Songs"}))
+        self.assertEqual(does(p.add, "road trip", none)[1], set())
+        self.assertEqual(does(p.add, "relax", none, stuck="relax"), ("NO Spotify didn't take it, sir.", set()))
+        self.assertEqual(does(p.remove, "relax", none), ("NO Sac is in none of your playlists, sir.", set()))
+        for text, hears in (("add this song to zho pro max", True), ("put it in my playlist", True), ("remove this from the playlist", True), ("add a login page", False), ("play the iris war iris playlist", False), ("save this song", False), ("did you add the song to the playlist?", False), ("can you add it to my playlist?", True)):
+            self.assertEqual("music.add" not in self.him._hidden(text), hears, text)
 
     def test_shuffle_goes_through_spotify_itself(self):
         from body import click

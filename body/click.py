@@ -209,6 +209,35 @@ def _press(window, rgb, cut, box):
     return ""
 
 
+def play_song(pick, seconds=8):
+    """Presses the play button that `pick(names on the page)` finds in Spotify, as soon as the page stands still. False = it isn't there, nothing was pressed."""
+    if not until(lambda: windows.bring(lambda w: windows.is_app(w, "spotify")), 3, 0.3):
+        return False
+    end, before, silent = time.time() + seconds, None, 0
+    while time.time() < end and silent < 3:
+        time.sleep(0.4)
+        window = windows.front()
+        if not window or _page(window) != "spotify":
+            return False
+        things = names.read("spotify", window["title"])
+        silent = 0 if things else silent + 1  # it was started without the flag: it tells nothing
+        button = pick(things)
+        if not button or button != before:  # the old page may still be there, or the new one is moving
+            before = button
+            continue
+        title = re.match(r"(Play|Pause) (.+) by .+$", button[1])
+        right = lambda: (now := music.playing()) and now["on"] and names._words(now["title"]) == names._words(title[2])
+        if title[1] == "Pause" and right():
+            return True
+        rgb, cut = _picture(window)
+        x, y, w, h = button[2:6]
+        _press(window, rgb, cut, (x, y - cut, x + w, y + h - cut))
+        if not until(right, 5, 0.3):
+            raise No(f"I pressed play on {title[2]}, sir, but it didn't start.")
+        return True
+    return False
+
+
 @does("screen.click")
 def click(what):
     if not what.strip():

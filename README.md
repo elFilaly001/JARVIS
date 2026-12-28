@@ -75,7 +75,7 @@ These are examples, not commands to learn by heart. Say it your own way.
 
 | About | For example |
 |---|---|
-| Music and videos | "play Tame Impala", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
+| Music and videos | "play Tame Impala", "play my liked songs", "add this song to Zho Pro Max", "take it out of the playlist", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
 | Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "scroll down", "full screen" |
 | Chess.com | "start a chess game", "knight to f3", "e takes d5", "castle", "let's look at my last game" |
 | Time | "timer for ten minutes", "remind me at five to call Sara" |
