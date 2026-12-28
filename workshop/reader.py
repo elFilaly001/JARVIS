@@ -134,7 +134,9 @@ def pages(tag, seen, get, choose, source=None):
         try:
             tree = _list(get, f"https://api.github.com/repos/{repo}/git/trees/{urllib.parse.quote(branch, safe='')}{f':{folder}' if folder else ''}?recursive=1")
             break
-        except No:
+        except No as problem:
+            if "pause" in str(problem):  # another branch would be refused too
+                raise
             continue
     else:
         raise No("I couldn't get the list of its docs, sir.")

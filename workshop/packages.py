@@ -20,6 +20,9 @@ _COVERED = {"next", "react", "react-dom", "typescript", "tailwindcss", "prisma",
 _TOOLS = re.compile(r"^@types/|eslint|prettier|oxlint|fontsource|postcss|autoprefixer|^globals$|^ts-|^tsconfig|source-map|reflect-metadata|polyfill|^@nestjs/(?:cli|schematics|mau|testing|common|core|platform-express|mongoose|config|swagger)$|analytics|animate")
 
 
+_OTHERS = r"(?!.*(?:^|/)(?:beta|alpha|canary|vue|nuxt|angular|svelte|solid|qwik|lit|alpine|preact|ember|octane)/)"  # docs of a version he hasn't got, or for somebody who doesn't work with React
+
+
 def tag_of(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
@@ -63,7 +66,7 @@ def source(package):
     if not found or not package.version:
         return None
     return (f"{package.name} {package.version}", found[1], (f"v{package.version}", package.version, f"{package.name}@{package.version}"), "",
-            r"(?i)(?!.*(?:/|^)(?:node_modules|test|tests|blog|zh|ja|ko|fr|es|pt|ru|de|tr|[a-z]{2}-[a-z]{2})/)(?!.*(?:changelog|contributing|migrat|code_of|release|security))(?:readme\.md|(?:.*/)?(?:docs?|guides?|documentation|website)/.*\.mdx?)")
+            rf"(?i)(?!.*(?:/|^)(?:node_modules|test|tests|blog|zh|ja|ko|fr|es|pt|ru|de|tr|[a-z]{{2}}-[a-z]{{2}})/)(?!\..*|.*/\.)(?!.*(?:changelog|contributing|migrat|code_of|release|security|\.[a-z]{{2}}-[a-z]{{2}}\.|/api/(?:classes|interfaces|functions|modules|type-aliases|enumerations|variables)/)){_OTHERS}(?:readme\.md|(?:.*/)?(?:docs?|guides?|documentation|website)/.*\.mdx?)")
 
 
 def worth(known):

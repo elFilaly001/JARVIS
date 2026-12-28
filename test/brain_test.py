@@ -543,7 +543,7 @@ class Brain(unittest.TestCase):
             def get(url, most=0):
                 if "/v2.16.0" in url:
                     raise reader.No("no such version")
-                return json.dumps({"tree": [{"path": p, "type": "blob", "size": 9} for p in ("docs/usage.mdx", "docs/zh/usage.mdx", "CHANGELOG.md", "src/a.md")]}) if "api." in url else "# A\n```\nx()\n```"
+                return json.dumps({"tree": [{"path": p, "type": "blob", "size": 9} for p in ("docs/usage.mdx", "docs/zh/usage.mdx", "CHANGELOG.md", "src/a.md", ".agents/docs/x.md", "docs/README.ja-JP.md", "docs/framework/vue/a.md", "docs/beta/a.md", "docs/api/classes/A.md")]}) if "api." in url else "# A\n```\nx()\n```"
             seen = []
             self.assertEqual(reader.pages("reduxjs-toolkit", (), get, lambda names: seen.append(names) or [0], packages.source(have["reduxjs-toolkit"]))[0][0], "reduxjs-toolkit/docs/usage.mdx#0")
             self.assertEqual(seen, [["docs/usage.mdx"]])

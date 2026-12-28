@@ -34,6 +34,10 @@ PACKAGES = {"nextjs": ["next"], "react": ["react", "react-dom"], "nestjs": ["@ne
 STUDIED = {"nextjs": 16, "nestjs": 12, "prisma": 7, "react": 19, "typescript": 7, "tailwind": 4}  # the main versions the docs on this computer are about
 
 
+class Later(No):
+    """Not now, but in an hour."""
+
+
 class _Stay(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_):
         return None
@@ -49,6 +53,8 @@ def _get(url, most=400_000):
                 got = zlib.decompressobj(31).decompress(got, most)
             return got.decode("utf-8", "replace")
     except (OSError, urllib.error.URLError, zlib.error) as problem:
+        if HOSTS[0] in url and getattr(problem, "code", 0) in (403, 429):  # 60 questions an hour without an account
+            raise Later("GitHub wants a pause of up to an hour, sir. Ask me again then.") from None
         raise No(f"I couldn't reach the docs, sir: {str(getattr(problem, 'reason', problem))[:80]}.") from None
 
 
