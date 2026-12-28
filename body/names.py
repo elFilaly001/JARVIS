@@ -16,6 +16,12 @@ _PRESS = {"button", "toggle button", "link", "entry", "combo box", "check box", 
 _ROWS = {"table row", "heading", "landmark"}
 
 
+def same_window(name, title):
+    """Chrome says more here than in the title of the window: "<page> - High memory usage - 857 MB - Google Chrome - <profile>"."""
+    page, chrome, _ = title.rpartition(" - Google Chrome")
+    return name == title or bool(chrome) and name.startswith(page + " - ") and chrome in name[len(page):]
+
+
 # ---- in the Python of the system ----
 def _tell(app, title):
     import gi
@@ -28,7 +34,7 @@ def _tell(app, title):
         try:
             if not program or app not in os.path.realpath(f"/proc/{program.get_process_id()}/exe"):
                 continue
-            windows = [w for n in range(program.get_child_count()) if (w := program.get_child_at_index(n)) and clean(w.get_name()) == title]
+            windows = [w for n in range(program.get_child_count()) if (w := program.get_child_at_index(n)) and same_window(clean(w.get_name()), title)]
         except Exception:  # noqa: BLE001  (a program that just closed)
             continue
         stack = [(w, False, "") for w in windows[:1]]
@@ -100,8 +106,32 @@ def _songs(things):
     return sorted(out, key=lambda x: x[1][3])
 
 
+def _covered(thing, things):
+    """Does it lie under an open menu, or under the suggestions of the search field? The page still tells it, but a click would press what is on top."""
+    x, y = thing[2] + thing[4] / 2, thing[3] + thing[5] / 2
+    within = lambda b, more=0: b[0] - more <= x <= b[2] + more and b[1] - more <= y <= b[3] + more
+    box = lambda t: (t[2], t[3], t[2] + t[4], t[3] + t[5])
+    menu, lists = [box(t) for t in things if t[0] == "menu item"], []
+    for field in (t for t in things if t[0] in ("entry", "combo box")):
+        under = [box(t) for t in things if t[0] == "list item" and abs(t[2] - field[2]) < 60 and t[3] >= field[3] + field[5]]
+        if under:
+            lists.append((field[2], field[3] + field[5], field[2] + field[4], max(b[3] for b in under)))
+            menu += under
+    if thing[0] in ("menu item", "list item") or thing[0] == "button" and any(within(b) for b in menu):  # one of its own lines
+        return False
+    items = [box(t) for t in things if t[0] == "menu item"]
+    if items:
+        lists.append((min(b[0] for b in items), min(b[1] for b in items), max(b[2] for b in items), max(b[3] for b in items)))
+    return any(within(b, 30) for b in lists) and thing[0] not in ("entry", "combo box")
+
+
 def choose(what, things, page):
     """The one thing he means, or None in any doubt: then he looks, or asks."""
+    thing = _choose(what, things, page)
+    return None if thing and _covered(thing, things) else thing
+
+
+def _choose(what, things, page):
     what = what.strip(" .!?")
     bars = [t for t in things if t[0] == "landmark" and t[1] in ("Now playing bar", "Now playing view")]
 
@@ -146,7 +176,7 @@ def choose(what, things, page):
 
 def _first(things, songs):
     """Is the list at its beginning? Further down, the third song on the screen is not the third song."""
-    top = _rows(things)
+    top = [r for r in _rows(things) if any(r[3] <= b[3] + b[5] / 2 <= r[3] + r[5] for _, b in songs)]  # not the line "# Title Album"
     return bool(top) and any(t[0] in ("heading", "button") and t[3] + t[5] <= min(r[3] for r in top) and t[3] > 90 and (t[0] == "heading" or t[1] == "Play") for t in things) and songs[0][1][3] <= min(r[3] for r in top) + max(r[5] for r in top)
 
 

@@ -341,6 +341,22 @@ class Brain(unittest.TestCase):
                  ["table row", "Daily Mix 1", 311, 453, 196, 249, "Made For You"], ["button", "Daily Mix 1 Drake, Travis Scott and more", 311, 453, 196, 248, "Made For You"]]
         for what, name in (("liked songs", "Liked Songs Pinned Playlist • ME"), ("Adele", "Adele Artist"), ("currents", "Currents Tame Impala"), ("the first song", None), ("Coldplay", None), ("Akon", None), ("Travis Scott", None), ("daily mix 1", "Daily Mix 1 Drake, Travis Scott and more"), ("follow", "Follow"), ("Play Adele", "Play Adele")):  # his own Spotify: behind the bars is not clickable
             self.assertEqual((names.choose(what, cards, "spotify") or [0, None])[1], name, what)
+        rows = [["heading", "Liked Songs", 112, 158, 1304, 77, "L"], ["table row", "# Title Album", 113, 440, 1346, 37, "L"]]  # the line of titles is no song
+        for n, song in enumerate(("Pepas by Farruko", "Subway by Surfers", "Neon by Moon")):
+            rows += [["table row", f"{n + 1} Play {song}", 113, 493 + 56 * n, 1346, 56, "L"], ["button", f"Play {song}", 130, 513 + 56 * n, 16, 16, "L"]]
+        self.assertEqual(names.choose("the second song", rows, "spotify")[1], "Play Subway by Surfers")
+        further = [[*t[:3], t[3] - 100, *t[4:]] if t[1] != "# Title Album" else t for t in rows if "Pepas" not in t[1]]  # scrolled: the second on the screen isn't the second
+        self.assertIsNone(names.choose("the first song", further, "spotify"))
+        self.assertTrue(names.same_window("a - YouTube - Google Chrome - me", "a - YouTube - Google Chrome"))
+        self.assertTrue(names.same_window("a - YouTube - High memory usage - 857 MB - Google Chrome - me", "a - YouTube - Google Chrome"))
+        self.assertFalse(names.same_window("a - YouTube - Google Chrome", "b - YouTube - Google Chrome"))
+        listed = [["combo box", "Search", 651, 103, 491, 24, ""], ["list item", "lofi beats", 626, 203, 165, 20, ""], ["button", "lofi beats", 660, 203, 123, 19, ""], ["list item", "lofi jazz", 626, 731, 154, 20, ""],
+                *([r, "Radio", 879, 199, 345, 26, ""] for r in ("heading", "link")), *([r, "Sleep", 879, 802, 338, 27, ""] for r in ("heading", "link"))]  # real, 28 December: he pressed a suggestion that lay over the first video
+        for what, name in (("the first video", None), ("Radio", None), ("the second video", "Sleep"), ("lofi beats", "lofi beats"), ("the search bar", "Search")):
+            self.assertEqual((names.choose(what, listed, "youtube") or [0, None])[1], name, what)
+        menu = [["menu item", "Save to playlist", 900, 180, 200, 40, ""], ["menu item", "Share", 900, 220, 200, 40, ""], *listed[4:]]
+        self.assertIsNone(names.choose("the first video", menu, "youtube"))
+        self.assertEqual(names.choose("share", menu, "youtube")[1], "Share")
         arabic = [["heading", "أغنية فيروز", 8, 249, 1184, 27, ""], ["link", "أغنية فيروز", 8, 251, 90, 21, ""]]  # its letters stand a little lower than the line: he once left it out and took the next one
         self.assertEqual(names.choose("the second video", [["heading", "One", 8, 207, 9, 21, ""], ["link", "One", 8, 207, 9, 21, ""], *arabic, ["heading", "Three", 8, 291, 9, 22, ""], ["link", "Three", 8, 291, 9, 22, ""]], "youtube")[1], "أغنية فيروز")
         self.assertIsNone(names.choose("the first video", [*page["youtube"], ["advert", "Sponsored", 0, 0, 0, 0, ""]], "youtube"))

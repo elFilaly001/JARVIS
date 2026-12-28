@@ -201,7 +201,8 @@ def _press(window, rgb, cut, box):
         raise No("I pressed it, sir, but nothing changed.")
     if _page(window) == "spotify":
         time.sleep(0.4)
-        if only_a_row(rgb, look._pixels(window)[cut:], y):
+        now = windows.front()  # its title is the name of the song as soon as one plays: then it has worked
+        if now and now["title"] == window["title"] and only_a_row(rgb, look._pixels(window)[cut:], y):
             tap(twice=True)
             if not until(lambda: (now := music.playing()) and now["on"] and (not song or not song["on"] or now["id"] != song["id"]), 5, 0.3):
                 raise No("I marked the song, sir, but it didn't start.")
