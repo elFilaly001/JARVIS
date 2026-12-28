@@ -222,7 +222,7 @@ All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 
 ## Good to know
 
-- **When he asks.** What you order clearly he does at once. He asks "Shall I ..., sir?" when it can't be undone, needs the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts.
+- **When he asks.** What you order clearly he does at once. He asks "Shall I ..., sir?" when it can't be undone, needs the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts. You can also take a part ("only the first one") or ask for something else ("no, open Chrome").
 - **Games and calls.** His microphone is closed and Qwen4 leaves the graphics card until you are done.
 - **How fast**, measured on the PC he was made on. "Open" or "close" and a name takes about a second. Half of what he has to think about comes within 1.8 seconds. After five quiet minutes Qwen4 leaves the card, and the next question waits 8 to 15 seconds for it.
 - **Heat.** Qwen4 pauses when the card reaches 75 degrees and goes on at 65.

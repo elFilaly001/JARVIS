@@ -20,16 +20,22 @@ WHOLE = re.compile(r"^\W*(?:(?:please|jarvis|can you|could you)\W+)*(?:skip(?: t
                    r"lock the (?:screen|computer)|what time is it|stop talking|go to sleep|restart yourself|close (?:this|the) tab)(?:\W+(?:please|sir|now))*\W*$", re.I)  # complete orders: no need to wait for more
 
 _FILLER = {"please", "jarvis", "sir", "now", "the", "a", "it", "that", "and", "for", "me", "my", "of", "you", "can"}
+_EMPTY = set("shall i do does want to s t m d ll really way need not good fine okay ok thanks thank today later yet never all right worries problem mind just is was be nothing anything else one this so uh um oh well no yes man".split())  # adds nothing to a yes or a no
+_ORDERS = set("open close start run play stop skip pause resume switch go search turn set show make restart update learn add remove delete build create change install click put take".split())
+ALL = re.compile(r"^\W*(?:(?:yes|yeah|okay|please)\W+)*(?:both|all|everything)(?: of (?:them|it|that))?(?:\W+(?:please|sir))*\W*$", re.I)  # to two things in one question
+NONE = re.compile(r"^\W*(?:neither|none)(?: of (?:them|it|that))?(?:\W+(?:please|sir))*\W*$", re.I)
 _PRAISE = r"(?:(?:that|it|this|she|he|everything|all)(?:['’]?s| is| was| looks)? )?(?:(?:so|very|really|pretty|all) )?(?:good|great|nice|cool|perfect|fine|awesome|amazing|excellent)|(?:good|nice|great) (?:job|work|one)|well done"  # "She's good." was "that's good"
 NOTHING = re.compile(rf"^\W*(?:(?:{_PRAISE}|uh+|um+|uhm|hm+|er+|ah+|oh+|so|well|okay|ok|alright|all right|right|i see)\b\W*){{1,3}}$", re.I)  # said to himself, or only "I heard you": nothing to do and nothing to answer
 
 
-def plain(text):
+def plain(text, question=""):
     """"yes" or "no" when the sentence is nothing else ("Yes, please."), else "": "okay, skip this" is a new order."""
-    for rx, kind in ((NO, "no"), (YES, "yes")):
-        if rx.search(text) and set(re.findall(r"\w+", rx.sub(" ", text).lower())) <= _FILLER | {"thanks", "thank", "yes"} - ({"yes"} if kind == "no" else set()):
-            return kind
-    return "yes" if NOD.match(text) else ""
+    if _no(text, question) or NONE.match(text):
+        return "no" if answer(text, question) == "no" else ""
+    if question and answer(text, question) == "yes":
+        return "yes"
+    alone = set(re.findall(r"\w+", YES.sub(" ", text).lower())) <= _FILLER | {"thanks", "thank"}
+    return "yes" if YES.search(text) and alone or NOD.match(text) or ALL.match(text) else ""
 
 
 def after(text, near=False):
@@ -52,20 +58,38 @@ def without(text):
     return text if rest is None else rest
 
 
+def _parts(question):
+    """The words that only one half of a question has: "Shall I start Docker, then study Tailwind" -> [{docker, start}, {tailwind, study}]."""
+    parts = [set(re.findall(r"\w+", p)) - _FILLER - _EMPTY for p in re.split(r", then | and ", question.lower())]
+    return [p - set().union(*(o for o in parts if o is not p)) for p in parts] if len(parts) > 1 else []
+
+
+def _no(text, question=""):
+    """"Yes, stop it" is no no when he was asked whether to stop something."""
+    return NO.search(re.sub(r"\bstop\b", "", text, flags=re.I) if YES.search(text) and re.search(r"\bstop\b", question, re.I) else text)
+
+
 def answer(text, question=""):
-    """An answer to a question of his: "yes", "nod", "no", "else" (something new was said) or "" (can't tell)."""
-    said = re.findall(r"\w+", text.lower())
-    words = len(said)
-    if question and YES.match(text) and not NO.search(text) and set(said) - _FILLER <= {*re.findall(r"\w+", question.lower()), *YES.match(text)[0].lower().split()}:
-        return "yes"  # "yes, start the back end and the front end of Taxi": it only repeats the question
-    if len(YES.findall(text)) > 1 and not NO.search(text) and set(re.findall(r"\w+", YES.sub("", text).lower())) <= _FILLER | {"also"}:
-        return "yes"  # "Yes, also a yes.": to two questions in one
+    """An answer to a question of his: "yes", "nod", "no", "else" (something new was said, or only a part is wanted) or "" (can't tell)."""
+    said, no = re.findall(r"\w+", text.lower()), _no(text, question)
     if NOD.match(text):
         return "nod"
-    if YES.search(text) and not NO.search(text) and (words <= 6 and not BUT.search(text)):
+    if ALL.match(text):
         return "yes"
-    if BYE.match(text) or NO.search(text) and len(re.findall(r"\w+", re.sub(r"\b(?:please|thanks|thank you|sir|jarvis|now|it|that)\b", "", NO.sub("", text), flags=re.I))) <= 1:
-        return "no"  # "no, only the front end" is more than a no
-    if words >= 3:
+    more = [w for w in re.findall(r"\w+", NO.sub(" ", text).lower()) if w not in _FILLER | _EMPTY]
+    if BYE.match(text) or NONE.match(text) or (no or "not" in said) and not more:
+        return "no"  # "no, Chrome" is more than a no
+    if no:
         return "else"
-    return "yes" if YES.search(text) else ""
+    asked = set(re.findall(r"\w+", question.lower()))
+    halves = [bool(p & set(said)) for p in _parts(question)]
+    half = any(halves) and not all(halves)
+    if YES.search(text):
+        twice = len(YES.findall(text)) > 1 and "but" not in said  # "Yes, also a yes." is one to two questions
+        new = [w for w in re.findall(r"\w+", YES.sub(" ", text).lower()) if w not in _FILLER | _EMPTY | asked | ({"also"} if twice else set())]
+        if not half and not new and (not BUT.search(text) or twice):
+            return "yes"  # "yes, start the back end and the front end of Taxi" only repeats the question
+        if half or BUT.search(text) or question and (len(new) > 1 or set(new) & _ORDERS) or len(said) > 6:
+            return "else"  # "yes, open Steam" was a yes to everything before 28 December
+        return "yes"
+    return "else" if len(said) >= 3 or question and (BUT.search(text) or set(more) & (asked | _ORDERS)) else ""

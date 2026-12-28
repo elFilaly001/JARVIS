@@ -1008,7 +1008,7 @@ class Brain(unittest.TestCase):
         """27 December: after "Uh" he stopped listening, and the next three sentences were lost."""
         import jarvis
         him, heard, lines = object.__new__(jarvis.Jarvis), [], []
-        him.settings, him.must_stop, him.status = {"stay_awake": 30}, lambda: False, unittest.mock.Mock()
+        him.settings, him.must_stop, him.status, him.typing = {"stay_awake": 30}, lambda: False, unittest.mock.Mock(), True
         him._keep = lambda who, text: lines.append(text)
         him.mind = unittest.mock.Mock(form={"kind": "order"}, unsure=[])
 
@@ -1215,7 +1215,7 @@ class Brain(unittest.TestCase):
             self.hands.did.clear()
             self.order(step)
             self.assertEqual(self.him.hear("so the first video was"), "Do you want me to click on the first video, sir?")
-            if text != "yes please":  # a plain yes needs no thought
+            if text.startswith("On"):  # a plain yes or no needs no thought
                 self.order(step)
             self.him.hear(text)
             self.assertEqual((len(self.hands.did), self.forms), (does, []), text)
@@ -1380,6 +1380,44 @@ class Brain(unittest.TestCase):
         self.assertEqual(name.answer("Yes, run the back end and the front end of Taxi", ask), "yes")
         self.assertEqual(name.answer("Yes, run the back end and the front end of Dor", ask), "else")
         self.assertNotEqual(name.answer("Yes, but don't run the back end and the front end of Taxi", ask), "yes")
+
+    def test_more_than_yes_or_no(self):
+        """28 December: "sometimes I just want half of what he asked, or I say 'no, do this', and all he takes is no"."""
+        from voice import name
+        ask = "Shall I start Docker, then study Tailwind, sir?"
+        for right, texts in {"yes": ("Yes, do it.", "Both.", "Yes, both of them.", "Yes, start Docker and study Tailwind."),
+                             "no": ("No, no.", "No, that's fine.", "No thank you.", "Not now.", "Neither.", "No, not that."),
+                             "else": ("No, Chrome.", "No, open Chrome.", "Yes, Docker.", "Yes, only Docker.", "Yes, open Steam.", "Okay, open Chrome.", "Just Docker.", "Docker.", "The first one.", "Not Tailwind.", "No, skip."),
+                             "": ("Huh.", "spent")}.items():
+            for text in texts:
+                self.assertEqual(name.answer(text, ask), right, text)
+        self.assertEqual(name.answer("Yes, stop it.", "Shall I stop Taxi, sir?"), "yes")
+        self.assertEqual(name.answer("No, stop.", "Shall I stop Taxi, sir?"), "no")
+
+    def test_half_of_what_he_asked(self):
+        docker, learn, chrome = ("project.start", "Dor"), ("self.learn", "Tailwind"), ("app.open", "chrome")
+        self.hands.question = lambda action, what: f"Shall I {action} {what}, sir?" if action in ("project.start", "self.learn") else ""
+        for said, then, does in (("Only Dor.", [docker], [docker]), ("Not Dor, just the other one.", None, [learn]), ("No, not the second one, the other one.", None, [docker]), ("No, learn React instead", [docker, ("self.learn", "React")], [("self.learn", "React")]),
+                                 ("No, open Chrome.", None, [chrome]), ("Yes, and open Chrome too", [docker, learn, chrome], [docker, learn, chrome]),
+                                 ("No, not that Dor thing", [docker, learn], [])):
+            self.hands.did.clear(), self.asked.clear(), self.forms.clear()
+            answers = [said]
+            self.him.ask = lambda question: self.asked.append(question) or (answers.pop(0) if answers else True)
+            self.order(docker, learn)
+            if then:
+                self.order(*then)
+            self.him.hear("start Dor and learn Tailwind")
+            self.assertEqual((self.hands.did, len(self.asked), self.forms), (does, 1 + (("self.learn", "React") in does), []), said)  # what he chose is not asked again
+            self.assertIsNone(self.him.open)
+
+    def test_what_he_wants_instead_after_a_no(self):
+        """"No" ... "open Chrome": he waits a moment after a no alone."""
+        import jarvis
+        him = object.__new__(jarvis.Jarvis)
+        him.typing, him.must_stop, him.status = False, lambda: False, unittest.mock.MagicMock()
+        for first, next_, right in (("No.", "Open Chrome.", "No, Open Chrome."), ("No.", "", "No."), ("No.", "Thank you.", "No."), ("Yes.", "Open Chrome.", "Yes.")):
+            him.ears = unittest.mock.Mock(phrase=lambda stop, wait: next_)
+            self.assertEqual(him._go_on(first), right)
 
     def test_another_voice_is_left_alone(self):
         import numpy as np

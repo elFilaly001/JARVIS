@@ -249,7 +249,8 @@ class Mind:
         self.examples = examples.Examples(learned)
         self.known = known.Known(os.path.join(os.path.dirname(learned), "known.json") if learned else None)
         self.did = []  # the steps of the last order
-        self.unsure, self.unsure_at = [], 0  # the steps he asked about just now: "Do you want me to ...?", and when
+        self.unsure, self.unsure_at, self.unsure_said = [], 0, ""  # the steps he asked about just now: "Do you want me to ...?", and when
+        self.open, self.agreed = None, set()  # (steps, question, those he was asked about) when he answered with more than yes or no; what of it he agreed to
         self.said, self.done, self.last = [], [], None  # the conversation; what he did, with results; (sentence, before) that was just understood
         self.never, self.instead, self.heavy, self.form = (), "", False, None  # heavy: the question is about something that can't be taken back
 
@@ -271,8 +272,9 @@ class Mind:
         there = bool(_HAND.search(text)) or self.hands.there()
         names = self.hands.names("projects")
         before = [s[4:] for s in self.said[-6:] if s.startswith("He: ")][-2:]
+        asked = {a for a, _ in self.open[0]} if self.open else set()  # what he was asked about he may choose from
         now = {"there": there, "full": bool(_FULL.search(text)), "new": bool(_NEW.search(text)), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
-        return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]]}
+        return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]] and a not in asked}
 
     def _now(self, text, done, problem, alike=True, hidden=None):
         """What is different every time stands behind it. hidden = what _hidden(text) said just now: it looks at the windows."""
@@ -288,6 +290,10 @@ class Mind:
             part.append("SENTENCES FROM BEFORE THAT LOOK LIKE THIS ONE, AND WHAT WAS RIGHT\n" + "\n".join(examples.shown(r) for r in rows))
         if self.said:
             part.append("THE CONVERSATION UNTIL NOW\n" + "\n".join(self.said[-SETTINGS["talk_kept"]:]))
+        if alike and self.open:
+            steps, question, _ = self.open
+            part.append(f'YOU ASKED HIM: "{question}"\nIT MEANT THESE STEPS\n' + "\n".join(f"{n}. {a} {w}".rstrip() for n, (a, w) in enumerate(steps, 1))
+                        + "\nWhat he says now is his answer. Give the steps he wants after it: only a part of these when he wants only that; another one when he names something else instead; these and one more when he says yes and adds something. What he says no to is never a step. He wants nothing at all = kind talk.")
         part.append(f'HE SAYS NOW\n"{text}"')
         if done:
             part.append("ALREADY DONE FOR THIS SENTENCE\n" + "\n".join(f"{a} {w}: {r}" for a, w, r in done) + "\nGive only the steps that are left now that you know this: none when the condition is not met or everything is done.")
@@ -338,11 +344,11 @@ class Mind:
                 done.append((*light[0], refused[1]))
                 return False
             twice = [s for n, s in enumerate(light) if asked[n] and asked[n] in asked[:n]]  # "Tailwind" and "Child Wind" are one subject: asked and done once
-            steps, open_ = [s for s in steps if s not in twice], [(s, q) for s, q in zip(light, asked) if s not in twice and (q or level[s[0]] == "ask")]
+            steps, open_ = [s for s in steps if s not in twice], [(s, q) for s, q in zip(light, asked) if s not in twice and (q or level[s[0]] == "ask") and s not in self.agreed]
             light, asked = [s for s, _ in open_], [q for _, q in open_]
         if light:
             general = "Shall I " + ", then ".join(_order(a, w) for a, w in light) + ", sir?"
-            if not self._yes(asked[0] if len(light) == 1 and asked[0] else general):
+            if not self._yes(asked[0] if len(light) == 1 and asked[0] else general, steps, light):
                 return False
         for action, what in steps:
             if level[action] == "own":
@@ -350,7 +356,7 @@ class Mind:
                 if isinstance(asked, tuple):
                     done.append((action, what, asked[1]))
                     return False
-                if not self._yes(asked or f"Really {ACTIONS[action][1]}{f' ({what})' if what else ''}, sir?", heavy=True):
+                if not self._yes(asked or f"Really {ACTIONS[action][1]}{f' ({what})' if what else ''}, sir?", [(action, what)], heavy=True):
                     return False
             well, words = self.hands.do(action, what)
             done.append((action, what, words))
@@ -362,11 +368,22 @@ class Mind:
                 self.habits.add(f"{action} {what}".strip() if kind in OF else action)
         return True
 
-    def _yes(self, question, heavy=False):
+    def _other(self, text):
+        """"Not Dor, just the other one", when he was asked about two things: the model took any project for "the other one"."""
+        steps, said = self.open[0], re.match(r"\W*(?:no\W+)?not (.+?)\W+(?:(?:but|just|only|do)\W+)*the other(?: one)?(?:\W+(?:please|sir))*\W*$", text, re.I)
+        if len(steps) != 2 or not said:
+            return None
+        place = re.search(r"\b(first|second|last)\b", said[1], re.I)
+        named = [steps[0 if place[1].lower() == "first" else 1]] if place else [x for x in steps if sounds_like(*x, said[1])]
+        return next(x for x in steps if x != named[0]) if len(named) == 1 else None
+
+    def _yes(self, question, steps, light=(), heavy=False):
         self.heavy = heavy
         answer = self.ask(question)
         self.said.append(f"You asked: {question}")
         self.instead = answer if isinstance(answer, str) else ""
+        if self.instead:
+            self.open = (list(steps), question, set(light))
         return answer is True
 
     def _bare(self, text):
@@ -439,20 +456,28 @@ class Mind:
             if not self.instead:
                 break
             text, self.instead = self.instead, ""
-            answer = self._hear(text)
+            answer = self._hear(text, self.open)
         return answer
 
-    def _hear(self, text):
+    def _hear(self, text, open_=None):
         done, answer, self.form = [], "", None
         self.asked, self.unsure = self.unsure, []
         self.hands.heard(text)
-        plain = spoken.plain(text) if self.asked and time.time() - self.unsure_at < 40 else ""
+        if not open_ and self.asked and time.time() - self.unsure_at < 40:
+            open_ = (self.asked, self.unsure_said, set())
+        self.open, self.agreed = open_, set()
+        plain = spoken.plain(text, open_[1]) if self.asked and open_ else ""
+        order = spoken.NO.sub("", text, count=1).strip(" ,.!") if open_ and re.match(r"\W*(?:no|nope|nah)\b", text, re.I) else text  # "no, open Chrome"
         if plain == "yes":  # just that, and not a new thought: 28 December he asked three times about Prisma Studio, because the steps came out a little different each time
             self.did = self.asked if self._run(self.asked, done) else []
             self.last = (text, self._before())
         elif plain == "no":
             answer = "Very well, sir."
-        elif action := self.reflex(text):
+        elif open_ and (left := self._other(text)):
+            self.agreed = open_[2] & {left}
+            self.did = [left] if self._run([left], done) else []
+            self.last = (text, self._before())
+        elif action := self.reflex(order):
             self._run([(action, "")], done)
             self.last = (text, self._before())
         elif steps := self.hands.direct(text):  # "knight to f3": the clock is running
@@ -461,11 +486,12 @@ class Mind:
         elif long := self.hands.routine(text) or self.hands.routine(self._bare(text)):  # "movie time": he hears the sentence that stands behind it
             self.hands.heard(long)
             answer = self._understand(long, done)
-        elif (steps := self.quick(text)) or (steps := self.known.steps(self._bare(text))) and self._simple(text, steps):
+        elif (steps := self.quick(order)) or (steps := self.known.steps(self._bare(text))) and self._simple(text, steps):
             self.did = steps if self._run(steps, done) else []
             self.last = (text, self._before())
         else:
             answer = self._understand(text, done)
+        self.open = self.open if self.instead else None
         if done and not answer:
             answer = " ".join(w for _, _, w in done if w)
         self.said.append(f"He: {text}")
@@ -484,6 +510,13 @@ class Mind:
         for _ in range(SETTINGS["rounds"]):
             hidden = self._hidden(text)
             got = self.form = {**EMPTY, **llm.form(self._messages(text, done, problem, hidden=hidden), self._form(text, hidden), tell=self.tell)}
+            if self.open:
+                got["wrong"] = False  # he answers, he doesn't correct: nothing to learn from the sentence before
+                if got["kind"] in ("noise", "unclear") and not done and not spoken.BUT.search(text):
+                    if spoken.NO.search(text):
+                        return "Very well, sir."
+                    if spoken.YES.search(text):  # a yes with a word he heard wrongly
+                        got.update(kind="order", steps=[{"do": a, "what": w} for a, w in self.open[0]])
             if got["kind"] == "noise" and not done:
                 return ""
             if got["kind"] == "unclear" and not done:
@@ -505,12 +538,18 @@ class Mind:
                 continue
             if not steps:
                 break
+            given = self.open[0] if self.open else []
+            if given and re.match(r"\W*(?:no|nope|nah|not)\b", text, re.I) and any(x not in given for x in steps):  # "no, learn React instead": of the old ones only what he names
+                steps = [x for x in steps if x not in given or sounds_like(*x, text)]
+            if given and spoken.NO.search(text) and sorted(steps) == sorted(given):  # "no" and all of it the same: that can't be what he wants
+                return "Very well, sir."
+            self.agreed = self.open[2] & set(steps) if self.open else set()  # "only the first one" is a yes to that one
             insists = steps == self.asked  # "yes", or "on the window in front": the same question once more leads nowhere
             if insists and {"no", "nope", "not", "don"} & set(examples.plain(text).split()):
                 return "Very well, sir."
-            if not done and not insists and (odd := next(((a, w) for a, w in steps if (ACTIONS[a][0] in ("free", "order") or len(text.split()) < 4) and not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self._meant_here(a, w, text) and not self.examples.knows(text, a, self.never)), None)):
-                self.unsure, self.unsure_at = steps, time.time()
-                return f"Do you want me to {_order(*odd)}, sir?"
+            if not done and not insists and (odd := next(((a, w) for a, w in steps if (a, w) not in given and (ACTIONS[a][0] in ("free", "order") or len(text.split()) < 4) and not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self._meant_here(a, w, text) and not self.examples.knows(text, a, self.never)), None)):
+                self.unsure, self.unsure_at, self.unsure_said = steps, time.time(), f"Do you want me to {_order(*odd)}, sir?"
+                return self.unsure_said
             again = got["wrong"] and not done and bool(self.did) and steps == self.did
             if again and not thought:  # the same once more: think again, once. If he does name just that, it is done again: "No, I said switch to VS Code"
                 thought = True
@@ -522,7 +561,7 @@ class Mind:
             self.did = steps if went else []
             if got["wrong"] and self.last and not again:
                 self.known.wrong(self._bare(self.last[0]))
-            elif went and not got["look"] and not done[len(steps):] and self._simple(text, steps):
+            elif went and not self.open and not got["look"] and not done[len(steps):] and self._simple(text, steps):
                 self.known.worked(self._bare(text), steps)
             if got["wrong"] and not again and went and self.last and not got["look"] and all(sounds_like(a, w, text) for a, w in steps):  # only what he really said becomes a lesson
                 self.examples.add(self.last[0], [f"{a} {w}".strip() for a, w in steps], self.last[1])

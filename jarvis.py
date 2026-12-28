@@ -258,7 +258,7 @@ class Jarvis:
             self.say(again or question)
             if self.hushed:
                 return False
-            text = self._answer()
+            text = self._go_on(self._answer())
             print(f"(heard: {text!r})", flush=True)
             self._keep("You", text or "(nothing)")
             kind = name.answer(text, question)
@@ -271,6 +271,15 @@ class Jarvis:
         if self.order:
             self.unheard = time.time(), self.order, question
         return False
+
+    def _go_on(self, text):
+        """"No ... open Chrome": after a no alone he waits a moment for what is wanted instead, and doesn't talk over it."""
+        ears = getattr(self, "ears", None)
+        if self.typing or not ears or name.plain(text) != "no":
+            return text
+        with self.status.during("asking"):
+            more = name.without(ears.phrase(self.must_stop, 1.5))
+        return text if not more or name.NOTHING.match(more) or name.BYE.match(more) else f"{text.rstrip(' .!,')}, {more}"
 
     def _answer(self):
         if self.typing:
@@ -287,7 +296,7 @@ class Jarvis:
         self.hushed, self.stay, self.spoke = False, True, False
         self._keep("You", text)
         open_one = self.unheard if self.unheard and time.time() - self.unheard[0] < 40 else None
-        if open_one and name.answer(text) in ("yes", "nod"):
+        if open_one and name.answer(text, open_one[2]) in ("yes", "nod"):
             _, text, self.sure = open_one  # he said yes, only too late
         self.unheard, self.order = None, text
         if away > 5 * 3600:
@@ -342,7 +351,7 @@ class Jarvis:
             offers.append((text, yes))
             del offers[:-3]
             if isinstance(answer, str):
-                self.handle(answer)
+                self.handle(re.sub(r"^\W*(?:no|nope|nah)\b[\s,.!]*", "", answer, flags=re.I) or answer)  # "no, open Chrome": the no was for the question
 
     # ---- the days ----
     def typed(self):
@@ -394,6 +403,8 @@ class Jarvis:
         named, noises = True, 0
         while text:
             print(f"(heard: {text!r})", flush=True)
+            if self.mind.unsure:
+                text = self._go_on(text)
             if name.BYE.match(text):
                 self._keep("You", text)
                 break
