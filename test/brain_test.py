@@ -1419,7 +1419,7 @@ class Brain(unittest.TestCase):
         for text, step in (("Focus mode.", "on"), ("Jarvis, start focus mode, please.", "on"), ("turn on focus mode", "on"), ("turn focus mode on", "on"), ("Focused mode", "on"), ("go into focus mode", "on"),
                            ("Stop focus mode.", "off"), ("turn off focus mode", "off"), ("focus mode off", "off"), ("exit focus mode", "off"), ("leave the focus mode", "off")):
             self.assertEqual(self.him.quick(text), [(f"focus.{step}", "")], text)
-        for text in ("are you still in focus mode?", "Is focus mode on?", "Are you in focus mode?", "is focus mode still on"):
+        for text in ("are you still in focus mode?", "Is focus mode on?", "Are you in focus mode?", "is focus mode still on", "are you selling J Jarvis? Are you selling Focus Moat?"):
             self.assertEqual(self.him.quick(text), [("focus.is", "")], text)
         for text in ("focus on Spotify", "Focus on the second terminal", "don't start focus mode", "what is focus mode?"):
             self.assertFalse(any(a.startswith("focus.") for a, _ in self.him.quick(text) or []), text)
@@ -1620,6 +1620,13 @@ class Brain(unittest.TestCase):
         from body import projects
         with unittest.mock.patch.multiple(projects, _to_migrate=lambda *_: ("Dor", "/", "dor"), _own_base=lambda *_: ("box", "dor")):
             self.assertIn("deletes", projects.ask_reset("Dor"))
+
+    def test_close_is_never_open_and_the_game_comes_last(self):
+        for text, steps, right in (("open CS Two please, and close the door project.", [("game.start", "Counter-Strike 2"), ("project.open", "Dor")], [("window.close", "Dor"), ("game.start", "Counter-Strike 2")]),
+                                   ("Quit uh the door.", [("project.open", "Dor")], [("window.close", "Dor")]), ("Open the door project.", [("project.open", "Dor")], [("project.open", "Dor")]),
+                                   ("close the taxi project and open the door project", [("window.close", "Taxi"), ("project.open", "Dor")], [("window.close", "Taxi"), ("project.open", "Dor")]),
+                                   ("close it and open Dor", [("window.close", "current"), ("project.open", "Dor")], [("window.close", "current"), ("project.open", "Dor")])):
+            self.assertEqual(mind._as_said(steps, text), right, text)
 
     def test_the_computer_goes_off_only_after_a_yes(self):
         for text, step in (("shut down the P C please.", "pc.shutdown"), ("Turn off the computer.", "pc.shutdown"), ("turn my PC off", "pc.shutdown"), ("Restart the computer", "pc.restart")):
