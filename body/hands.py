@@ -12,7 +12,12 @@ from .common import projects as project_folders
 _QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look", "routine.keep"}  # what stands in "what" is his own business
 
 
+_READ_IT = re.compile(r"\W*(?:(?:yes|yeah|yep|okay|ok|sure|please|then|and|so|go ahead|well)\W+)*(?:read|look at|look into|check|open) (?:it|that|this|the (?:file|code|controller|service))(?:\W+(?:please|then|sir|jarvis|now|first))*\W*", re.I)
+
+
 class Hands:
+    question_at = 0.0, ""  # his last question, and when
+
     def __init__(self):
         self.recent = []  # (when, action, what, well?)
         self._names = {}
@@ -67,6 +72,10 @@ class Hands:
             return False, "Something went wrong there, sir. It's in my log."
 
     def heard(self, text):
+        if _READ_IT.fullmatch(text) and time.time() - self.question_at[0] < 120:  # "What is missing in the controller?" "I'd have to read it." "Yeah, read it.": the question is still the question
+            text = self.question_at[1]
+        elif text.rstrip().endswith("?"):
+            self.question_at = time.time(), text
         files.heard["text"] = text
 
     @staticmethod

@@ -24,6 +24,9 @@ common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in
 
 class Brain(unittest.TestCase):
     def setUp(self):
+        thinks = unittest.mock.patch.dict(mind.SETTINGS, think_tokens=0)  # the forms of a test are counted; what he does in doubt has a test of its own
+        thinks.start()
+        self.addCleanup(thinks.stop)
         self.forms, self.answer, self.asked, self.yes = [], "Well.", [], True
         for name, new in (("form", lambda *a, **k: self.forms.pop(0)), ("words", lambda *a, **k: iter([self.answer]))):
             self.addCleanup(setattr, llm, name, getattr(llm, name))
@@ -98,6 +101,7 @@ class Brain(unittest.TestCase):
         for text in ("update", "update Claude", "fully update Claude", "update the system settings page", "don't update the system", "update the garage", "how does the update go"):
             self.assertIsNone(self.him.quick(text), text)
         self.assertNotIn("update.full", self.him._hidden("give the computer a full upgrade"))
+        self.him.said.clear()
         self.assertIn("update.full", self.him._hidden("update Claude"))
         self.yes = False
         self.hands.did.clear()
@@ -1621,23 +1625,55 @@ class Brain(unittest.TestCase):
         with unittest.mock.patch.multiple(projects, _to_migrate=lambda *_: ("Dor", "/", "dor"), _own_base=lambda *_: ("box", "dor")):
             self.assertIn("deletes", projects.ask_reset("Dor"))
 
-    def test_close_is_never_open_and_the_game_comes_last(self):
-        for text, steps, right in (("open CS Two please, and close the door project.", [("game.start", "Counter-Strike 2"), ("project.open", "Dor")], [("window.close", "Dor"), ("game.start", "Counter-Strike 2")]),
-                                   ("Quit uh the door.", [("project.open", "Dor")], [("window.close", "Dor")]), ("Open the door project.", [("project.open", "Dor")], [("project.open", "Dor")]),
-                                   ("close the taxi project and open the door project", [("window.close", "Taxi"), ("project.open", "Dor")], [("window.close", "Taxi"), ("project.open", "Dor")]),
-                                   ("close it and open Dor", [("window.close", "current"), ("project.open", "Dor")], [("window.close", "current"), ("project.open", "Dor")])):
-            self.assertEqual(mind._as_said(steps, text), right, text)
+    def test_what_is_missing_in_a_file(self):
+        """29 December: "I haven't read the file", and after "Yeah, read it" he told what it is, not what is missing."""
+        from body import files
+        from body.hands import Hands
+        him, asked = object.__new__(Hands), "What is still missing in the controller?"
+        self.addCleanup(files.heard.__setitem__, "text", files.heard["text"])
+        for said, kept in ((asked, asked), ("Yeah, read it.", asked), ("open the garage", "open the garage"), ("Yes please, look at the file.", asked)):
+            him.heard(said)
+            self.assertEqual(files.heard["text"], kept)
+        him.question_at = time.time() - 300, asked
+        him.heard("Read it.")
+        self.assertEqual(files.heard["text"], "Read it.")
 
-    def test_it_is_focus_mode_right_after_he_spoke_of_it(self):
+    def test_who_talks_to_him_does_not_sing(self):
+        import jarvis
+        for text in ("Do you have access to K chart?", "Can you tell me where uh", "What do you think is missing?"):
+            self.assertTrue(jarvis._TO_HIM.search(text), text)
+        for text in ("If I was your husband.", "Tell me why you had to go", "I don't know."):
+            self.assertFalse(jarvis._TO_HIM.search(text), text)
+
+    def test_he_thinks_only_in_doubt(self):
+        """29 December: "instead of making him behave on each task make him think"."""
+        def got(*steps, kind="order", wrong=False):
+            return {"kind": kind, "wrong": wrong, "steps": [{"do": a, "what": w} for a, w in steps]}
+        for text, form, doubtful in (("open CS Two please, and close the door project.", got(("game.start", "Counter-Strike 2"), ("project.open", "Dor")), True), ("Okay, close this tab and activate it.", got(("tab.close", ""), ("tab.next", "")), True),
+                                     ("What is still missing in the director controller?", got(kind="question"), True), ("No, I said the garage", got(("project.open", "garage"), wrong=True), False), ("No, not that", got(wrong=True), True), ("he opens the door too", got(("app.open", "steam")), True),
+                                     ("what is a closure in JavaScript?", got(kind="question"), False), ("open the door project", got(("project.open", "Dor")), False), ("close this tab", got(("tab.close", "")), False), ("Thank you very much for that", got(kind="talk"), False)):
+            self.assertEqual(bool(mind.doubt(form, text)), doubtful, text)
+        self.assertFalse(mind.doubt(got(kind="unclear"), "and then he said to me that", strict=True))  # talk in the room is not worth a thought
+        asked = []
+
+        def form(messages, schema, tell=None, think=0):
+            asked.append(think)
+            return got(("window.close", "Dor") if think else ("project.open", "Dor"))
+        with unittest.mock.patch.object(mind.llm, "form", form), unittest.mock.patch.object(mind, "log"), unittest.mock.patch.dict(mind.SETTINGS, think_tokens=400):
+            self.him.hear("close the door project")
+        self.assertEqual((asked, self.hands.did), ([0, 400], [("window.close", "Dor")]))
+
+    def test_the_game_comes_last(self):
+        self.order(("game.start", "Counter-Strike 2"), ("window.close", "Dor"))
+        self.him.hear("open CS2 please, and close the door project")
+        self.assertEqual([a for a, _ in self.hands.did], ["window.close", "game.start"])
+
+    def test_it_can_be_what_he_just_spoke_of(self):
+        self.assertIn("focus.on", self.him._hidden("Activate it, please."))
         self.him.said[:] = ["He: are you in focus mode?", "You: No, sir, focus mode is off."]
-        for text, step in (("Activate it, please.", "on"), ("Start it.", "on"), ("turn it on", "on"), ("Turn it off", "off"), ("stop it", "off")):
-            self.assertEqual(self.him.quick(text), [(f"focus.{step}", "")], text)
-        self.him.said[:] = ["He: is focus mode on?", "You: No, sir, focus mode is off.", "He: open the door project", "(done: project.open Dor)"]
-        self.assertFalse(any(a.startswith("focus") for a, _ in self.him.quick("Start it.") or []))
-        self.him.said.clear()
-        self.him.hands.names = self.hands.names
-        self.him.hear("is focus mode on?")
-        self.assertEqual(self.him.quick("Activate it, please."), [("focus.on", "")])  # with what he really keeps of it
+        self.assertNotIn("focus.on", self.him._hidden("Activate it, please."))
+        self.him.said += ["He: open Chrome", "(you did: app.open chrome)", "He: thank you"]
+        self.assertIn("focus.on", self.him._hidden("Activate it, please."))
 
     def test_the_computer_goes_off_only_after_a_yes(self):
         for text, step in (("shut down the P C please.", "pc.shutdown"), ("Turn off the computer.", "pc.shutdown"), ("turn my PC off", "pc.shutdown"), ("Restart the computer", "pc.restart")):

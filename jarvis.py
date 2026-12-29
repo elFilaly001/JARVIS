@@ -32,6 +32,9 @@ TALK = f"{STATE}/talk.txt"  # what was said, for the icon's "Show what was said"
 QUIET_TALK = 7200  # seconds without a word: the conversation is over
 
 
+_TO_HIM = re.compile(r"\b(?:uh+|um+|er+m?|h+m+)\b|^\W*(?:can|could|do|did|will|would|have|are|were) you\b.*\?|^\W*(?:what|which|how|where|why)\b.*\byou\b.*\?", re.I)  # never taken for singing. "Do you have access to ...?" was, on 29 December
+
+
 class Status:
     """What he is doing, for the icon in the bar: a word every two seconds, never what was said."""
 
@@ -428,7 +431,7 @@ class Jarvis:
             return
         if offers and time.time() - self.offered < 120 and name.plain(text) == "yes":  # "Shall I look why?", and the yes comes late
             return self.converse(text)
-        if not mind.FOCUS.fullmatch(self.mind._bare(text)) and not re.search(r"\b(?:uh+|um+|er+m?|h+m+)\b", text, re.I) and self.ears.sung():  # a long "uh" is a held note too
+        if not mind.FOCUS.fullmatch(self.mind._bare(text)) and not _TO_HIM.search(text) and self.ears.sung():  # a long "uh" is a held note too
             return self._keep("(focus, you sang)", text)
         if not self.mind.instant(text) and (len(text.split()) < 3 or time.time() < self.deaf or music.sounds() or singing.lately()):
             return self._keep("(focus, left alone)", text)

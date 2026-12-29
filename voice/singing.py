@@ -6,6 +6,8 @@ import time
 
 import numpy as np
 
+from body.common import log
+
 RATE, HOP, WIDE = 16000, 160, 640  # pieces of 40 ms, a new one every 10 ms
 
 
@@ -60,6 +62,8 @@ def sung(sound, now=None):
     now = time.time() if now is None else now
     share, seconds, notes = held(sound)
     sure = notes >= 2 and seconds >= 0.5 and share >= 0.3
+    if notes:
+        log(f"NOTES held: {share:.2f} of the voice, {seconds:.2f} s, {notes}")  # his own voice was never measured: this says where the limits should be
     if sure:
         _last[0] = now
     return bool(sure or now - _last[0] < 15 and notes and seconds >= 0.25 and share >= 0.2)

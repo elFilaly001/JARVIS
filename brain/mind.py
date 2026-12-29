@@ -16,6 +16,7 @@ import time
 
 import yaml
 
+from body.common import log
 from voice import name as spoken
 
 from . import examples, known, llm
@@ -208,19 +209,34 @@ _WHERE = re.compile(r"\b(?:terminals?|console|(?:back|front)[ -]?ends?|servers?|
 CAUSE = re.compile(r"\b(?:(?:what|which) (?:function|method|component|file|line)\b(?=.*\b(?:is|was|does|did|cause[sd]?|causing|has|have|throws?|from|in)\b)|where (?:does|did|is) (?:it|that|this|the (?:error|issue|problem|bug)) (?:com(?:e|ing)|happen|from)|where (?:it|that|this|the (?:error|issue|problem|bug)) (?:is |s )?(?:com(?:es|ing)|happen\w*|from)|what(?: is|s| s) the (?:solution|fix)\b|(?:show me|show|go to|open|take me to|focus on|jump to) (?:me )?(?:that|the|this) (?:function|method|line)|how (?:do|can|should) i fix (?:it|that|this)$)")  # about an error in a terminal: "what function caused it?"
 _FOCUS = r"fo(?:cus|cuse|cused|cuses|lks|lk|kus|x) ?mo(?:de|des|d|ld|ad|od|re|at|te|th)"  # and how it may be written down
 FOCUS = re.compile(rf"(?P<off>(?:stop|end|leave|exit|quit|turn off|switch off|close|cancel|disable|deactivate|finish|get out of) (?:the |my )?{_FOCUS}|(?:turn |switch )?(?:the )?{_FOCUS} (?:off|is over|over|stop|end))|(?:(?:let s |i want (?:to )?)?(?:start|turn on|switch on|enter|activate|open|go (?:in )?to|go into|switch to|begin|enable|use|do) )?(?:the |a |my )?{_FOCUS}(?: on)?|turn (?:the )?{_FOCUS} on")
-FOCUS_IT = re.compile(r"(?:(?P<off>(?:turn|switch) (?:it|that) off|(?:stop|end|deactivate|disable|cancel|close) (?:it|that))|(?:turn|switch) (?:it|that) (?:back )?on|(?:activate|start|enable|begin|open) (?:it|that))(?: again| then)?")  # right after he spoke of it: "Activate it, please." only made him quiet
 FOCUS_IS = re.compile(rf"(?!.*\b(?:what|why|how|when)\b)(?:.{{0,30}} )?(?:(?:are|re) (?:you|we)|is|you(?: a)?re|do you have) (?:still |now |already |selling )*(?:in |on )?(?:the |your )?{_FOCUS}(?: (?:still|now|on|off|active|running|enabled))*")
 
 
-def _as_said(steps, text):
-    """29 December: "open CS Two please, and close the door project" opened Dor, and the game lay over VS Code before the rest was done.
-    A project he wants closed is never opened, and a game always comes last: after it he is deaf and sees no other window."""
-    parts = [p.strip() for p in re.split(r"[,.;]|\b(?:and|then)\b", text.lower()) if p.strip()]
+THINK = """
 
-    def named(verbs, name):
-        return any(re.match(rf"(?:(?:please|also|jarvis|now|just|uh|um|can you|could you)\W+)*(?:{verbs})\b", p) and sounds_like("project.open", name, re.sub(r"^.*?\b(?:open|close|quit|exit)\w*", "", p)) for p in parts)
-    steps = [("window.close", w) if a == "project.open" and named("close|quit|exit", w) and not named("open", w) else (a, w) for a, w in steps]
-    return sorted(steps, key=lambda s: s[0] == "game.start")
+Think before you fill in the form, in a few short lines, then stop:
+1. Say the sentence aloud. Which words were probably heard wrongly, and what sounds like them? His projects, apps and the actions above are what he talks about.
+2. What do "it" and "that" stand for? The last thing you two spoke of, unless the sentence itself names something.
+3. Take every part of the sentence by itself: which one action does it, with exactly the verb he used? No action that he did not ask for.
+4. Does he ask about his own code, files, project or this computer? Then you must look: that is kind "order" with the action that reads or looks. "question" is only for what can be answered without looking."""
+_VERBS = {r"clos(?:e|es|ed|ing)|quit|exit": "close|off|quit", r"open(?:s|ed)?": "open|show|start|new|focus|goto|studio|liked", r"activate|enable|(?:turn|switch) (?:it |that )?on": r"\.on|start|play|open|up", r"deactivate|disable|(?:turn|switch) (?:it |that )?off": "off|stop|close|pause|shutdown|mute|quiet"}  # what he says: what the name of the right action holds
+_HIS = re.compile(r"\b(?:controllers?|services?|modules?|components?|schemas?|files?|functions?|endpoints?|repo|(?:my|our|this|the) (?:code|project|page|database|app|site))\b", re.I)
+
+
+def doubt(got, text, strict=False, did=()):
+    """Is the quick answer doubtful, so that thinking it through is worth some seconds? "" = no. (User, 29 December: "instead of making him behave on each task make him think".)"""
+    steps = [(s["do"], s["what"]) for s in got["steps"]] if got["kind"] == "order" else []
+    if steps and (verb := next((v for v, right in _VERBS.items() if re.search(rf"\b(?:{v})\b", text, re.I) and not any(re.search(right, a) for a, _ in steps)), "")):
+        return "no step does what the verb says"
+    if strict:
+        return ""  # without his name most of it is talk in the room
+    if got["wrong"] and (not steps or steps == list(did)):  # any other correction was right without thinking, 17 of 17
+        return "he corrects, and it is the same again"
+    if got["kind"] == "unclear" or got["kind"] == "noise" and len(text.split()) > 4:
+        return got["kind"]
+    if got["kind"] == "question" and _HIS.search(text):
+        return "about his own work"
+    return "it doesn't sound like it" if any(not sounds_like(a, w, text, text) for a, w in steps) else ""
 
 
 _AGAIN = re.compile(r"(?!.*\b(?:docker|containers?|computer|pc|yourself|jarvis|terminals?|songs?|music|game)\b).*\bre-?start(?:s|ed)?\b", re.I | re.S)
@@ -297,8 +313,12 @@ class Mind:
         llm.read(self._fixed(), closed)
 
     def _hidden(self, text):
-        """The actions he doesn't hear of now."""
-        there = bool(_HAND.search(text)) or self.hands.there()
+        """The actions he doesn't hear of now. What the two just spoke of is still there: "Activate it", after "focus mode is off"."""
+        there = self.hands.there()  # it looks at the windows: once is enough
+        return self._unsaid(text, there) & self._unsaid(" ".join([*self.said[-3:], text]), there)
+
+    def _unsaid(self, text, there):
+        there = bool(_HAND.search(text)) or there
         names = self.hands.names("projects")
         before = [s[4:] for s in self.said[-6:] if s.startswith("He: ")][-2:]
         asked = {a for a, _ in self.open[0]} if self.open else set()  # what he was asked about he may choose from
@@ -439,8 +459,6 @@ class Mind:
             called = {examples.plain(o): n for n in self.hands.names("apps") for o in (n, *SETTINGS["other_names"].get(n, []))}
             near = difflib.get_close_matches(w["name"], called, 1, 0.85)  # "VSCOD"; not "private Chrome": that is another window
             return self._not_corrected(text, [("window.new", called[near[0]])]) if near else None
-        if re.search(r"focus(?: mode|\.)", " ".join(self.said[-1:]), re.I) and (f := FOCUS_IT.fullmatch(self._bare(text))):
-            return [("focus.off" if f["off"] else "focus.on", "")]
         if FOCUS_IS.fullmatch(self._bare(text)):
             return [("focus.is", "")]
         if f := FOCUS.fullmatch(self._bare(text)):
@@ -579,6 +597,11 @@ class Mind:
         for _ in range(SETTINGS["rounds"]):
             hidden = self._hidden(text)
             got = self.form = {**EMPTY, **llm.form(self._messages(text, done, problem, hidden=hidden), self._form(text, hidden), tell=self.tell)}
+            if SETTINGS["think_tokens"] and not done and not self.open and (why := doubt(got, text, self.strict, self.did)):
+                messages, began = self._messages(text, done, problem, hidden=hidden), time.time()
+                messages[1]["content"] += THINK
+                got = self.form = {**EMPTY, **llm.form(messages, self._form(text, hidden), tell=self.tell, think=SETTINGS["think_tokens"])}
+                log(f"THOUGHT {time.time() - began:.1f} s, {why}: {got['kind']} {', '.join(s['do'] for s in got['steps'])}")
             if self.open:
                 got["wrong"] = False  # he answers, he doesn't correct: nothing to learn from the sentence before
                 if got["kind"] in ("noise", "unclear") and not done and not spoken.BUT.search(text):
@@ -602,7 +625,7 @@ class Mind:
                 return "I'm not sure what you mean, sir. Which one?"
             if problem:
                 continue
-            steps = _as_said(steps, text)
+            steps.sort(key=lambda s: s[0] == "game.start")  # the game last: it lies over every window, and he is deaf after it
             if not steps and not done:
                 problem = "it is an order, but there are no steps"
                 if (tries := tries + 1) > 1:

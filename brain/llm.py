@@ -95,10 +95,12 @@ def _asked(messages, tell, more):
         line.close()
 
 
-def form(messages, schema, tokens=500, tell=lambda what: None):
+def form(messages, schema, tokens=500, tell=lambda what: None, think=0):
+    """think = so many tokens he may reason first, at about 60 a second. Only what stands in the form is given back."""
+    more = {"chat_template_kwargs": {"enable_thinking": True}, "thinking_budget_tokens": think} if think else {}
     while True:
         try:
-            with _asked(messages, tell, {"temperature": 0, "max_tokens": tokens, "response_format": {"type": "json_schema", "json_schema": {"name": "form", "schema": schema}}}) as answer:
+            with _asked(messages, tell, {"temperature": 0, "max_tokens": tokens + think, **more, "response_format": {"type": "json_schema", "json_schema": {"name": "form", "schema": schema}}}) as answer:
                 return json.loads(json.loads(answer.read())["choices"][0]["message"]["content"])
         except Cut:
             continue

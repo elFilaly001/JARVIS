@@ -88,6 +88,8 @@ def main():
     path = os.path.join(HERE, "results", f"new-{part}.json")
     out = json.load(open(path, encoding="utf-8")) if groups and os.path.exists(path) else {}
     hands, hottest = Hands(), 0
+    thoughts = []
+    mind.log = thoughts.append  # not into his own log
     him = mind.Mind(hands, ask=lambda q: True, learned=None)
     for n, c in enumerate(cases):
         him.forget_talk()
@@ -108,7 +110,7 @@ def main():
         if n % 20 == 19:
             time.sleep(5)
     os.replace(path + ".part", path)
-    print(f"{len(cases)} asked, crashes {sum(r['said'].startswith('CRASH') for r in out.values())}, hottest {hottest} degrees")
+    print(f"{len(cases)} asked, thought about {len(thoughts)}, crashes {sum(r['said'].startswith('CRASH') for r in out.values())}, hottest {hottest} degrees")
 
 
 if __name__ == "__main__":
