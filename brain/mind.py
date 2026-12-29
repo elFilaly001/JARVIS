@@ -205,11 +205,13 @@ _NEW = re.compile(r"(?<!\bin )(?<!\bin a )\b(?:new|another|one more|extra)\b.{0,
 _ERROR = re.compile(r"\b(?:errors?|problems?|bugs?|wrong|fail\w*|crash\w*|broken?)\b", re.I)
 _WHERE = re.compile(r"\b(?:terminals?|console|(?:back|front)[ -]?ends?|servers?)\b", re.I)
 CAUSE = re.compile(r"\b(?:(?:what|which) (?:function|method|component|file|line)\b(?=.*\b(?:is|was|does|did|cause[sd]?|causing|has|have|throws?|from|in)\b)|where (?:does|did|is) (?:it|that|this|the error) (?:come|happen|from)|(?:show me|show|go to|open|take me to|focus on|jump to) (?:me )?(?:that|the|this) (?:function|method|line)|how (?:do|can|should) i fix (?:it|that|this)$)")  # about an error in a terminal: "what function caused it?"
+_FOCUS = r"fo(?:cus|cuse|cused|cuses|lks|lk|kus|x) ?mo(?:de|des|d|ld|ad|od|re)"  # and how it may be written down
+FOCUS = re.compile(rf"(?P<off>(?:stop|end|leave|exit|quit|turn off|switch off|close|cancel|disable|deactivate|finish|get out of) (?:the |my )?{_FOCUS}|(?:turn |switch )?(?:the )?{_FOCUS} (?:off|is over|over|stop|end))|(?:(?:let s |i want (?:to )?)?(?:start|turn on|switch on|enter|activate|open|go (?:in )?to|go into|switch to|begin|enable|use|do) )?(?:the |a |my )?{_FOCUS}(?: on)?|turn (?:the )?{_FOCUS} on")
 _AGAIN = re.compile(r"(?!.*\b(?:docker|containers?|computer|pc|yourself|jarvis|terminals?|songs?|music|game)\b).*\bre-?start(?:s|ed)?\b", re.I | re.S)
 _ASKS = re.compile(r"(?:did|have|has|had|is|was|were|why|when|how|which|what)\b", re.I)  # "did you add the song to the playlist?" is no order
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
 SPOKEN = {"window.new": "open a new window of", "music.play": "play", "terminal.error": "look for the error in the terminal", "project.restart": "restart", "terminal.studio": "open Prisma Studio of", "screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
-ALSO = {"self.learn": "teach yourself", "pc.health": "vram", "music.play": "start"}  # other words for an order; not in actions.yaml, because that is part of the prompt
+ALSO = {"terminal.error": "check problem backend frontend", "self.learn": "teach yourself", "pc.health": "vram", "music.play": "start"}  # other words for an order; not in actions.yaml, because that is part of the prompt
 SAID = {"screen.click": re.compile(r"\b(?:(?:click|press|hit|tap|push|choose|select|pick|open)\w*|play|watch|start|put on)\b", re.I), "screen.scroll": re.compile(r"\b(?:scroll\w*|down|up|top|bottom|further)\b", re.I),
         "chess.move": re.compile(r"\b[a-h]\W?(?:[1-8]|one|two|three|four|five|six|seven|eight)\b|\bcastl", re.I)}
 ONLY = {a.split(".")[1] for a in ACTIONS if "." in a and sum(bool(re.search(rf"\b{a.split('.')[1]}\b", f"{b} {row[1]}".lower())) for b, row in ACTIONS.items()) == 1}  # words that name one order and no other: studio, not start
@@ -244,7 +246,7 @@ def games_called(names):
 
 
 # How he says "next song". The ears take care of what only sounds like "skip" (`listen._SKIP`). Only the whole sentence: "skip the ad" is something else.
-SKIP = re.compile(r"skip(?:s|ped|ping)?(?: to)?(?: (?:it|this|that|the|a))?(?: next)?(?: (?:one|song|music|track))?(?: again| a g(?:it|et|ain))?|(?:play )?(?:the )?next (?:song|track|music)(?: again)?")
+SKIP = re.compile(r"(?:the )?skip(?:s|ped|ping|per)?(?: to)?(?: (?:it|this|that|the|a))?(?: next)?(?: (?:one|song|music|track))?(?: again| a g(?:it|et|ain))?|(?:play )?(?:the )?next (?:song|track|music)(?: again)?")
 
 
 class Mind:
@@ -261,6 +263,7 @@ class Mind:
         self.unsure, self.unsure_at, self.unsure_said = [], 0, ""  # the steps he asked about just now: "Do you want me to ...?", and when
         self.open, self.agreed = None, set()  # (steps, question, those he was asked about) when he answered with more than yes or no; what of it he agreed to
         self.said, self.done, self.last = [], [], None  # the conversation; what he did, with results; (sentence, before) that was just understood
+        self.strict = False  # focus mode, and he didn't say the name: only a clear order counts, all else is talk in the room
         self.lost = self.refused = False  # he answered, and it could not be understood; he said no
         self.never, self.instead, self.heavy, self.form = (), "", False, None  # heavy: the question is about something that can't be taken back
 
@@ -284,7 +287,7 @@ class Mind:
         before = [s[4:] for s in self.said[-6:] if s.startswith("He: ")][-2:]
         asked = {a for a, _ in self.open[0]} if self.open else set()  # what he was asked about he may choose from
         now = {"there": there, "full": bool(_FULL.search(text)), "new": bool(_NEW.search(text)), "again": bool(_AGAIN.match(text)),
-               "fault": self.hands.fault(), "error": self.hands.fault() or bool(_WHERE.search(text)) and any(map(_ERROR.search, (text, *before))), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
+               "focus": bool(re.search(_FOCUS, text, re.I)), "fault": self.hands.fault(), "error": self.hands.fault() or bool(_WHERE.search(text)) and any(map(_ERROR.search, (text, *before))), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
         return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]] and a not in asked}
 
     def _now(self, text, done, problem, alike=True, hidden=None):
@@ -419,6 +422,8 @@ class Mind:
             called = {examples.plain(o): n for n in self.hands.names("apps") for o in (n, *SETTINGS["other_names"].get(n, []))}
             near = difflib.get_close_matches(w["name"], called, 1, 0.85)  # "VSCOD"; not "private Chrome": that is another window
             return self._not_corrected(text, [("window.new", called[near[0]])]) if near else None
+        if f := FOCUS.fullmatch(self._bare(text)):
+            return [("focus.off" if f["off"] else "focus.on", "")]
         if (cause := self._cause(text)):
             return cause
         if p := POWER.fullmatch(self._bare(text)):
@@ -442,6 +447,16 @@ class Mind:
     def _not_corrected(self, text, steps):
         same = [r["right"] for r in self.examples.rows if examples.plain(r["say"]) == examples.plain(text)]
         return steps if all([r.lower() for r in right] == [" ".join(steps[0]).strip().lower()] for right in same) else None
+
+    @staticmethod
+    def _surely(action, what, text):
+        """For focus mode: did he order just this, in words? "Restart the back end" needs no project name; "What are you doing later?" is said to somebody else."""
+        mine = ACTIONS[action][2:3] == ["project"] and re.search(r"\b(?:project|(?:back|front)[ -]?end|docker|containers?|database|server)\b", text, re.I)
+        return action != "self.status" and (sounds_like(action, what, text) or bool(mine) and sounds_like(action, "", text))
+
+    def instant(self, text):
+        """Is this an order he knows without a thought? In focus mode only these count while music plays."""
+        return bool(self.reflex(text) or self.quick(text) or (steps := self.known.steps(self._bare(text))) and self._simple(text, steps))
 
     def _cause(self, text):
         """"What function caused the error in the back end?": the model only talked about it. The error he read just now, or a look into the terminal first."""
@@ -525,6 +540,8 @@ class Mind:
             answer = "Very well, sir."
         if done and not answer:
             answer = " ".join(w for _, _, w in done if w)
+        if self.strict and not done and not answer and self.form and self.form["kind"] == "noise":
+            return ""  # not for him: it doesn't belong in the talk
         self.said.append(f"He: {text}")
         if did := ", ".join(f"{a} {w}".strip() for a, w, _ in done):
             self.said.append(f"(you did: {did})")
@@ -548,6 +565,8 @@ class Mind:
                         return "Very well, sir."
                     if spoken.YES.search(text):  # a yes with a word he heard wrongly
                         got.update(kind="order", steps=[{"do": a, "what": w} for a, w in self.open[0]])
+            if self.strict and not done and (got["kind"] != "order" or tries):
+                got["kind"] = "noise"
             if got["kind"] == "noise" and not done:
                 return ""
             if got["kind"] == "unclear" and not done:
@@ -578,7 +597,10 @@ class Mind:
             insists = steps == self.asked  # "yes", or "on the window in front": the same question once more leads nowhere
             if insists and {"no", "nope", "not", "don"} & set(examples.plain(text).split()):
                 return "Very well, sir."
-            if not done and not insists and (odd := next(((a, w) for a, w in steps if (a, w) not in given and (ACTIONS[a][0] in ("free", "order") or len(text.split()) < 4) and not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self._meant_here(a, w, text) and not self.examples.knows(text, a, self.never)), None)):
+            if self.strict and not done and not (steps and all(self._surely(a, w, text) for a, w in steps)):
+                got["kind"] = "noise"
+                return ""
+            if not done and not insists and not self.strict and (odd := next(((a, w) for a, w in steps if (a, w) not in given and (ACTIONS[a][0] in ("free", "order") or len(text.split()) < 4) and not sounds_like(a, w, text, " ".join(self.said[-6:])) and not self._meant_here(a, w, text) and not self.examples.knows(text, a, self.never)), None)):
                 self.unsure, self.unsure_at, self.unsure_said = steps, time.time(), f"Do you want me to {_order(*odd)}, sir?"
                 return self.unsure_said
             again = got["wrong"] and not done and bool(self.did) and steps == self.did

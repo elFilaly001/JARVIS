@@ -19,7 +19,7 @@ ICONS = os.path.join(ROOT, "state", "icons")
 DARK = "#1d232b"
 # what he does: (eyes, mouth, the words in the menu)
 FACES = {"starting": ("open", "flat", "Starting"), "waiting": ("open", "smile", "Say Jarvis"), "hearing": ("wide", "o", "Listening to you"), "thinking": ("up", "dots", "Thinking"), "speaking": ("happy", "open", "Speaking"),
-         "asking": ("wide", "o", "Waiting for your yes or no"), "listening": ("wide", "smile", "Still listening"), "game": ("closed", "flat", "Asleep: a game is running"), "call": ("closed", "o", "Asleep: you are in a call"),
+         "asking": ("wide", "o", "Waiting for your yes or no"), "listening": ("wide", "smile", "Still listening"), "focus": ("wide", "flat", "Focus mode: listening without his name"), "game": ("closed", "flat", "Asleep: a game is running"), "call": ("closed", "o", "Asleep: you are in a call"),
          "sleep": ("closed", "flat", "Asleep"), "frozen": ("wide", "frown", "Not responding"), "down": ("x", "flat", "Not running")}
 _LINE = f'fill="none" stroke="{DARK}" stroke-width="1.5" stroke-linecap="round"'
 _EYES = {"open": "".join(f'<circle cx="{x}" cy="10.8" r="1.9" fill="{DARK}"/>' for x in (8, 14)), "wide": "".join(f'<circle cx="{x}" cy="10.8" r="2.5" fill="{DARK}"/>' for x in (8, 14)),

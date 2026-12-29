@@ -138,6 +138,9 @@ music.remove: [free, "take the song that plays out of one of his playlists", "th
 terminal.error: [free, "look into a terminal in VS Code and say which error it shows", "back end, front end, the number of the terminal, or last; empty = the one he looks at", error]
 #   fault = only for ten minutes after he read an error from a terminal
 error.more: [free, "say more about the error he just read from the terminal: which function, file or line it is, why it happens, how to fix it", "empty", fault]
+#   focus = only when he says "focus mode"
+focus.on: [free, "start focus mode: listen without his name and watch the running projects", "empty", focus]
+focus.off: [free, "end focus mode", "empty", focus]
 #   again = only when he wants a project restarted
 project.restart: [order, "restart a running project: stop it and start it again", project, again]
 window.new: [free, "open one more, new window of an app that may be open already", app, new]

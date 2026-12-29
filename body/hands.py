@@ -5,7 +5,7 @@ Every action is written to state/actions.log, by name and outcome; what he dicta
 import re
 import time
 
-from . import about, apps, chessgames, chessmove, chessplay, click, clock, day, disk, faults, files, look, memory, music, news, papers, pc, phone, playlists, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
+from . import about, apps, chessgames, chessmove, chessplay, click, clock, day, disk, faults, files, focus, look, memory, music, news, papers, pc, phone, playlists, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
 from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, offers
 from .common import projects as project_folders
 

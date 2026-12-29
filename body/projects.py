@@ -412,6 +412,7 @@ def docker_start(what):
 
 @does("docker.stop")
 def docker_stop(what):
+    vscode.ended["at"] = time.time()
     name = _which(what)
     _engine()
     if not _of(name):
@@ -424,6 +425,7 @@ def docker_stop(what):
 
 @does("docker.restart")
 def docker_restart(what):
+    vscode.ended["at"] = time.time()
     name = _which(what)
     if _of(name):
         docker_stop(name)

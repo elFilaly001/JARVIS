@@ -15,6 +15,7 @@ from .common import HOME, No, does, flat, launch, listed, number, projects, read
 _BINDINGS = f"{HOME}/.config/Code/User/keybindings.json"
 _WAIT = 1.5  # VS Code needs a moment to read keybindings.json after a change
 REACH = 9  # "go to terminal N" exists for the first nine; a line is typed only in 1 to 6
+ended = {"at": 0.0}  # when he last stopped something himself: focus.py doesn't report that
 _used = {}  # {shell: when he typed in it}
 _EDITOR = "workbench.action.focusActiveEditorGroup"  # first: with a terminal in front VS Code gives the keys to the shell
 
@@ -200,6 +201,7 @@ def interrupt(n, project=""):
     shell, pids = mine[n - 1], runs(mine[n - 1])
     if not pids:
         raise No(f"Nothing is running in terminal {n}, sir.")
+    ended["at"] = time.time()
     gentle = any(re.search(r"docker|qemu|emulator", read(f"/proc/{p}/cmdline")) for p in pids)
     for _ in range(1 if gentle else 2):
         press("stop", [_step(f"terminal.focusAtIndex{n}"), _step("terminal.sendSequence", text="\u0003")], project)
@@ -268,6 +270,7 @@ def close_terminals(_=""):
         raise No("VS Code isn't open, sir.")
     if not (mine := set(shells() or _shells())):
         raise No("No terminal is open in VS Code, sir.")
+    ended["at"] = time.time()
     for _ in range(2):
         if mine & set(_shells()) and windows.bring(is_code):
             press("close_terminals", ["workbench.action.terminal.killAll"])

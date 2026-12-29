@@ -20,12 +20,12 @@ import time
 import traceback
 
 import popup
-from body import clock, common, music, watch
+from body import clock, common, focus, music, watch
 from body.common import DO, No, ROOT, STATE, busy, log, offers, waiting
 from body.hands import Hands
 from body.memory import _NEVER as PRIVATE
 from brain import habits, llm, mind
-from voice import name, quiet
+from voice import name, quiet, singing
 from workshop import alone, build, learn, model  # noqa: F401  (learn brings its own actions)
 
 TALK = f"{STATE}/talk.txt"  # what was said, for the icon's "Show what was said". The last 400 lines, only for his eyes
@@ -65,6 +65,8 @@ class Status:
 
 
 class Jarvis:
+    offered = 0.0  # when he asked something by himself and got no yes
+    others, deaf = 0, 0.0  # focus mode: sentences in a row that were no orders; until when the model is not asked about such
     unheard, sure, order = None, "", ""  # (when, sentence, question) that got no answer; the question a late yes was for; the sentence he is busy with
 
     def __init__(self, typing):
@@ -223,6 +225,8 @@ class Jarvis:
             with self.mouth:
                 if self.silent and not self.hushed:
                     self.voice.say(text, self.must_stop)
+        if self.mind.strict:
+            return []
         self.silent = True
         timers = [threading.Timer(self.settings["word_after"] * (1 if named else 2), word, [next(self.words)]), threading.Timer(11, word, ["Still on it, sir."])]
         for t in timers:
@@ -355,6 +359,7 @@ class Jarvis:
                     self.say(str(why))
                 continue
             offers.append((text, yes))
+            self.offered = time.time()
             del offers[:-3]
             if answer:
                 self.handle(re.sub(r"^\W*(?:no|nope|nah)\b[\s,.!]*", "", answer, flags=re.I) or answer)  # "no, open Chrome": the no was for the question
@@ -389,6 +394,9 @@ class Jarvis:
             try:
                 build.next_order()
                 self.tell_news()
+                if focus.on():
+                    self.focused()
+                    continue
                 text = self.ears.wait(self.must_stop, lambda: bool(waiting), seen=lambda: self.status.set("hearing"), unsure=lambda heard: self._keep("(not for me?)", heard))
                 if text is None:
                     continue
@@ -405,8 +413,37 @@ class Jarvis:
                 self.ears.close()
                 time.sleep(1)
 
-    def converse(self, text):
-        named, noises, like = True, 0, []  # like: answers to "Do you want me to ...?" he couldn't understand, and whether each sounded like a yes
+    def focused(self):
+        """Focus mode: one sentence without his name. "Jarvis, ..." still works, and only that does while music plays, but for the orders he knows by heart."""
+        self.status.set("focus")
+        text = self.ears.phrase(lambda: self.must_stop() or bool(waiting), 60)
+        if not text:
+            return
+        if (order := name.after(text)) is not None:
+            threading.Thread(target=self._warm, daemon=True).start()
+            if order := order or name.without(self.ears.phrase(self.must_stop, 5)):
+                self.converse(order)
+            return
+        if name.BYE.match(text) or name.NOTHING.match(text):
+            return
+        if offers and time.time() - self.offered < 120 and name.plain(text) == "yes":  # "Shall I look why?", and the yes comes late
+            return self.converse(text)
+        if not mind.FOCUS.fullmatch(self.mind._bare(text)) and self.ears.sung():
+            return self._keep("(focus, you sang)", text)
+        if not self.mind.instant(text) and (len(text.split()) < 3 or time.time() < self.deaf or music.sounds() or singing.lately()):
+            return self._keep("(focus, left alone)", text)
+        before = len(self.hands.recent) and self.hands.recent[-1]
+        self.converse(text, strict=True)
+        if self.hands.recent and self.hands.recent[-1] != before:
+            self.others = 0
+        elif (others := self.others + 1) >= 4:  # people talk, or a film runs: for two minutes only his name and the orders he knows by heart, the model has better things to do
+            self.others, self.deaf = 0, time.time() + 120
+            log("FOCUS four sentences that were no orders: only his name and quick orders for two minutes")
+        else:
+            self.others = others
+
+    def converse(self, text, strict=False):
+        named, noises, like = not strict, 0, []  # like: answers to "Do you want me to ...?" he couldn't understand, and whether each sounded like a yes
         while text:
             print(f"(heard: {text!r})", flush=True)
             if self.mind.unsure:
@@ -425,9 +462,16 @@ class Jarvis:
                         self.handle("yes", False)
             else:
                 like = []
-                well = self.handle(text, named)
+                self.mind.strict = strict
+                try:
+                    well = self.handle(text, named)
+                finally:
+                    self.mind.strict = False
                 noise = bool(self.mind.form) and self.mind.form["kind"] == "noise"
                 noises = noises + 1 if noise else 0
+                if strict and noise:
+                    break
+                strict = False
                 if not well or noises > 1 or self.must_stop():  # one thing he can't make out is no reason to stop listening, two are: people talk in the room
                     break
             named = False
@@ -466,6 +510,7 @@ def main():
     free = lambda: not quiet.why(him.settings["call_apps"])  # noqa: E731
     if not typing:
         threading.Thread(target=watch.watch, args=(free,), daemon=True).start()
+        threading.Thread(target=focus.watch, args=(free,), daemon=True).start()
         threading.Thread(target=alone.watch, args=(lambda: time.time() - him.last, free), daemon=True).start()
     build.unfinished()
     try:

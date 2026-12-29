@@ -1397,7 +1397,7 @@ class Brain(unittest.TestCase):
 
     def test_skip_is_never_thought_about(self):
         """28 December: "he still thinks about skipping, it shouldn't"."""
-        for text in ("Skip.", "Skip again.", "Skip a git.", "I said skip.", "No, I said skip.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
+        for text in ("Skip.", "Skip again.", "Skip a git.", "The skip.", "Skipper.", "I said skip.", "No, I said skip.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
             self.hands.did.clear()
             self.him.hear(text)  # no form is left: the model isn't asked
             self.assertEqual(self.hands.did, [("music.next", "")], text)
@@ -1414,6 +1414,88 @@ class Brain(unittest.TestCase):
         self.assertNotIn("terminal.error", self.him._hidden("No, I'm talking about the first terminal"))
         for text, there in (("Restart the project, please.", True), ("restart Taxi", True), ("run it again", False), ("restart yourself", False), ("restart Docker", False), ("restart the computer", False), ("start the project", False)):
             self.assertEqual("project.restart" not in self.him._hidden(text), there, text)
+
+    def test_focus_mode_by_its_name(self):
+        for text, step in (("Focus mode.", "on"), ("Jarvis, start focus mode, please.", "on"), ("turn on focus mode", "on"), ("turn focus mode on", "on"), ("Focused mode", "on"), ("go into focus mode", "on"),
+                           ("Stop focus mode.", "off"), ("turn off focus mode", "off"), ("focus mode off", "off"), ("exit focus mode", "off"), ("leave the focus mode", "off")):
+            self.assertEqual(self.him.quick(text), [(f"focus.{step}", "")], text)
+        for text in ("focus on Spotify", "Focus on the second terminal", "don't start focus mode", "what is focus mode?"):
+            self.assertFalse(any(a.startswith("focus.") for a, _ in self.him.quick(text) or []), text)
+
+    def test_what_is_down_is_told_once(self):
+        from body.focus import Eye
+        back, front, base = ("Dor", "back"), ("Dor", "front"), ("Dor", "database")
+
+        def story(*looks, own=()):
+            eye = Eye()
+            return [eye.look(now, own=n in own) for n, now in enumerate(looks)]
+        up, away = {back: True}, {back: False}
+        self.assertEqual(story(up, up, away, away, away, away, away), [[], [], [], [], [back], [], []])
+        self.assertEqual(story(up, up, away, away, up, away, away, up), [[]] * 8)  # it starts anew after every saved file
+        self.assertEqual(story(up, up, *[away] * 3, up, up, *[away] * 3).count([back]), 2)
+        self.assertEqual(story(*[away] * 6), [[]] * 6)  # never ran
+        self.assertEqual(story(up, up, *[away] * 6, own=(2, 3)), [[]] * 8)  # "stop the project"
+        self.assertEqual(story({back: True, front: True, base: True}, {back: True, front: True}, {back: True, base: True, front: True}, *[{back: False, front: False}] * 3)[-1], [back, front])
+        self.assertEqual(story({base: True}, {base: True}, {base: False}, {}, {base: False}), [[], [], [], [], [base]])
+
+    def test_without_his_name_only_clear_orders_count(self):
+        self.him.strict = True
+        spoken = []
+        self.him.speak = lambda parts: spoken.append(" ".join(parts)) or spoken[-1]
+        for form in ({"kind": "talk"}, {"kind": "unclear", "ask": "What do you mean, sir?"}, {"kind": "noise"}):
+            self.forms.append({"meant": "", "kind": "talk", "steps": [], "wrong": False, "look": False, "ask": "", **form})
+            self.assertEqual((self.him.hear("I told him that yesterday already"), spoken, self.hands.did, self.him.said), ("", [], [], []), form)
+        self.order(("app.open", "steam"))
+        self.assertEqual((self.him.hear("he opens the door too"), self.hands.did), ("", []))  # else: "Do you want me to open Steam?"
+        self.order(("app.open", "steam"))
+        self.him.hear("could you maybe open Steam for us")
+        self.assertEqual(self.hands.did, [("app.open", "steam")])
+        for text, known in (("skip", True), ("open Chrome", True), ("I told him that yesterday", False)):
+            self.assertEqual(self.him.instant(text), known)
+
+    def test_focus_mode_listens_without_his_name(self):
+        import jarvis
+        him, went = object.__new__(jarvis.Jarvis), []
+        him.typing, him.must_stop, him.status, him._warm = False, lambda: False, unittest.mock.MagicMock(), lambda: None
+        him._keep, him.hands, him.mind = lambda *_: None, unittest.mock.Mock(recent=[1]), unittest.mock.Mock(instant=lambda t: t in ("Skip.", "Open Chrome."), _bare=lambda t: t)
+        him.converse = lambda text, strict=False: went.append((text, strict))
+
+        def say(*said, music=False, sings=False):
+            went.clear()
+            left = list(said)
+            him.ears = unittest.mock.Mock(phrase=lambda stop, wait: left.pop(0) if left else "", sung=lambda: sings)
+            with unittest.mock.patch.object(jarvis.music, "sounds", lambda: music), unittest.mock.patch.object(jarvis, "log"):
+                while left:
+                    him.focused()
+            return list(went)
+        self.assertEqual(say("Skip.", "Thank you.", "Uh"), [("Skip.", True)])
+        self.assertEqual(say("Jarvis, what is a closure?"), [("what is a closure?", False)])
+        self.assertEqual(say("Jarvis.", "Open the garage project."), [("Open the garage project.", False)])
+        self.assertEqual(say("Skip.", "I never starved in my life", music=True), [("Skip.", True)])  # a line of the song
+        self.assertEqual(say("Skip.", "Open Chrome.", "Jarvis, open Steam.", sings=True), [("open Steam.", False)])  # he sings: only his name counts
+        him.others = 0
+        self.assertEqual(len(say(*["and then he said to me"] * 7)), 4)  # people talk: the model is left alone
+        self.assertEqual(say("Open Chrome."), [("Open Chrome.", True)])
+        jarvis.offers.append(("Shall I look why?", None))
+        self.addCleanup(jarvis.offers.clear)
+        him.offered = time.time()
+        self.assertEqual(say("Yes, please."), [("Yes, please.", False)])
+
+    def test_held_notes_are_singing(self):
+        import numpy as np
+        from voice import singing
+        self.addCleanup(singing._last.__setitem__, 0, 0.0)
+        t = np.arange(16000 * 2) / 16000
+
+        def voice(semitones):
+            turn = np.cumsum(2 * np.pi * 130 * 2 ** (semitones / 12) / 16000)
+            return sum(np.sin(n * turn) / n for n in range(1, 8)) * 0.1
+        notes = voice(np.array([0, 4, 7, 5])[(t * 2).astype(int)] + 0.3 * np.sin(2 * np.pi * 5.5 * t))
+        glides = voice(4 * np.sin(2 * np.pi * 1.3 * t))
+        self.assertFalse(singing.sung(glides) or singing.lately())
+        self.assertTrue(singing.sung(notes) and singing.lately())
+        self.assertFalse(singing.sung(glides))
+        self.assertFalse(singing.sung(np.zeros(16000)) or singing.sung(None))
 
     def test_which_function_is_never_only_talk(self):
         for before, text, step in (([], "what function caused the error in the back end?", ("terminal.error", "back end")), ([], "Which function caused the error?", ("terminal.error", "")), ([], "What function is that?", None), ([], "How do I fix it?", None),

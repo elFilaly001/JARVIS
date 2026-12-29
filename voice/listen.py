@@ -20,7 +20,7 @@ import yaml
 
 from body.common import run
 
-from . import name
+from . import name, singing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
@@ -289,6 +289,10 @@ class Ears:
                 return self._known if self._known else self.words(sound)
             self.other(sound)
         return ""
+
+    def sung(self):
+        """Was the last phrase sung?"""
+        return singing.sung(self._last)
 
     def like_yes(self):
         """Was the last short phrase perhaps a yes? With "yes" pushed: 68 of 72 instead of 56, but an "ah" or "huh" becomes one too, now and then. So one alone never counts."""

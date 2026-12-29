@@ -177,6 +177,7 @@ What the circle shows:
 |---|---|
 | restart him, for example after a change | say "Jarvis, restart yourself", or the robot in the top bar > Restart Jarvis |
 | have quiet for a while | say "go to sleep", or the robot > Sleep 30 minutes. Back with Wake up |
+| give orders without saying "Jarvis" | say "focus mode". He then also tells you when a project that was running goes down. While music plays or you sing, say his name. "Stop focus mode" ends it |
 | silence him while he speaks | say "Jarvis, stop" |
 
 ## What you can say
@@ -265,7 +266,7 @@ The coding agent (Pi) works in a cage: it sees a copy of one project and nothing
 |---|---|
 | He does the wrong thing | say "no, I meant ...". It is kept in `state/examples.yaml`, which you can change |
 | He doesn't react | look at the robot in the top bar: a game, a call or sleep closes his microphone. Call him twice within half a minute: the second time he always comes |
-| He hears you badly or ignores you | open `state/talk.txt`. "(not for me?)" = he wasn't sure it was his name; "(another voice?)" = he thinks it wasn't you. Then say "learn my voice" again |
+| He hears you badly or ignores you | open `state/talk.txt`. "(not for me?)" = he wasn't sure it was his name; "(another voice?)" = he thinks it wasn't you; "(focus, left alone)" and "(focus, you sang)" = in focus mode it didn't sound like an order. Then say "learn my voice" again |
 | "Something went wrong there, sir. It's in my log." | `state/actions.log`, the last lines. If he crashed: `state/jarvis.log` |
 | He says nothing sensible, or Qwen4 doesn't start | `journalctl --user -u jarvis-qwen4` says why: often a missing file or too little memory on the card |
 | "a package isn't on this computer yet" | do part 2 of [step 3](#step-3-let-him-build-websites) |
