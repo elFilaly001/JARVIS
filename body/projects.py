@@ -11,9 +11,10 @@ import subprocess
 import time
 
 from . import apps, files, vscode
-from .common import No, SETTINGS, asks, does, listed, projects, read_json, run, until, write_json, STATE, making
+from .common import No, SETTINGS, asks, does, listed, log, projects, read_json, run, until, write_json, STATE, making
 
-LINES = {"back": "pnpm run start:dev", "front": "pnpm run dev", "install": "pnpm install", "studio": "pnpm exec prisma studio", "migrate": "pnpm exec prisma migrate dev --name update"}
+LINES = {"back": "pnpm run start:dev", "front": "pnpm run dev", "install": "pnpm install", "studio": "pnpm exec prisma studio", "migrate": "pnpm exec prisma migrate dev --name update",
+         "reset": "pnpm exec prisma migrate reset --force && pnpm exec prisma migrate dev --name update"}  # reset alone leaves a database without tables when the project has no migrations yet
 _COMPOSE = ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml")
 DOCKER = {name: os.path.realpath(os.path.expanduser(folder)) for name, folder in SETTINGS["docker"].items()}
 
@@ -302,9 +303,9 @@ def studio(name):
     return ""
 
 
-@asks("terminal.migrate")
-def ask_migrate(name):
-    name, there = _line("migrate", name)
+def _to_migrate(kind, name):
+    """(name, folder of its back end, its docker), when there is a database that runs."""
+    name, there = _line(kind, name)
     if not os.path.isdir(os.path.join(there["back"], "prisma")):
         raise No(f"{name} has no Prisma, sir, so there is nothing to migrate.")
     base = docker_of(projects()[name], there)
@@ -312,20 +313,94 @@ def ask_migrate(name):
         raise No(f"I can't see which database {name} uses, sir: it isn't in a Docker on my list. Type {LINES['migrate'].split(' --name')[0]} there yourself.")
     if not _all_up(base):
         raise No(f"The database of {name} isn't running, sir. Start its Docker first.")
-    return f"This changes the tables in the database of {name}. Shall I run the migration, sir?"
+    return name, there["back"], base
+
+
+@asks("terminal.migrate")
+def ask_migrate(name):
+    return f"This changes the tables in the database of {_to_migrate('migrate', name)[0]}. Shall I run the migration, sir?"
+
+
+def _same(folder):
+    """Has the database the tables of the schema? `migrate status` calls a project without migrations up to date, whatever its tables look like (29 December: three times "up to date", and nothing had been done)."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        done = subprocess.run(["pnpm", "exec", "prisma", "migrate", "diff", "--from-config-datasource", "--to-schema", "prisma/schema.prisma", "--exit-code"], cwd=folder, capture_output=True, timeout=40)
+        if done.returncode in (0, 2):
+            return done.returncode == 0
+    worked, said = run("pnpm", "exec", "prisma", "migrate", "status", cwd=folder, seconds=40)  # an older Prisma
+    return worked and "No migration found" not in said
+
+
+def _typed(kind, name, folder):
+    """Types the line and waits until it is over."""
+    shell = vscode.type_line(LINES[kind], folder, name)
+    time.sleep(3)
+
+    def over():
+        if vscode.runs(shell):
+            return False
+        time.sleep(1)  # between two commands of one line nothing runs either
+        return not vscode.runs(shell)
+    return until(over, 90, 0.5)
 
 
 @does("terminal.migrate")
 def migrate(name):
-    name, there = _line("migrate", name)
-    shell = vscode.type_line(LINES["migrate"], there["back"], name)
-    time.sleep(3)
-    if not until(lambda: not vscode.runs(shell), 60, 0.5):
+    name, folder, _ = _to_migrate("migrate", name)
+    if not _typed("migrate", name, folder):
         return "The migration isn't finished, sir. Look at its terminal, it may be asking you something."
-    worked, _ = run("pnpm", "exec", "prisma", "migrate", "status", cwd=there["back"], seconds=40)
-    if not worked:
-        raise No("The database isn't up to date, sir. The reason is in that terminal.")
-    return f"The database of {name} is up to date, sir."
+    if _same(folder):
+        return f"The database of {name} is up to date, sir."
+    if not os.path.isdir(os.path.join(folder, "prisma", "migrations")):
+        raise No(f"Nothing was migrated, sir. {name} has no migrations yet, so Prisma wants to reset the database first, and that deletes all its data. Say reset the database if you want that.")
+    raise No(f"The migration didn't go through, sir: the tables of {name} still differ from its schema. The reason is in that terminal.")
+
+
+def _own_base(name, folder, base):
+    """(container, database) that this project really talks to. Never one on another computer: a reset there could not be taken back."""
+    where = None
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        said = subprocess.run(["pnpm", "exec", "prisma", "migrate", "status"], cwd=folder, capture_output=True, text=True, errors="replace", timeout=40).stdout  # also when it isn't content
+        where = re.search(r'PostgreSQL database "([\w-]+)".*? at "(?:localhost|127\.0\.0\.1):(\d+)"', said)
+    for box in _of(base) if where else ():
+        if re.search(rf":{where[2]}$", _docker("port", box), re.M):
+            return box, where[1]
+    raise No(f"I'm not sure that the database of {name} is the one on this computer, sir, so I won't reset it.")
+
+
+@asks("terminal.reset")
+def ask_reset(name):
+    name, folder, base = _to_migrate("reset", name)
+    _own_base(name, folder, base)
+    return f"This deletes all the data in the database of {name} and builds its tables anew. I keep a copy first. Shall I reset it, sir?"
+
+
+def _copy(name, box, base):
+    """The whole database as a file, before it is emptied. Its user stands inside the container, no password is read."""
+    os.makedirs(f"{STATE}/databases", mode=0o700, exist_ok=True)
+    path = f"{STATE}/databases/{re.sub(r'[^A-Za-z0-9_-]', '-', name)}-{time.strftime('%Y-%m-%d-%H%M%S')}.sql"
+    with open(path, "wb") as f:
+        os.chmod(path, 0o600)
+        try:
+            done = subprocess.run(["docker", "exec", box, "sh", "-c", 'exec pg_dump -U "$POSTGRES_USER" "$0"', base], stdout=f, stderr=subprocess.DEVNULL, timeout=120).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            done = False
+    if not done or b"database dump complete" not in open(path, "rb").read()[-400:]:
+        os.remove(path)
+        raise No(f"I couldn't make a copy of the database of {name}, sir, so I didn't touch it.")
+    return path
+
+
+@does("terminal.reset")
+def reset(name):
+    name, folder, base = _to_migrate("reset", name)
+    path = _copy(name, *_own_base(name, folder, base))
+    log(f"COPY of the database of {name}: {path}")
+    if not _typed("reset", name, folder):
+        return "The reset isn't finished, sir. Look at its terminal, it may be asking you something."
+    if not _same(folder):
+        raise No("The reset didn't go through, sir. The reason is in that terminal, and I have a copy of the data.")
+    return f"The database of {name} is reset, sir. Its tables fit the schema now, and they are empty."
 
 
 # ---- Docker ----

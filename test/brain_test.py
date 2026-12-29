@@ -76,7 +76,7 @@ class Brain(unittest.TestCase):
         self.assertFalse(any(w in text for w in ("create-next-app", "progressive", "KEY", "hush")))
 
     def test_what_changes_or_ends_much_has_its_own_question(self):
-        for action in ("pc.shutdown", "pc.restart", "pc.sleep", "pc.trash", "update.system", "update.full", "update.app", "terminal.migrate", "file.edit"):
+        for action in ("pc.shutdown", "pc.restart", "pc.sleep", "pc.trash", "update.system", "update.full", "update.app", "terminal.migrate", "terminal.reset", "file.edit"):
             self.assertEqual(mind.ACTIONS[action][0], "own", action)
 
     def test_he_never_reads_his_form_aloud(self):
@@ -1496,6 +1496,46 @@ class Brain(unittest.TestCase):
         self.assertTrue(singing.sung(notes) and singing.lately())
         self.assertFalse(singing.sung(glides))
         self.assertFalse(singing.sung(np.zeros(16000)) or singing.sung(None))
+
+    def test_a_migration_is_only_called_done_when_the_tables_fit(self):
+        """29 December: "up to date" three times. Prisma had refused, and he had asked for a reset."""
+        from body import projects
+        folder = tempfile.mkdtemp()
+        os.makedirs(f"{folder}/prisma")
+        fits, typed = [False], []
+        with unittest.mock.patch.multiple(projects, _to_migrate=lambda kind, name: ("Shop", folder, "shop"), _typed=lambda kind, *_: typed.append(kind) or True, _same=lambda _: fits[0],
+                                          _own_base=lambda *_: ("box", "shop"), _copy=lambda *_: typed.append("copy") or "file", log=lambda *_: None):
+            with self.assertRaisesRegex(projects.No, "Nothing was migrated.*reset the database"):
+                projects.migrate("Shop")
+            os.makedirs(f"{folder}/prisma/migrations")
+            with self.assertRaisesRegex(projects.No, "still differ"):
+                projects.migrate("Shop")
+            with self.assertRaisesRegex(projects.No, "copy of the data"):
+                projects.reset("Shop")
+            self.assertEqual(typed, ["migrate", "migrate", "copy", "reset"])  # the copy first
+            fits[0] = True
+            self.assertIn("up to date", projects.migrate("Shop"))
+            with unittest.mock.patch.object(projects, "_copy", unittest.mock.Mock(side_effect=projects.No("no copy"))), self.assertRaisesRegex(projects.No, "no copy"):
+                typed.clear()
+                projects.reset("Shop")
+            self.assertEqual(typed, [])  # without a copy nothing is deleted
+            self.assertRegex(projects.ask_reset("Shop"), "deletes all the data.*Shall I")
+
+    def test_a_database_elsewhere_is_never_reset(self):
+        from body import projects
+        for said, port, well in (('PostgreSQL database "shop", schema "public" at "localhost:5432"', "5432/tcp -> 127.0.0.1:5432", True), ('PostgreSQL database "shop", schema "public" at "db.example.com:5432"', "5432/tcp -> 127.0.0.1:5432", False),
+                                 ('PostgreSQL database "shop", schema "public" at "localhost:5432"', "5432/tcp -> 127.0.0.1:5433", False), ("", "5432/tcp -> 127.0.0.1:5432", False)):
+            with unittest.mock.patch.multiple(projects, _of=lambda _: ["box"], _docker=lambda *_, port=port: port), unittest.mock.patch.object(projects.subprocess, "run", lambda *_, said=said, **__: unittest.mock.Mock(stdout=said)):
+                if well:
+                    self.assertEqual(projects._own_base("Shop", "/", "shop"), ("box", "shop"))
+                else:
+                    self.assertRaises(projects.No, projects._own_base, "Shop", "/", "shop")
+
+    def test_what_he_opens_has_no_marks_of_claude_code(self):
+        import jarvis
+        with unittest.mock.patch.dict(os.environ, {"CLAUDECODE": "1", "AI_AGENT": "x", "CLAUDE_CODE_ENTRYPOINT": "cli", "SHOP": "1"}):
+            jarvis.own_name()
+            self.assertEqual([k for k in ("CLAUDECODE", "AI_AGENT", "CLAUDE_CODE_ENTRYPOINT", "SHOP") if k in os.environ], ["SHOP"])
 
     def test_which_function_is_never_only_talk(self):
         for before, text, step in (([], "what function caused the error in the back end?", ("terminal.error", "back end")), ([], "Which function caused the error?", ("terminal.error", "")), ([], "What function is that?", None), ([], "How do I fix it?", None),

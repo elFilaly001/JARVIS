@@ -428,7 +428,7 @@ class Jarvis:
             return
         if offers and time.time() - self.offered < 120 and name.plain(text) == "yes":  # "Shall I look why?", and the yes comes late
             return self.converse(text)
-        if not mind.FOCUS.fullmatch(self.mind._bare(text)) and self.ears.sung():
+        if not mind.FOCUS.fullmatch(self.mind._bare(text)) and not re.search(r"\b(?:uh+|um+|er+m?|h+m+)\b", text, re.I) and self.ears.sung():  # a long "uh" is a held note too
             return self._keep("(focus, you sang)", text)
         if not self.mind.instant(text) and (len(text.split()) < 3 or time.time() < self.deaf or music.sounds() or singing.lately()):
             return self._keep("(focus, left alone)", text)
@@ -484,6 +484,12 @@ class Jarvis:
             self.mind.warm(self.must_stop)
 
 
+def own_name():
+    """Started from a terminal of Claude Code he inherits its marks, and so does every program he opens (user, 29 December: "remove the markers"): Prisma took the user's own terminals in VS Code for Claude Code."""
+    for mark in [k for k in os.environ if k in ("CLAUDECODE", "AI_AGENT") or k.startswith("CLAUDE_CODE_")]:
+        del os.environ[mark]
+
+
 def only_one():
     """Two would answer twice."""
     os.makedirs(STATE, exist_ok=True)
@@ -500,6 +506,7 @@ def main():
     parser = argparse.ArgumentParser(description="Jarvis")
     parser.add_argument("--text", action="store_true", help="type instead of talking")
     typing = parser.parse_args().text
+    own_name()
     lock = None if typing else only_one()  # noqa: F841
     him = Jarvis(typing)
     log(f"STARTED {'typed' if typing else 'with voice'}")

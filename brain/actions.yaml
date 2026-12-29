@@ -141,6 +141,8 @@ error.more: [free, "say more about the error he just read from the terminal: whi
 #   focus = only when he says "focus mode"
 focus.on: [free, "start focus mode: listen without his name and watch the running projects", "empty", focus]
 focus.off: [free, "end focus mode", "empty", focus]
+#   reset = only when he speaks of resetting or emptying something
+terminal.reset: [own, "prisma migrate reset: delete all data in the database of a project and build its tables anew", project, reset]
 #   again = only when he wants a project restarted
 project.restart: [order, "restart a running project: stop it and start it again", project, again]
 window.new: [free, "open one more, new window of an app that may be open already", app, new]
