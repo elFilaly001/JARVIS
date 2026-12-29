@@ -174,7 +174,7 @@ def _alike(word, heard):
 def sounds_like(action, what, text, talk=""):
     """Did he say anything that sounds like this? A name must be heard (now, or in the talk just before); an order without a name needs a word of its own.
     The model is good at finding an order in broken words, also where there was none ("opens too" became Steam)."""
-    if action in ("self.status", "project.about") or ACTIONS[action][1].startswith("say") and text.rstrip().endswith("?"):
+    if action in ("self.status", "project.about", "error.more") or ACTIONS[action][1].startswith("say") and text.rstrip().endswith("?"):
         return True  # it only tells him something, and he asked: "is the garage ready?", "what day are we?"
     if action in SAID:
         return bool(SAID[action].search(text))  # what he wants clicked is always in his own words, so that proves nothing: the verb or the square must be there
@@ -204,6 +204,7 @@ _LIST = re.compile(r"\b(?:add|adds|added|put|save|remove|removes|removed|delete|
 _NEW = re.compile(r"(?<!\bin )(?<!\bin a )\b(?:new|another|one more|extra)\b.{0,40}\bwindows?\b", re.I)
 _ERROR = re.compile(r"\b(?:errors?|problems?|bugs?|wrong|fail\w*|crash\w*|broken?)\b", re.I)
 _WHERE = re.compile(r"\b(?:terminals?|console|(?:back|front)[ -]?ends?|servers?)\b", re.I)
+CAUSE = re.compile(r"\b(?:(?:what|which) (?:function|method|component|file|line)\b(?=.*\b(?:is|was|does|did|cause[sd]?|causing|has|have|throws?|from|in)\b)|where (?:does|did|is) (?:it|that|this|the error) (?:come|happen|from)|(?:show me|show|go to|open|take me to|focus on|jump to) (?:me )?(?:that|the|this) (?:function|method|line)|how (?:do|can|should) i fix (?:it|that|this)$)")  # about an error in a terminal: "what function caused it?"
 _AGAIN = re.compile(r"(?!.*\b(?:docker|containers?|computer|pc|yourself|jarvis|terminals?|songs?|music|game)\b).*\bre-?start(?:s|ed)?\b", re.I | re.S)
 _ASKS = re.compile(r"(?:did|have|has|had|is|was|were|why|when|how|which|what)\b", re.I)  # "did you add the song to the playlist?" is no order
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
@@ -243,7 +244,7 @@ def games_called(names):
 
 
 # How he says "next song". The ears take care of what only sounds like "skip" (`listen._SKIP`). Only the whole sentence: "skip the ad" is something else.
-SKIP = re.compile(r"skip(?:s|ped|ping)?(?: to)?(?: (?:it|this|that|the|a))?(?: next)?(?: (?:one|song|music|track))?(?: again)?|(?:play )?(?:the )?next (?:song|track|music)(?: again)?")
+SKIP = re.compile(r"skip(?:s|ped|ping)?(?: to)?(?: (?:it|this|that|the|a))?(?: next)?(?: (?:one|song|music|track))?(?: again| a g(?:it|et|ain))?|(?:play )?(?:the )?next (?:song|track|music)(?: again)?")
 
 
 class Mind:
@@ -283,7 +284,7 @@ class Mind:
         before = [s[4:] for s in self.said[-6:] if s.startswith("He: ")][-2:]
         asked = {a for a, _ in self.open[0]} if self.open else set()  # what he was asked about he may choose from
         now = {"there": there, "full": bool(_FULL.search(text)), "new": bool(_NEW.search(text)), "again": bool(_AGAIN.match(text)),
-               "error": bool(_WHERE.search(text)) and any(map(_ERROR.search, (text, *before))), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
+               "fault": self.hands.fault(), "error": self.hands.fault() or bool(_WHERE.search(text)) and any(map(_ERROR.search, (text, *before))), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
         return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]] and a not in asked}
 
     def _now(self, text, done, problem, alike=True, hidden=None):
@@ -418,6 +419,8 @@ class Mind:
             called = {examples.plain(o): n for n in self.hands.names("apps") for o in (n, *SETTINGS["other_names"].get(n, []))}
             near = difflib.get_close_matches(w["name"], called, 1, 0.85)  # "VSCOD"; not "private Chrome": that is another window
             return self._not_corrected(text, [("window.new", called[near[0]])]) if near else None
+        if (cause := self._cause(text)):
+            return cause
         if p := POWER.fullmatch(self._bare(text)):
             return self._not_corrected(text, [("pc.restart" if p["restart"] else "pc.shutdown", "")])
         if FULL_UPDATE.fullmatch(self._bare(text)):
@@ -439,6 +442,16 @@ class Mind:
     def _not_corrected(self, text, steps):
         same = [r["right"] for r in self.examples.rows if examples.plain(r["say"]) == examples.plain(text)]
         return steps if all([r.lower() for r in right] == [" ".join(steps[0]).strip().lower()] for right in same) else None
+
+    def _cause(self, text):
+        """"What function caused the error in the back end?": the model only talked about it. The error he read just now, or a look into the terminal first."""
+        bare = examples.plain(text)
+        if not CAUSE.search(bare) or len(bare.split()) > 18:
+            return None
+        end = re.search(r"\b(back|front) ?end\b", bare)
+        if self.hands.fault():
+            return [("error.more", "")]
+        return [("terminal.error", f"{end[1]} end" if end else "")] if _ERROR.search(bare) and (end or "terminal" in bare or "file" not in bare) else None
 
     def whole(self, text):
         """Is this a complete order, so that the ears needn't wait for more? "Open" or "switch to" and a name, or words that did the same thing twice before.

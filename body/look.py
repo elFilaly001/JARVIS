@@ -191,29 +191,6 @@ def look(what):
     return said or "I can't make anything of it, sir."
 
 
-@does("terminal.error")
-def terminal_error(what):
-    """What a terminal of VS Code says is wrong: of the back end, the front end, a number, or the one he looks at."""
-    from . import files, projects, vscode  # these need more than this file does
-    if not vscode.is_code(windows.front()) and not windows.bring(vscode.is_code):
-        raise No("VS Code isn't open, sir.")
-    if n := projects.terminal_of(what):
-        vscode.focus_terminal(str(n))
-        time.sleep(0.6)  # until it is drawn
-    window, rgb = picture()
-    if not vscode.is_code(window):
-        raise No("Another window came to the front, sir, so I couldn't look at the terminal.")
-    return read_error(rgb, files.heard["text"])
-
-
-def read_error(rgb, asked):
-    """The terminal stands in the lower half, its newest lines at the bottom: only that, so that small letters stay sharp."""
-    from . import files
-    part = rgb[rgb.shape[0] // 2:]
-    return "".join(llm.words(message(f"This is the lower part of VS Code, with a terminal in it. He asks: \"{asked or 'what is the error?'}\". Look only at the terminal. {files.SPOKEN} "
-                                     "Name the error that stands there and what causes it. If no error stands there, say that this terminal shows none. Never guess one, and never read out passwords, keys or tokens.", png(small(part, 1280))), 220)).strip() or "I can't make anything of that terminal, sir."
-
-
 # ---- the downloads of Steam: it has no other door for this ----
 def _downloads(want):
     before = windows.front()

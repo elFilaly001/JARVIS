@@ -286,8 +286,8 @@ def shown():
     return (parts[0].strip() if len(parts) > 2 else ""), bool(re.match(r"[●•*]", title))
 
 
-def show(path):
-    launch(code(), "-r", "-g", path)
+def show(path, line=0, column=1):
+    launch(code(), "-r", "-g", f"{path}:{line}:{column}" if line else path)
     return until(lambda: shown()[0] == os.path.basename(path), 4)
 
 

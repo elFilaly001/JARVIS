@@ -156,6 +156,36 @@ def _tell(question, name, text, found=()):
     return "".join(llm.words([{"role": "system", "content": "You are Jarvis. Dry, exact and helpful. " + SPOKEN}, {"role": "user", "content": f"{name}:\n<<<\n{text}\n>>>{known}\n\nHe says: \"{question}\""}], 300)).strip()
 
 
+_HEAD = re.compile(r"^\s*(?:(?:export|default|public|private|protected|static|async|abstract|override|get|set)\s+)*(?:function\s*\*?\s*([\w$]+)|(?:class|interface|enum|model|def|fn)\s+([\w$]+)|(?:(?:const|let|var)\s+)?([\w$]+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)\s*(?::[^=]+)?=>|\w+\s*=>|\([^)]*$|function\b)|(?!(?:if|for|while|switch|catch|return|else|await|new|super)\b)(?!.*=>)(?!.*\([{\[]$)([\w$]+)\s*(?:<[^>]*>)?\([^;]*$)")  # not "describe('x', () => {" and not a call like "send({"
+
+
+def inside(rows, n):
+    """[(name, line)] of the functions and classes line n stands in, the nearest first."""
+    found, deep = [], len(rows[n - 1]) - len(rows[n - 1].lstrip()) + bool(_HEAD.match(rows[n - 1]))
+    for i in range(n, 0, -1):
+        row = rows[i - 1]
+        if row.strip() and (left := len(row) - len(row.lstrip())) < deep:
+            if head := _HEAD.match(row):
+                found.append((next(filter(None, head.groups())), i))
+            if row.strip()[0] not in ")}]":
+                deep = left
+    return found
+
+
+def around(path, n):
+    """The code around a line, and in which function it stands."""
+    rows = mask(path, text_of(path)).split("\n")
+    where = ", in ".join(f"{name} (line {i})" for name, i in inside(rows, n))
+    return f"{os.path.basename(path)}, line {n} (marked with >){f', stands in {where}' if where else ''}:\n" + "\n".join(f"{'>' if i == n else ' '}{i:4} {rows[i - 1]}" for i in range(max(1, n - 30), min(len(rows), n + 20) + 1))
+
+
+def say(text, asked):
+    """An answer about an error or a piece of code, from this text only."""
+    said = "".join(llm.words([{"role": "system", "content": f"You are Jarvis. Dry, exact and helpful. {SPOKEN} Say a file by its name, never its whole path. What does not stand in the text you don't know: say so, never guess."},
+                              {"role": "user", "content": f"{text}\n\nHe asks: \"{asked}\""}], 260)).strip()
+    return " ".join(re.split(r"(?<=[.!?])\s+", said)[:4])  # once he thought aloud for nine sentences
+
+
 heard = {"text": ""}  # what he said, word for word: hands.py keeps it here
 
 

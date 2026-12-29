@@ -58,6 +58,9 @@ class Hands:
     def there(self):
         return self.front in THERE
 
+    def fault(self):
+        return any(r.startswith("terminal.error") for r in self.recent)
+
     def routine(self, text):
         return ""
 

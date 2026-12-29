@@ -1397,7 +1397,7 @@ class Brain(unittest.TestCase):
 
     def test_skip_is_never_thought_about(self):
         """28 December: "he still thinks about skipping, it shouldn't"."""
-        for text in ("Skip.", "Skip again.", "I said skip.", "No, I said skip.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
+        for text in ("Skip.", "Skip again.", "Skip a git.", "I said skip.", "No, I said skip.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
             self.hands.did.clear()
             self.him.hear(text)  # no form is left: the model isn't asked
             self.assertEqual(self.hands.did, [("music.next", "")], text)
@@ -1414,6 +1414,41 @@ class Brain(unittest.TestCase):
         self.assertNotIn("terminal.error", self.him._hidden("No, I'm talking about the first terminal"))
         for text, there in (("Restart the project, please.", True), ("restart Taxi", True), ("run it again", False), ("restart yourself", False), ("restart Docker", False), ("restart the computer", False), ("start the project", False)):
             self.assertEqual("project.restart" not in self.him._hidden(text), there, text)
+
+    def test_which_function_is_never_only_talk(self):
+        for before, text, step in (([], "what function caused the error in the back end?", ("terminal.error", "back end")), ([], "Which function caused the error?", ("terminal.error", "")), ([], "What function is that?", None), ([], "How do I fix it?", None),
+                                   (["terminal.error back end"], "Uh oh. Can you tell me what function is that?", ("error.more", "")), (["terminal.error"], "Show me that function.", ("error.more", "")), (["terminal.error"], "How do I fix it?", ("error.more", "")),
+                                   (["terminal.error"], "Open YouTube", ("site.open", "youtube")), (["terminal.error"], "open the file mailer", None), ([], "what's the error in this file?", None)):
+            self.hands.recent = before
+            self.assertEqual(self.him.quick(text), step and [step], text)
+
+    def test_the_function_an_error_came_from(self):
+        """29 December: "What function is that?" explained a text selected in another window; and he wants VS Code to go there."""
+        from body import faults, files, vscode
+        from body.common import No
+        home = os.path.realpath(tempfile.mkdtemp())
+        rows = ["export class Queues {", "  constructor(private db: Db) {}", "", "  async findAll(id: string) {", "    if (id) {", "      return this.db.queue.findMany({", "        select: { prefix: true },", "      });", "    }", "  }", "",
+                "  mail = async (to: string) => {", "    send({", "      to,", "    });", "  }", "}", "describe('x', () => {", "  run();", "});"]
+        for where in ("back/src/queues", "back/src/other"):
+            os.makedirs(f"{home}/Shop/{where}")
+            with open(f"{home}/Shop/{where}/queues.service.ts", "w", encoding="utf-8") as f:
+                f.write("\n".join(rows))
+        self.assertEqual([[n for n, _ in files.inside(rows, line)] for line in (7, 4, 14, 1, 19)], [["findAll", "Queues"], ["findAll", "Queues"], ["mail", "Queues"], ["Queues"], []])
+        got, went = {"error": "The column prefix does not exist", "places": [{"file": "node_modules/x.js", "line": 3}, {"file": "/home/me/Shop/back/src/queues/queue.service.ts", "line": 7}]}, []
+        with unittest.mock.patch.object(files, "DOCUMENTS", home), unittest.mock.patch.object(faults, "read", lambda rgb: got), unittest.mock.patch.object(files, "say", lambda text, asked: text), \
+                unittest.mock.patch.object(vscode, "show", lambda *at: went.append(at) or True), unittest.mock.patch.dict(files.heard), unittest.mock.patch.dict(faults._last, text="", place=None):
+            with self.assertRaises(No):
+                faults.more()
+            self.assertIn("stands in findAll (line 4), in Queues", faults.tell(None, f"{home}/Shop", "what's the error in the back end?"))
+            self.assertEqual((went, faults.fresh()), ([], True))
+            for text, goes in (("How do I fix it?", 0), ("Uh oh. Can you tell me what function is that?", 1), ("what function caused the error", 1), ("Show me where it is", 1)):
+                went.clear()
+                files.heard["text"] = text
+                faults.more()
+                self.assertEqual(went, [(f"{home}/Shop/back/src/queues/queues.service.ts", 4, 9)] * goes, text)
+            got["error"] = ""
+            self.assertIn("no error", faults.tell(None, f"{home}/Shop", "is it gone?"))
+            self.assertFalse(faults.fresh())
 
     def test_which_terminal(self):
         from body import projects, vscode
