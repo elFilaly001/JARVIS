@@ -29,6 +29,14 @@ def start(_=""):
     return ("Focus mode is on already, sir. " if was else "Focus mode, sir. You don't need my name now. ") + (f"I'm watching {listed(runs)}." if runs else "Nothing runs yet; I'll watch what you start.")
 
 
+@does("focus.is")
+def is_on(_=""):
+    if not on():
+        return "No, sir, focus mode is off."
+    runs = list(projects.running())
+    return "Yes, sir. You don't need my name for an order" + (f", and I'm watching {listed(runs)}." if runs else ".")
+
+
 @does("focus.off")
 def stop(_=""):
     was = on()

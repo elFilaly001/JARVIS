@@ -208,6 +208,7 @@ _WHERE = re.compile(r"\b(?:terminals?|console|(?:back|front)[ -]?ends?|servers?|
 CAUSE = re.compile(r"\b(?:(?:what|which) (?:function|method|component|file|line)\b(?=.*\b(?:is|was|does|did|cause[sd]?|causing|has|have|throws?|from|in)\b)|where (?:does|did|is) (?:it|that|this|the (?:error|issue|problem|bug)) (?:com(?:e|ing)|happen|from)|where (?:it|that|this|the (?:error|issue|problem|bug)) (?:is |s )?(?:com(?:es|ing)|happen\w*|from)|what(?: is|s| s) the (?:solution|fix)\b|(?:show me|show|go to|open|take me to|focus on|jump to) (?:me )?(?:that|the|this) (?:function|method|line)|how (?:do|can|should) i fix (?:it|that|this)$)")  # about an error in a terminal: "what function caused it?"
 _FOCUS = r"fo(?:cus|cuse|cused|cuses|lks|lk|kus|x) ?mo(?:de|des|d|ld|ad|od|re)"  # and how it may be written down
 FOCUS = re.compile(rf"(?P<off>(?:stop|end|leave|exit|quit|turn off|switch off|close|cancel|disable|deactivate|finish|get out of) (?:the |my )?{_FOCUS}|(?:turn |switch )?(?:the )?{_FOCUS} (?:off|is over|over|stop|end))|(?:(?:let s |i want (?:to )?)?(?:start|turn on|switch on|enter|activate|open|go (?:in )?to|go into|switch to|begin|enable|use|do) )?(?:the |a |my )?{_FOCUS}(?: on)?|turn (?:the )?{_FOCUS} on")
+FOCUS_IS = re.compile(rf"(?:(?:so )?(?:are|re) (?:you|we)|is|you(?: a)?re|do you have) (?:still |now |already )*(?:in |on )?(?:the |your )?{_FOCUS}(?: (?:still|now|on|off|active|running|enabled))*")
 _AGAIN = re.compile(r"(?!.*\b(?:docker|containers?|computer|pc|yourself|jarvis|terminals?|songs?|music|game)\b).*\bre-?start(?:s|ed)?\b", re.I | re.S)
 _ASKS = re.compile(r"(?:did|have|has|had|is|was|were|why|when|how|which|what)\b", re.I)  # "did you add the song to the playlist?" is no order
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
@@ -410,6 +411,7 @@ class Mind:
 
     def reflex(self, text):
         bare = re.sub(r"^i said ", "", self._bare(text))
+        bare = re.sub(r"^(?:do i |the |you )?rescue (?=(?:this|the) (?:music|song|track)$)", "skip ", bare)  # "Jarvis, skip this music" as it was written on 29 December: nobody rescues music
         return "music.next" if SKIP.fullmatch(bare) else REFLEX.get(known._key(bare))  # "stopped the music" is the order, heard wrongly
 
     def quick(self, text):
@@ -423,6 +425,8 @@ class Mind:
             called = {examples.plain(o): n for n in self.hands.names("apps") for o in (n, *SETTINGS["other_names"].get(n, []))}
             near = difflib.get_close_matches(w["name"], called, 1, 0.85)  # "VSCOD"; not "private Chrome": that is another window
             return self._not_corrected(text, [("window.new", called[near[0]])]) if near else None
+        if FOCUS_IS.fullmatch(self._bare(text)):
+            return [("focus.is", "")]
         if f := FOCUS.fullmatch(self._bare(text)):
             return [("focus.off" if f["off"] else "focus.on", "")]
         if (cause := self._cause(text)):

@@ -140,6 +140,7 @@ terminal.error: [free, "look into a terminal in VS Code and say which error it s
 error.more: [free, "say more about the error he just read from the terminal: which function, file or line it is, why it happens, how to fix it", "empty", fault]
 #   focus = only when he says "focus mode"
 focus.on: [free, "start focus mode: listen without his name and watch the running projects", "empty", focus]
+focus.is: [free, "say whether focus mode is on", "empty", focus]
 focus.off: [free, "end focus mode", "empty", focus]
 #   reset = only when he speaks of resetting or emptying something
 terminal.reset: [own, "prisma migrate reset: delete all data in the database of a project and build its tables anew", project, reset]

@@ -276,7 +276,7 @@ class Jarvis:
             like.append(bool(text and not self.typing and self.ears.like_yes()))
             if text and not self.typing:
                 log(f"ANSWER not understood: {text!r}, like a yes: {like[-1]}")
-        if like == [True, True]:  # 28 December: "Uh", "Uh" after "Shall I shut down?". Twice the same is no accident
+        if like == [True, True] and "deletes" not in question:  # what deletes needs a clear yes: "Uh" and "Mm-hmm" ran a migration on 29 December, and could have reset the database. 28 December: "Uh", "Uh" after "Shall I shut down?". Twice the same is no accident
             return True
         if self.order:
             self.unheard = time.time(), self.order, question

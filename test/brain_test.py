@@ -1397,7 +1397,7 @@ class Brain(unittest.TestCase):
 
     def test_skip_is_never_thought_about(self):
         """28 December: "he still thinks about skipping, it shouldn't"."""
-        for text in ("Skip.", "Skip again.", "Skip a git.", "The skip.", "Skipper.", "I said skip.", "No, I said skip.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
+        for text in ("Skip.", "Skip again.", "Skip a git.", "The skip.", "Skipper.", "Do I rescue this music?", "I said skip.", "No, I said skip.", "Skip it.", "Skip the song, please.", "skip this one", "Skipped.", "Jarvis, skip to the next song.", "The next song.", "Play the next song"):
             self.hands.did.clear()
             self.him.hear(text)  # no form is left: the model isn't asked
             self.assertEqual(self.hands.did, [("music.next", "")], text)
@@ -1419,6 +1419,8 @@ class Brain(unittest.TestCase):
         for text, step in (("Focus mode.", "on"), ("Jarvis, start focus mode, please.", "on"), ("turn on focus mode", "on"), ("turn focus mode on", "on"), ("Focused mode", "on"), ("go into focus mode", "on"),
                            ("Stop focus mode.", "off"), ("turn off focus mode", "off"), ("focus mode off", "off"), ("exit focus mode", "off"), ("leave the focus mode", "off")):
             self.assertEqual(self.him.quick(text), [(f"focus.{step}", "")], text)
+        for text in ("are you still in focus mode?", "Is focus mode on?", "Are you in focus mode?", "is focus mode still on"):
+            self.assertEqual(self.him.quick(text), [("focus.is", "")], text)
         for text in ("focus on Spotify", "Focus on the second terminal", "don't start focus mode", "what is focus mode?"):
             self.assertFalse(any(a.startswith("focus.") for a, _ in self.him.quick(text) or []), text)
 
@@ -1605,6 +1607,19 @@ class Brain(unittest.TestCase):
             him._answer, him._go_on, him.ears = lambda: heard.pop(0), lambda t: t, unittest.mock.Mock(like_yes=lambda: sounds.pop(0))
             with unittest.mock.patch("builtins.print"), unittest.mock.patch.object(jarvis, "log"):
                 self.assertIs(him._asked(ask) if right != "" else him._asked(ask) == "", True if right in (True, "") else False, (said, like))
+
+    def test_what_deletes_needs_a_clear_yes(self):
+        """29 December: "Uh", "Mm-hmm" ran a migration. Never a reset of the database."""
+        import jarvis
+        for question, does in (("This deletes all the data in the database of Dor. Shall I reset it, sir?", False), ("Shall I shut down, sir?", True)):
+            him, heard = object.__new__(jarvis.Jarvis), ["Uh", "Uh"]
+            him.typing, him.hushed, him.order, him.say, him._keep, him.mind = False, False, "", lambda *_: None, lambda *_: None, unittest.mock.Mock(heavy=True)
+            him._answer, him._go_on, him.ears = lambda: heard.pop(0), lambda t: t, unittest.mock.Mock(like_yes=lambda: True)
+            with unittest.mock.patch("builtins.print"), unittest.mock.patch.object(jarvis, "log"):
+                self.assertIs(him._asked(question) is True, does, question)
+        from body import projects
+        with unittest.mock.patch.multiple(projects, _to_migrate=lambda *_: ("Dor", "/", "dor"), _own_base=lambda *_: ("box", "dor")):
+            self.assertIn("deletes", projects.ask_reset("Dor"))
 
     def test_the_computer_goes_off_only_after_a_yes(self):
         for text, step in (("shut down the P C please.", "pc.shutdown"), ("Turn off the computer.", "pc.shutdown"), ("turn my PC off", "pc.shutdown"), ("Restart the computer", "pc.restart")):
