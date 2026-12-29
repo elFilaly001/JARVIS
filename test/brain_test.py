@@ -1628,6 +1628,17 @@ class Brain(unittest.TestCase):
                                    ("close it and open Dor", [("window.close", "current"), ("project.open", "Dor")], [("window.close", "current"), ("project.open", "Dor")])):
             self.assertEqual(mind._as_said(steps, text), right, text)
 
+    def test_it_is_focus_mode_right_after_he_spoke_of_it(self):
+        self.him.said[:] = ["He: are you in focus mode?", "You: No, sir, focus mode is off."]
+        for text, step in (("Activate it, please.", "on"), ("Start it.", "on"), ("turn it on", "on"), ("Turn it off", "off"), ("stop it", "off")):
+            self.assertEqual(self.him.quick(text), [(f"focus.{step}", "")], text)
+        self.him.said[:] = ["He: is focus mode on?", "You: No, sir, focus mode is off.", "He: open the door project", "(done: project.open Dor)"]
+        self.assertFalse(any(a.startswith("focus") for a, _ in self.him.quick("Start it.") or []))
+        self.him.said.clear()
+        self.him.hands.names = self.hands.names
+        self.him.hear("is focus mode on?")
+        self.assertEqual(self.him.quick("Activate it, please."), [("focus.on", "")])  # with what he really keeps of it
+
     def test_the_computer_goes_off_only_after_a_yes(self):
         for text, step in (("shut down the P C please.", "pc.shutdown"), ("Turn off the computer.", "pc.shutdown"), ("turn my PC off", "pc.shutdown"), ("Restart the computer", "pc.restart")):
             for answer, does, says in ((False, [], "Very well, sir."), ("", [], "I couldn't make out your answer, sir, so I left it."), (True, [(step, "")], "")):
