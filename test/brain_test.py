@@ -1405,6 +1405,37 @@ class Brain(unittest.TestCase):
         for text in ("Skip the ad", "open the script", "what does this script do?", "skip two songs", "Don't skip this song", "the next tab", "script the garage", "subscribe"):
             self.assertIsNone(self.him.reflex(text), text)
 
+    def test_the_error_in_a_terminal(self):
+        """29 December: "What's the error in the back end?" read the open file, and "the first terminal" was only gone to."""
+        for text, there in (("what's the error in the back end?", True), ("Dor back has a problem in the terminal", True), ("what is wrong with this file?", False), ("open two terminals", False), ("start the back end", False)):
+            self.him.forget_talk()
+            self.assertEqual("terminal.error" not in self.him._hidden(text), there, text)
+        self.him.said = ["He: what's the error in the back end?", "You: This terminal shows none."]
+        self.assertNotIn("terminal.error", self.him._hidden("No, I'm talking about the first terminal"))
+        for text, there in (("Restart the project, please.", True), ("restart Taxi", True), ("run it again", False), ("restart yourself", False), ("restart Docker", False), ("restart the computer", False), ("start the project", False)):
+            self.assertEqual("project.restart" not in self.him._hidden(text), there, text)
+
+    def test_which_terminal(self):
+        from body import projects, vscode
+        from body.common import No
+        there = {"back": "/w/shop-back", "front": "/w/shop-front"}
+        runs = {("pnpm run start:dev", "/w/shop-back"): [1]}
+        with unittest.mock.patch.multiple(projects, pick=lambda n: ("shop", "/w"), parts=lambda f: there), \
+                unittest.mock.patch.multiple(vscode, running=lambda line, at, p="": runs.get((line, at), []), shells=lambda p="": ["11", "12", "13"], folder_of={"11": "/w/shop-back", "12": "/w", "13": "/w/shop-front"}.get):
+            self.assertEqual([projects.terminal_of(w) for w in ("back end", "front end", "2", "last", "")], [1, 3, 2, 3, 0])  # the front end fell over: its terminal is still in its folder
+            there.pop("front")
+            with self.assertRaises(No):
+                projects.terminal_of("front end")
+
+    def test_restart_stops_only_what_he_names(self):
+        from body import files, projects, vscode
+        for said, stopped in (("restart the project", [2, 1]), ("restart the back end", [1]), ("restart the front end", [2])):
+            done = []
+            with unittest.mock.patch.dict(files.heard, text=said), unittest.mock.patch.multiple(projects, pick=lambda n: ("shop", "/w"), parts=lambda f: {"back": "/w/b", "front": "/w/f"}, _phone_meant=lambda *_: False, ports_of=lambda *_: [], start=lambda n: done.append("start") or ""), \
+                    unittest.mock.patch.multiple(vscode, open_project=lambda *_: None, running=lambda line, at, p="": [1 if at == "/w/b" else 2], interrupt=lambda n, p="": done.append(n)):
+                projects.restart("shop")
+            self.assertEqual(done, [*stopped, "start"], said)
+
     def test_an_answer_that_was_not_understood(self):
         """28 December: "Shut down the PC", "Shall I?", "Uh", "Uh", "Very well, sir."."""
         import jarvis

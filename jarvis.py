@@ -406,7 +406,7 @@ class Jarvis:
                 time.sleep(1)
 
     def converse(self, text):
-        named, noises = True, 0
+        named, noises, like = True, 0, []  # like: answers to "Do you want me to ...?" he couldn't understand, and whether each sounded like a yes
         while text:
             print(f"(heard: {text!r})", flush=True)
             if self.mind.unsure:
@@ -416,7 +416,15 @@ class Jarvis:
                 break
             if name.NOTHING.match(text) and not offers and not ((self.unheard or self.mind.unsure) and name.answer(text) in ("yes", "nod")):  # "uh", "okay": he goes on listening, without a thought
                 self._keep("You", text)
+                if self.mind.unsure and not self.typing and re.fullmatch(r"\W*(?:(?:uh+|um+|h+m+|er+|ah+|oh+)\W*)+", text, re.I):
+                    like.append(self.ears.like_yes())
+                    log(f"ANSWER not understood: {text!r}, like a yes: {like[-1]}")
+                    if len(like) == 1:
+                        self.say("I didn't hear you, sir. Shall I?")
+                    elif like == [True, True]:
+                        self.handle("yes", False)
             else:
+                like = []
                 well = self.handle(text, named)
                 noise = bool(self.mind.form) and self.mind.form["kind"] == "noise"
                 noises = noises + 1 if noise else 0

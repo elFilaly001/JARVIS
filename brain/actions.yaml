@@ -134,4 +134,8 @@ project.about: [free, "say what a project is for: what it does and who uses it, 
 music.add: [free, "put the song that plays into one of his playlists", "the playlist", list]
 music.remove: [free, "take the song that plays out of one of his playlists", "the playlist; empty = the one it is in", list]
 #   new = only when he speaks of a new or another window
+#   error = only when he speaks of an error or a problem in a terminal, a back end or a front end
+terminal.error: [free, "look into a terminal in VS Code and say which error it shows", "back end, front end, the number of the terminal, or last; empty = the one he looks at", error]
+#   again = only when he wants a project restarted
+project.restart: [order, "restart a running project: stop it and start it again", project, again]
 window.new: [free, "open one more, new window of an app that may be open already", app, new]

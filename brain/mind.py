@@ -202,9 +202,12 @@ _FULL = re.compile(r"(?=.*\b(?:up ?dat|up ?grad)).*\b(?:full|complete|everything
 _DOCS = re.compile(r"\b(?:look|read|check|go through|see|search)\w*\b.*\b(?:docs?|documents?|documentation|read ?me|code|files|project)\b")
 _LIST = re.compile(r"\b(?:add|adds|added|put|save|remove|removes|removed|delete|deleted|take|drop|kick)\b(?=.*\b(?:play ?lists?|{})\b)".format("|".join(re.escape(n) for n in SETTINGS["music"])), re.I | re.S)  # "add this to Zho Pro Max"
 _NEW = re.compile(r"(?<!\bin )(?<!\bin a )\b(?:new|another|one more|extra)\b.{0,40}\bwindows?\b", re.I)
+_ERROR = re.compile(r"\b(?:errors?|problems?|bugs?|wrong|fail\w*|crash\w*|broken?)\b", re.I)
+_WHERE = re.compile(r"\b(?:terminals?|console|(?:back|front)[ -]?ends?|servers?)\b", re.I)
+_AGAIN = re.compile(r"(?!.*\b(?:docker|containers?|computer|pc|yourself|jarvis|terminals?|songs?|music|game)\b).*\bre-?start(?:s|ed)?\b", re.I | re.S)
 _ASKS = re.compile(r"(?:did|have|has|had|is|was|were|why|when|how|which|what)\b", re.I)  # "did you add the song to the playlist?" is no order
 _HAND = re.compile(r"\b(?:click|press|scroll)(?:ed|ing|s)?\b", re.I)
-SPOKEN = {"window.new": "open a new window of", "music.play": "play", "terminal.studio": "open Prisma Studio of", "screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
+SPOKEN = {"window.new": "open a new window of", "music.play": "play", "terminal.error": "look for the error in the terminal", "project.restart": "restart", "terminal.studio": "open Prisma Studio of", "screen.click": "click on", "screen.scroll": "scroll", "chess.move": "play"}  # their descriptions are too long for a question
 ALSO = {"self.learn": "teach yourself", "pc.health": "vram", "music.play": "start"}  # other words for an order; not in actions.yaml, because that is part of the prompt
 SAID = {"screen.click": re.compile(r"\b(?:(?:click|press|hit|tap|push|choose|select|pick|open)\w*|play|watch|start|put on)\b", re.I), "screen.scroll": re.compile(r"\b(?:scroll\w*|down|up|top|bottom|further)\b", re.I),
         "chess.move": re.compile(r"\b[a-h]\W?(?:[1-8]|one|two|three|four|five|six|seven|eight)\b|\bcastl", re.I)}
@@ -279,7 +282,8 @@ class Mind:
         names = self.hands.names("projects")
         before = [s[4:] for s in self.said[-6:] if s.startswith("He: ")][-2:]
         asked = {a for a, _ in self.open[0]} if self.open else set()  # what he was asked about he may choose from
-        now = {"there": there, "full": bool(_FULL.search(text)), "new": bool(_NEW.search(text)), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
+        now = {"there": there, "full": bool(_FULL.search(text)), "new": bool(_NEW.search(text)), "again": bool(_AGAIN.match(text)),
+               "error": bool(_WHERE.search(text)) and any(map(_ERROR.search, (text, *before))), "list": bool(_LIST.search(text)) and not _ASKS.match(text.strip()), "about": about(text, names) or bool(_DOCS.search(examples.plain(text))) and any(about(s, names) for s in before)}
         return {a for a, row in ACTIONS.items() if len(row) > 3 and not now[row[3]] and a not in asked}
 
     def _now(self, text, done, problem, alike=True, hidden=None):
@@ -449,7 +453,7 @@ class Mind:
     def _meant_here(self, action, what, text):
         """"Run Prisma Studio" with Dor in front: the word that only this order has was said, and the project is the one he looks at."""
         word = action.split(".")[1]
-        return ACTIONS[action][2:3] == ["project"] and word in ONLY and word in examples.plain(text).split() and what == self.hands.here()
+        return ACTIONS[action][2:3] == ["project"] and (word in ONLY or action == "project.restart") and word in examples.plain(text).split() and what == self.hands.here()
 
     def _simple(self, text, steps):
         """May this be done without a thought the next time? Free, whole and the same every time."""

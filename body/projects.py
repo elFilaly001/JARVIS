@@ -3,13 +3,14 @@
 The lines he may type are the constants in LINES; the folders come from the project list and from docker: in settings.yaml. The database container goes first,
 then the back end, then the front end (Next.js takes another port when its own is busy, a back end can't). Docker is never started in the background.
 """
+import contextlib
 import json
 import os
 import re
 import subprocess
 import time
 
-from . import apps, vscode
+from . import apps, files, vscode
 from .common import No, SETTINGS, asks, does, listed, projects, read_json, run, until, write_json, STATE, making
 
 LINES = {"back": "pnpm run start:dev", "front": "pnpm run dev", "install": "pnpm install", "studio": "pnpm exec prisma studio", "migrate": "pnpm exec prisma migrate dev --name update"}
@@ -228,6 +229,46 @@ def stop(name):
         if left is not True:
             raise No(f"Something of {name} still listens on port {listed(left)}, sir. It isn't in a terminal of VS Code, so I can't stop it.")
     return ""
+
+
+@asks("project.restart")
+def ask_restart(name):
+    return ask_start(name)
+
+
+@does("project.restart")
+def restart(name):
+    """Its back end and front end anew, or only the one he named. The database stays up."""
+    name, folder = pick(name)
+    there = parts(folder)
+    if _phone_meant(name, folder):
+        with contextlib.suppress(No):  # nothing ran
+            stop(name)
+        return start(name)
+    said = files.heard["text"]
+    only = [kind for kind in ("back", "front") if re.search(rf"\b{kind}[ -]?end\b", said, re.I)]
+    vscode.open_project(name)
+    for kind in ("front", "back"):
+        if kind not in there or only and kind not in only:
+            continue
+        for n in vscode.running(LINES[kind], there[kind], name):
+            vscode.interrupt(n, name)
+        if not until(lambda: not ports_of(there[kind]), 5, 0.3):
+            raise No(f"The {kind} end of {name} still runs, sir. It isn't in a terminal of VS Code, so I can't stop it.")
+    return start(name)
+
+
+def terminal_of(what):
+    """The number of the terminal he means: "back end", "front end", "2", "last". 0 = the one he looks at."""
+    if not (kind := next((k for k in ("back", "front") if k in str(what).lower()), "")):
+        return vscode._number(what)
+    name, there = _line("error", "current", kind)
+    if found := vscode.running(LINES[kind], there[kind], name):
+        return found[-1]
+    stopped = [n for n, s in enumerate(vscode.shells(name) or [], 1) if vscode.folder_of(s) == os.path.realpath(there[kind])]  # it fell over: its terminal is at the prompt again
+    if not stopped:
+        raise No(f"I see no terminal with the {kind} end of {name}, sir.")
+    return stopped[0]
 
 
 def _line(kind, name, need="back"):
