@@ -9,7 +9,9 @@ import contextlib
 import hashlib
 import http.client
 import json
+import math
 import os
+import re
 import threading
 import time
 
@@ -95,15 +97,25 @@ def _asked(messages, tell, more):
         line.close()
 
 
-def form(messages, schema, tokens=500, tell=lambda what: None, think=0):
-    """think = so many tokens he may reason first, at about 60 a second. Only what stands in the form is given back."""
-    more = {"chat_template_kwargs": {"enable_thinking": True}, "thinking_budget_tokens": think} if think else {}
+def form(messages, schema, tokens=500, tell=lambda what: None, certain=False):
+    """certain = also "sure": 0 to 1, how certain he was of what decides."""
     while True:
         try:
-            with _asked(messages, tell, {"temperature": 0, "max_tokens": tokens + think, **more, "response_format": {"type": "json_schema", "json_schema": {"name": "form", "schema": schema}}}) as answer:
-                return json.loads(json.loads(answer.read())["choices"][0]["message"]["content"])
+            with _asked(messages, tell, {"temperature": 0, "max_tokens": tokens, "logprobs": certain, "response_format": {"type": "json_schema", "json_schema": {"name": "form", "schema": schema}}}) as answer:
+                got = json.loads(answer.read())["choices"][0]
+                return json.loads(got["message"]["content"]) | ({"sure": sure((got.get("logprobs") or {}).get("content") or [])} if certain else {})
         except Cut:
             continue
+
+
+def sure(pieces):
+    """The least certain piece among those that decide: the kind of the sentence and the names of the actions. A model knows quite well when it guesses."""
+    text, at = "", []
+    for piece in pieces:
+        at.append((len(text), len(text) + len(piece["token"]), piece["logprob"]))
+        text += piece["token"]
+    values = [m.span(1) for m in re.finditer(r'"(?:kind|do)"\s*:\s*"([^"]*)"', text)]
+    return round(math.exp(min((p for begin, end, p in at for a, b in values if end > a and begin < b), default=0)), 2)
 
 
 def _told(path, body):

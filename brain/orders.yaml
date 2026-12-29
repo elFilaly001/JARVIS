@@ -1,0 +1,51 @@
+# The one list of sentences with words of their own. Everything that isn't here is thought about.
+#
+# How a line is read:   a|b = one of these words    [a|b] = may be missing    {app} {site} {game} = one of his names, with what he also calls them (settings.yaml)
+#                       {app~} = the name may be heard a little wrong         -a|b = none of these words may be in the sentence (only under hears_of)
+# "opened", "opens" and "open" are the same word at the beginning.
+
+# Done at once, without the model. The WHOLE sentence must be one of these: with one word more he thinks about it. The first line that fits counts.
+at_once:
+  music.next: ["skip [it|this|that|to] [next] [one|song|music|track] [again]", "[play] next song|music|track [again]"]
+  music.pause: ["pause [music|song]", stop music]
+  music.play: ["play [music]", resume music]
+  music.previous: ["[go back to] previous song"]
+  music.louder: [volume up, louder]
+  music.quieter: [volume down, quieter]
+  self.quiet: ["stop [talking]", be quiet]
+  self.sleep: [go to sleep]
+  self.restart: [restart yourself]
+  time: [what time is it]
+  focus.off: ["stop|end|leave|exit|quit|close|cancel|disable|deactivate|finish {focus~}", "turn|switch off {focus~}", "[turn|switch] {focus~} off", "get out of {focus~}"]
+  focus.on: ["[start|enter|activate|open|begin|enable|use] {focus~} [on]", "turn|switch on {focus~}", "turn|switch {focus~} on", "go|switch [in] to|into {focus~}"]
+  focus.is: ["are you [still|now] in|on {focus~} [now]", "is {focus~} [still] on|active|running"]
+  pc.shutdown: ["shut down [this] computer|pc", "turn|switch|power|shut off [this] computer|pc", "turn|switch|shut [this] computer|pc off|down"]
+  pc.restart: ["restart|reboot [this] computer|pc"]
+  update.system: ["update|upgrade [whole|entire] system|computer|pc"]
+  update.full: ["fully|completely update|upgrade [whole|entire] system|computer|pc", "update|upgrade system|computer|pc fully|completely", update everything, "do|run a full|complete [system] update|upgrade [of] [system|computer|pc]", "give system|computer|pc a full|complete update|upgrade"]
+  window.new: ["[open|launch|start] [a] new|another {app~} window", "[open] one more {app~} window"]
+  window.focus: ["switch|go|change [back] to {app} [app|window]"]
+  app.close: ["close|quit {app} [app]"]
+  app.open: ["open|launch [up] {app} [app]"]
+  site.open: ["open|launch [up] {site}"]
+  game.start: ["open|launch|start|play|run [up] [game] {game} [game] [on steam]"]
+
+# Left out before a sentence is compared with the lines above.
+left_out: [please, jarvis, okay, sir, thanks, can you, could you, "no", now, i said, i want you to, i want to, you can, let s, for me, the, my]
+# What his ears write when he says it.
+heard_as: {skip again: [skip a git, skip a get, skip a gain], skip: [skipper, do i rescue, you rescue], update: [up date], upgrade: [up grade], shut down: [shutdown], pc: [p c]}
+# These are also things inside VS Code: which one he means is thought about.
+think_about: [files, terminal, code]
+
+# Actions the model hears of only when he speaks of them: every action more in its text costs it understanding elsewhere (the fourth word in actions.yaml).
+# All words of a line must be in the sentence, in any order; what the two just said counts too.
+hears_of:
+  there: ["click|clicks|clicked|clicking|press|pressed|pressing|scroll|scrolled|scrolling"]
+  full: ["update|upgrade full|fully|complete|completely|everything|kernel"]
+  new: ["new|another|extra window|windows -in", "one more window|windows"]
+  again: ["restart|restarts|restarted -docker|container|containers|computer|pc|yourself|jarvis|terminal|terminals|song|songs|music|game"]
+  reset: [reset|resets|resetting, "wipe|empty|clear|clean|delete|drop database|tables"]
+  focus: ["{focus~}"]
+  error: ["error|errors|problem|problems|bug|bugs|issue|issues|wrong|fails|failed|failing|crash|crashed|crashes|broke|broken terminal|terminals|console|backend|frontend|server|prisma|nest"]
+  list: ["add|adds|added|put|save|remove|removes|removed|delete|deleted|take|drop|kick playlist|playlists|{music} -did|was|have|is|why|when|how|which|what"]
+  about: ["what project|{project} for|about", "what does do project|{project}", "explain|describe|summarize|overview|purpose|goal project|{project}", "tell about project|{project}"]

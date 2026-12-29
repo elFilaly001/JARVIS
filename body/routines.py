@@ -44,7 +44,7 @@ def _save(rows):
 
 @does("routine.keep")
 def keep(what):
-    from brain import mind  # noqa: PLC0415  (the brain is loaded after the body)
+    from brain import orders  # noqa: PLC0415  (the brain is loaded after the body)
     from voice import name  # noqa: PLC0415
     short, _, order = what.partition(":")
     short, order = plain(short), " ".join(order.split()).strip(" .")
@@ -52,7 +52,7 @@ def keep(what):
         raise No("Say it like this, sir: when I say movie time, open Netflix.")
     if not set(short.split()) <= set(plain(heard.get("text", "")).split()):
         raise No("I'm not sure about the short name, sir. Say it once more?")
-    if len(short) < 4 or len(short.split()) > 6 or short in mind.REFLEX or name.answer(short) in ("yes", "no", "nod") or name.BYE.match(short) or name.NOTHING.match(short):
+    if len(short) < 4 or len(short.split()) > 6 or orders.fixed(short) or name.answer(short) in ("yes", "no", "nod") or name.BYE.match(short) or name.NOTHING.match(short):
         raise No(f"{short.capitalize()} means something else already, sir. Choose another name.")
     if _NEVER.search(order):
         raise No("I don't keep passwords, keys or numbers like that, sir.")

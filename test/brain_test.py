@@ -1,6 +1,7 @@
 """The rules of the brain that must hold whatever the model says. No model is needed: its answers are made up here.   python3 test/brain_test.py"""
 import http.server
 import json
+import math
 import os
 import re
 import sys
@@ -15,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 import score  # noqa: E402
 from body import common  # noqa: E402
-from brain import examples, habits, llm, mind  # noqa: E402
+from brain import examples, habits, llm, mind, orders  # noqa: E402
 from new import Hands  # noqa: E402
 
 
@@ -24,7 +25,7 @@ common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in
 
 class Brain(unittest.TestCase):
     def setUp(self):
-        thinks = unittest.mock.patch.dict(mind.SETTINGS, think_tokens=0)  # the forms of a test are counted; what he does in doubt has a test of its own
+        thinks = unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0)  # the forms of a test are counted; what he does in doubt has a test of its own
         thinks.start()
         self.addCleanup(thinks.stop)
         self.forms, self.answer, self.asked, self.yes = [], "Well.", [], True
@@ -40,8 +41,9 @@ class Brain(unittest.TestCase):
 
     def test_every_action_is_known_and_none_is_too_much(self):
         self.assertTrue(all(row[0] in ("free", "order", "ask", "own", "blocked") for row in mind.ACTIONS.values()))
-        self.assertLessEqual(len(mind.REFLEX), 30)
-        self.assertTrue(all(a in mind.ACTIONS for a in mind.SETTINGS["reflexes"]))
+        self.assertTrue(all(a in mind.ACTIONS for a in orders.LINES["at_once"]))
+        self.assertLessEqual(sum(map(len, orders.LINES["at_once"].values())), 50)  # a new wording is an example, not a line there
+        self.assertEqual({row[3] for row in mind.ACTIONS.values() if len(row) > 3} - {"fault"}, set(orders.LINES["hears_of"]))
         self.assertFalse([a for a in mind.ACTIONS if any(w in a for w in ("pay", "buy", "purchase", "bank"))])
         for row in self.him.examples.rows:
             for step in row["right"]:
@@ -140,7 +142,7 @@ class Brain(unittest.TestCase):
             self.assertEqual((self.hands.did, self.asked), ([("self.restart", "")], []), text)
         self.assertTrue(name.WHOLE.match("Restart yourself."))
         for text in ("restart the garage", "restart yourself in ten minutes", "restart Docker", "don't restart yourself"):
-            self.assertIsNone(self.him.reflex(text), text)
+            self.assertIsNone(self.him.quick(text), text)
 
     def test_praise_needs_no_answer(self):
         """27 December: "She's good." (that's good) was thought about for 30 seconds and got "Sure, sir."."""
@@ -338,8 +340,8 @@ class Brain(unittest.TestCase):
         self.assertIsNone(his.steps("open the garage project"))
         his.worked("closed it", steps)
         his.worked("close it", steps)
-        self.assertEqual((his.steps("closes it"), his.steps("the closed it")), (steps, None))
-        self.assertEqual([known._key(w) for w in ("skipped this", "stopped the music", "switches to chrome", "played a song", "plastic", "openers")], ["skip this", "stop the music", "switch to chrome", "play a song", "plastic", "openers"])
+        self.assertEqual((his.steps("closes it"), his.steps("it closed")), (steps, None))
+        self.assertEqual([orders.short(w) for w in ("skipped this", "stopped the music", "switches to chrome", "played a song", "plastic", "openers")], ["skip this", "stop music", "switch to chrome", "play a song", "plastic", "openers"])
 
     def test_a_click_on_another_name_is_asked(self):
         """28 December, on his own Spotify: for "Coldplay" the model called Adele right."""
@@ -497,7 +499,7 @@ class Brain(unittest.TestCase):
         self.order(("terminal.studio", "Taxi"))
         self.assertIn("Do you want me to", self.him.hear("run Prisma Studio"))
         self.assertTrue("studio" in mind.ONLY and not {"start", "stop", "open"} & mind.ONLY)
-        self.assertEqual(self.him.quick("skip again") or self.him.reflex("Skip again."), "music.next")
+        self.assertEqual(self.him.quick("Skip again."), [("music.next", "")])
 
     def test_a_new_window(self):
         """28 December: "Open a new VS Code window please", twice, and he only brought the old one to the front."""
@@ -522,7 +524,7 @@ class Brain(unittest.TestCase):
     def test_a_reflex_in_his_accent(self):
         """28 December: "paused" and "stopped the music" went to the model, three seconds instead of none."""
         for text, action in (("paused.", "music.pause"), ("stopped the music.", "music.pause"), ("skipped this music", "music.next"), ("Plays the music", "music.play"), ("played a song", None), ("don't stop the music", None), ("did you pause", None)):
-            self.assertEqual(self.him.reflex(text), action, text)
+            self.assertEqual(self.him.quick(text), action and [(action, "")], text)
         for text, whole in (("Pause.", True), ("stopped the music", True), ("go back to the previous song", True), ("play", False), ("stop", False), ("pause the video", False)):
             self.assertEqual(self.him.whole(text), whole, text)
 
@@ -570,7 +572,7 @@ class Brain(unittest.TestCase):
             self.assertTrue(self.him.whole(text), text)
         for text in ("open star", "start a new game", "play some music", "don't open cs2", "why did you open cs2", "close cs2", "play dark souls music", "start the garage project"):
             self.assertIsNone(self.him.quick(text), text)
-        self.assertEqual(mind.games_called(["Dark Souls II", "Dark Souls III"])["darksouls"], "")  # both fit: he asks
+        self.assertEqual(orders.games_called(["Dark Souls II", "Dark Souls III"], {})["darksouls"], "")  # both fit: he asks
 
     def test_a_click_by_name(self):
         """28 December, "make the clicks faster": 12 seconds of looking, 0.5 when the program tells it. Two real pages, public and not logged in."""
@@ -1407,7 +1409,7 @@ class Brain(unittest.TestCase):
             self.assertEqual(self.hands.did, [("music.next", "")], text)
             self.assertTrue(self.him.whole(text), text)
         for text in ("Skip the ad", "open the script", "what does this script do?", "skip two songs", "Don't skip this song", "the next tab", "script the garage", "subscribe"):
-            self.assertIsNone(self.him.reflex(text), text)
+            self.assertIsNone(self.him.quick(text), text)
 
     def test_the_error_in_a_terminal(self):
         """29 December: "What's the error in the back end?" read the open file, and "the first terminal" was only gone to."""
@@ -1423,8 +1425,9 @@ class Brain(unittest.TestCase):
         for text, step in (("Focus mode.", "on"), ("Jarvis, start focus mode, please.", "on"), ("turn on focus mode", "on"), ("turn focus mode on", "on"), ("Focused mode", "on"), ("go into focus mode", "on"),
                            ("Stop focus mode.", "off"), ("turn off focus mode", "off"), ("focus mode off", "off"), ("exit focus mode", "off"), ("leave the focus mode", "off")):
             self.assertEqual(self.him.quick(text), [(f"focus.{step}", "")], text)
-        for text in ("are you still in focus mode?", "Is focus mode on?", "Are you in focus mode?", "is focus mode still on", "are you selling J Jarvis? Are you selling Focus Moat?"):
+        for text in ("are you still in focus mode?", "Is focus mode on?", "Are you in focus mode?", "is focus mode still on"):
             self.assertEqual(self.him.quick(text), [("focus.is", "")], text)
+        self.assertNotIn("focus.is", self.him._hidden("are you selling J Jarvis? Are you selling Focus Moat?"))  # he thinks about it, and knows that there is such a thing
         for text in ("focus on Spotify", "Focus on the second terminal", "don't start focus mode", "what is focus mode?"):
             self.assertFalse(any(a.startswith("focus.") for a, _ in self.him.quick(text) or []), text)
 
@@ -1463,7 +1466,7 @@ class Brain(unittest.TestCase):
         import jarvis
         him, went = object.__new__(jarvis.Jarvis), []
         him.typing, him.must_stop, him.status, him._warm = False, lambda: False, unittest.mock.MagicMock(), lambda: None
-        him._keep, him.hands, him.mind = lambda *_: None, unittest.mock.Mock(recent=[1]), unittest.mock.Mock(instant=lambda t: t in ("Skip.", "Open Chrome."), _bare=lambda t: t)
+        him._keep, him.hands, him.mind = lambda *_: None, unittest.mock.Mock(recent=[1]), unittest.mock.Mock(instant=lambda t: t in ("Skip.", "Open Chrome."), quick=lambda t: None)
         him.converse = lambda text, strict=False: went.append((text, strict))
 
         def say(*said, music=False, sings=False):
@@ -1543,12 +1546,12 @@ class Brain(unittest.TestCase):
             jarvis.own_name()
             self.assertEqual([k for k in ("CLAUDECODE", "AI_AGENT", "CLAUDE_CODE_ENTRYPOINT", "SHOP") if k in os.environ], ["SHOP"])
 
-    def test_which_function_is_never_only_talk(self):
-        for before, text, step in (([], "what function caused the error in the back end?", ("terminal.error", "back end")), ([], "Which function caused the error?", ("terminal.error", "")), ([], "What function is that?", None), ([], "How do I fix it?", None),
-                                   (["terminal.error back end"], "Uh oh. Can you tell me what function is that?", ("error.more", "")), (["terminal.error"], "Show me that function.", ("error.more", "")), (["terminal.error"], "How do I fix it?", ("error.more", "")),
-                                   (["terminal.error"], "Open YouTube", ("site.open", "youtube")), (["terminal.error"], "open the file mailer", None), ([], "what's the error in this file?", None)):
+    def test_he_knows_of_the_error_he_read(self):
+        """No pattern hears "what function is that?" any more: he thinks about it, so he must know that there is an error to speak of (test/wordings.yaml, "talks")."""
+        for before, text, hears in (([], "what function caused the error in the back end?", {"terminal.error"}), ([], "What function is that?", set()), (["terminal.error back end"], "Uh oh. Can you tell me what function is that?", {"terminal.error", "error.more"}), (["terminal.error"], "How do I fix it?", {"terminal.error", "error.more"})):
             self.hands.recent = before
-            self.assertEqual(self.him.quick(text), step and [step], text)
+            self.assertEqual({"terminal.error", "error.more"} - self.him._hidden(text), hears, text)
+        self.assertEqual(self.him.quick("Open YouTube"), [("site.open", "youtube")])
 
     def test_the_function_an_error_came_from(self):
         """29 December: "What function is that?" explained a text selected in another window; and he wants VS Code to go there."""
@@ -1646,22 +1649,70 @@ class Brain(unittest.TestCase):
             self.assertFalse(jarvis._TO_HIM.search(text), text)
 
     def test_he_thinks_only_in_doubt(self):
-        """29 December: "instead of making him behave on each task make him think"."""
-        def got(*steps, kind="order", wrong=False):
-            return {"kind": kind, "wrong": wrong, "steps": [{"do": a, "what": w} for a, w in steps]}
-        for text, form, doubtful in (("open CS Two please, and close the door project.", got(("game.start", "Counter-Strike 2"), ("project.open", "Dor")), True), ("Okay, close this tab and activate it.", got(("tab.close", ""), ("tab.next", "")), True),
-                                     ("What is still missing in the director controller?", got(kind="question"), True), ("No, I said the garage", got(("project.open", "garage"), wrong=True), False), ("No, not that", got(wrong=True), True), ("he opens the door too", got(("app.open", "steam")), True),
-                                     ("what is a closure in JavaScript?", got(kind="question"), False), ("open the door project", got(("project.open", "Dor")), False), ("close this tab", got(("tab.close", "")), False), ("Thank you very much for that", got(kind="talk"), False)):
+        """29 December: "instead of making him behave on each task make him think", "without the hardcoding requests"; and always when he asks for several things at once."""
+        def got(*steps, kind="order", wrong=False, sure=1):
+            return {"kind": kind, "wrong": wrong, "sure": sure, "steps": [{"do": a, "what": w} for a, w in steps]}
+        sure = unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0.85)
+        sure.start()
+        self.addCleanup(sure.stop)
+        for text, form, doubtful in (("open the door project", got(("project.open", "Dor")), False), ("open the door project", got(("project.open", "Dor"), sure=0.6), True), ("is anything missing there?", got(kind="question", sure=0.6), True), ("what is a closure in JavaScript?", got(kind="question"), False),
+                                     ("search for Drake, play him", got(("music.search", "Drake"), ("music.play", "Drake")), True), ("No, I said the garage", got(("project.open", "garage"), wrong=True), False), ("No, not that", got(wrong=True), True), ("So it took a lot.", got(kind="noise"), False), ("So it took a lot.", got(kind="noise", sure=0.6), True), ("he opens the door too", got(("app.open", "steam")), True),
+                                     ("close this tab", got(("tab.close", "")), False), ("Thank you very much for that", got(kind="talk"), False)):
             self.assertEqual(bool(mind.doubt(form, text)), doubtful, text)
-        self.assertFalse(mind.doubt(got(kind="unclear"), "and then he said to me that", strict=True))  # talk in the room is not worth a thought
-        asked = []
+        self.assertFalse(mind.doubt(got(kind="unclear", sure=0.3), "and then he said to me that", strict=True))  # talk in the room is not worth a thought
+        asked, self.sure = [], 1
 
-        def form(messages, schema, tell=None, think=0):
-            asked.append(think)
-            return got(("window.close", "Dor") if think else ("project.open", "Dor"))
-        with unittest.mock.patch.object(mind.llm, "form", form), unittest.mock.patch.object(mind, "log"), unittest.mock.patch.dict(mind.SETTINGS, think_tokens=400):
-            self.him.hear("close the door project")
-        self.assertEqual((asked, self.hands.did), ([0, 400], [("window.close", "Dor")]))
+        def form(messages, schema, tell=None, certain=False):
+            asked.append("parts" if "said" in str(schema) else "")
+            return got(("window.close", "Dor"), sure=self.sure if asked[-1] else 0.5)
+        with unittest.mock.patch.object(mind.llm, "form", form), unittest.mock.patch.object(mind, "log"), unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0.85):
+            for text, thoughts in (("close the door project", ["", "parts"]), ("open CS Two please, and close the door project.", ["parts"])):  # several things: no quick answer that is only thrown away
+                asked.clear(), self.hands.did.clear()
+                self.him.hear(text)
+                self.assertEqual((asked, self.hands.did), (thoughts, [("window.close", "Dor")]))
+            self.sure = 0.5  # and still not sure after the thought: he asks, and a yes does it
+            self.hands.did.clear()
+            self.assertEqual((self.him.hear("Okay, close this tab and activate it."), self.hands.did), ("Do you want me to close Dor, sir?", []))
+            self.him.hear("yes")
+            self.assertEqual(self.hands.did, [("window.close", "Dor")])
+
+    def test_he_looks_when_he_cannot_answer(self):
+        """29 December: "What is still missing in the director controller?" got "I haven't read the file". He notices it himself, while he answers."""
+        order = {"meant": "", "kind": "order", "steps": [{"do": "file.read", "what": "director controller"}]}
+        question = {"meant": "", "kind": "question", "steps": []}
+        spoken = []
+        self.him.speak = lambda parts: spoken.append(" ".join(parts)) or spoken[-1]
+        with unittest.mock.patch.object(mind, "log"), unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0.85):
+            for pieces, forms, did, said in ((["LO", "OK"], [question, order], [("file.read", "director controller")], []), (["LOOK."], [question, question], [], ["Very well, sir."]), (["", "Look", " at the docs."], [question], [], ["Look at the docs."]), (["A closure."], [question], [], ["A closure."]),
+                                               (["I'll read it now, sir."], [question, order], [("file.read", "director controller")], []), (["I'll read it now, sir."], [question, question], [], ["Very well, sir."])):
+                self.hands.did.clear(), spoken.clear(), self.him.known.rows.clear()
+                self.forms[:], answers = list(forms), [pieces, []]
+                with unittest.mock.patch.object(mind.llm, "words", lambda *a, **k: (p for p in answers.pop(0))):
+                    self.him.hear("what is missing in the director controller")
+                self.assertEqual((self.hands.did, spoken, self.forms), (did, said, []), pieces)
+
+    def test_one_list_of_orders(self):
+        """How a line of orders.yaml is read, and that a name after "no" is thought about: it is a lesson."""
+        fits = lambda line, text: bool(orders._pattern(line).fullmatch(orders.short(text) + " "))
+        self.assertTrue(all(fits("open|launch [up] {app} [app]", t) for t in ("open Spotify", "Opened up the Spotify app, please.", "launch Spotify for me")))
+        self.assertFalse(any(fits("open|launch [up] {app} [app]", t) for t in ("close Spotify", "why open Spotify", "open")))
+        for text, step in (("No, I said skip.", [("music.next", "")]), ("No, open Spotify", None), ("I said close VS Code.", None), ("did you skip", None)):
+            self.assertEqual(self.him.quick(text), step, text)
+        self.assertEqual([self.him.orders.hears_of(t) for t in ("restart Taxi", "restart Docker", "fox mode please", "I like this song")], [{"again"}, set(), {"focus"}, set()])
+
+    def test_every_action_can_be_asked_about(self):
+        """29 December: "search" has no dot in its name, and a sentence that didn't sound like it ended in "Something went wrong in my head"."""
+        for action, row in mind.ACTIONS.items():
+            self.him.forget_talk()
+            self.forms[:] = []
+            for _ in range(4):
+                self.order((action, "Dor"))
+            self.him.hear("zzz qqq xxx vvv")
+
+    def test_how_sure_he_was(self):
+        piece = lambda token, sure=1.0: {"token": token, "logprob": math.log(sure)}
+        said = [piece('{"meant": "'), piece("open", 0.2), piece('", "kind": "'), piece("order", 0.9), piece('", "steps": [{"do": "'), piece("app", 0.7), piece(".open"), piece('", "what": "'), piece("steam", 0.3), piece('"}]}')]
+        self.assertEqual((llm.sure(said), llm.sure([])), (0.7, 1.0))  # his words for it and the name are not what decides
 
     def test_the_game_comes_last(self):
         self.order(("game.start", "Counter-Strike 2"), ("window.close", "Dor"))

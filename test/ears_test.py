@@ -10,7 +10,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
-from brain import mind  # noqa: E402
+from brain import mind, orders  # noqa: E402
 from new import Hands  # noqa: E402
 from voice import listen, speak  # noqa: E402
 
@@ -73,7 +73,7 @@ class Hears(unittest.TestCase):
         """27 December: a second of quiet after every order. Not for what closes something, however often it was said."""
         rows = {"open the garage project": ([["project.open", "garage"]], SOON + 2, 0), "close this window": ([["window.close", "current"]], 99, WHOLE_SECOND), "switch to chrome": (None, SOON + 2, 0)}
         self.addCleanup(setattr, self.him.known, "rows", self.him.known.rows)
-        self.him.known.rows = {words: {"steps": steps, "times": 2} for words, (steps, _, _) in rows.items() if steps}
+        self.him.known.rows = {orders.short(words): {"steps": steps, "times": 2} for words, (steps, _, _) in rows.items() if steps}
         for voice in ("bm_lewis", "af_heart"):
             for words, (_, most, least) in rows.items():
                 with self.subTest(voice=voice, words=words):
@@ -87,7 +87,7 @@ class Hears(unittest.TestCase):
             with self.subTest(voice=voice, words=words):
                 self.ears.mic = mic = Mic(voice, [words])
                 text = self.ears.phrase(mic.over, 5)
-                self.assertEqual(self.him.reflex(text), action, text)
+                self.assertEqual(self.him.quick(text), [(action, "")], text)
                 waited = mic.at - mic.last
                 self.assertTrue(waited <= SOON if soon else waited >= WHOLE_SECOND, f"{waited} pieces: {text}")
 
@@ -96,7 +96,7 @@ class Hears(unittest.TestCase):
         for voice, words, action in (("bm_lewis", "Jarvis, pause.", "music.pause"), ("af_heart", "Jarvis, pause.", "music.pause"), ("af_heart", "Jarvis, next song.", "music.next")):
             with self.subTest(voice=voice, words=words):
                 text, waited = self.hear(voice, words)
-                self.assertEqual(self.him.reflex(text or ""), action, text)
+                self.assertEqual(self.him.quick(text or ""), [(action, "")], text)
                 self.assertLessEqual(waited, WHOLE_SECOND, text)
         text, _ = self.hear("bm_lewis", "Jarvis.")
         self.assertEqual(text, "")

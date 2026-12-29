@@ -21,7 +21,7 @@ volume: [free, "volume of the whole computer", "percent, up, down, mute"]
 app.open: [free, "open an app, or start it", app]
 app.close: [free, "close or quit an app", app]
 window.focus: [free, "switch to a window that is open", app or window]
-window.close: [free, "close one window", "app or window; \"current\" for the one in front"]
+window.close: [free, "close one window, also the one of a project (close the Taxi project)", "project, app or window; \"current\" for the one in front"]
 window.minimize: [free, minimize a window, app or window]
 window.maximize: [free, maximize a window, app or window]
 window.previous: [free, back to the window before]
@@ -137,11 +137,11 @@ music.remove: [free, "take the song that plays out of one of his playlists", "th
 #   error = only when he speaks of an error or a problem in a terminal, a back end or a front end
 terminal.error: [free, "look into a terminal in VS Code and say which error it shows", "back end, front end, the number of the terminal, or last; empty = the one he looks at", error]
 #   fault = only for ten minutes after he read an error from a terminal
-error.more: [free, "say more about the error he just read from the terminal: which function, file or line it is, why it happens, how to fix it", "empty", fault]
+error.more: [free, "say more about the error he just read from the terminal: which function, file or line it is, show that function, why it happens, how to fix it", "empty", fault]
 #   focus = only when he says "focus mode"
-focus.on: [free, "start focus mode: listen without his name and watch the running projects", "empty", focus]
+focus.on: [free, "start, activate or turn on focus mode: listen without his name and watch the running projects", "empty", focus]
 focus.is: [free, "say whether focus mode is on", "empty", focus]
-focus.off: [free, "end focus mode", "empty", focus]
+focus.off: [free, "end, stop or turn off focus mode", "empty", focus]
 #   reset = only when he speaks of resetting or emptying something
 terminal.reset: [own, "prisma migrate reset: delete all data in the database of a project and build its tables anew", project, reset]
 #   again = only when he wants a project restarted

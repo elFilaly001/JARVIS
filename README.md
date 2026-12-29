@@ -289,6 +289,8 @@ After a change say "restart yourself". If the new code doesn't load, he keeps th
 | a new app or site | `apps:` or `sites:` in [body/settings.yaml](body/settings.yaml), and its name in the same list in [brain/settings.yaml](brain/settings.yaml) |
 | a new playlist | `music:` in the same two files |
 | another word for a name ("code" = VS Code) | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |
+| what he does at once, without thinking ("skip", "open Spotify") | [brain/orders.yaml](brain/orders.yaml). Its first lines say how a line is read |
+| he thinks too long, or too little | `sure_enough:` in [brain/settings.yaml](brain/settings.yaml) |
 | a new project | nothing: every folder in Documents is one |
 | a database he may start and stop | `docker:` in [body/settings.yaml](body/settings.yaml) |
 | when he learns, heat, limits of a job | [workshop/settings.yaml](workshop/settings.yaml) |

@@ -27,7 +27,7 @@ def wordings():
     with open(os.path.join(HERE, "wordings.yaml"), encoding="utf-8") as f:
         groups = yaml.safe_load(f)
     return [{"group": g, "say": r[0], "want": r[1], "before": (r[2] if len(r) > 2 else {}).get("before", []), "front": (r[2] if len(r) > 2 else {}).get("front", "chrome"),
-             "aside": hashlib.sha1(r[0].encode()).digest()[0] % 2 == 1} for g, rows in groups.items() for r in rows]
+             "aside": g != "talks" and hashlib.sha1(r[0].encode()).digest()[0] % 2 == 1} for g, rows in groups.items() for r in rows]
 
 
 def cases():

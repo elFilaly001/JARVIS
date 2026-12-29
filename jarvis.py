@@ -431,7 +431,7 @@ class Jarvis:
             return
         if offers and time.time() - self.offered < 120 and name.plain(text) == "yes":  # "Shall I look why?", and the yes comes late
             return self.converse(text)
-        if not mind.FOCUS.fullmatch(self.mind._bare(text)) and not _TO_HIM.search(text) and self.ears.sung():  # a long "uh" is a held note too
+        if not (self.mind.quick(text) or [("", "")])[0][0].startswith("focus.") and not _TO_HIM.search(text) and self.ears.sung():  # a long "uh" is a held note too
             return self._keep("(focus, you sang)", text)
         if not self.mind.instant(text) and (len(text.split()) < 3 or time.time() < self.deaf or music.sounds() or singing.lately()):
             return self._keep("(focus, left alone)", text)

@@ -1,6 +1,7 @@
 # Everything that can be set about Jarvis's brain.
 examples_shown: 6        # how many of the most similar earlier sentences the model sees with every request
-think_tokens: 400         # in doubt he thinks first, at most so long (400 = about 7 seconds); 0 = never
+sure_enough: 0.85         # he acts at once when he is this sure of himself (0 to 1), else he thinks first, about 2 seconds more; so he does with several things in one sentence. 0 = he never thinks first
+ask_below: 0.55           # still less sure than this after a thought: he asks "Do you want me to ...?" instead of guessing. 0 = he never asks for this reason
 talk_kept: 12            # how many lines of the conversation it sees
 rounds: 4                # decide, do, look at the result, decide again: at most this often for one request
 habit_days: 10           # after so many days without it, a habit counts only half. Smaller = he follows a change sooner
@@ -19,17 +20,4 @@ other_names:             # what he also calls them, and what speech-to-text make
   counter-strike 2: [cs2, cs 2, cs go, cs, cs two, counter strike]
   stardew valley: [stardew, star duvale, star do valet]
   dor: [door, dorbeck]
-
-# Exact orders that run at once, without the model. Never more than 30: a new wording is an example (examples.yaml), not a line here.
-reflexes:
-  music.next: [skip, skip again, skip this, skip this music, skip this song, next song]
-  music.pause: [pause, pause the music, stop the music]
-  music.play: [play, play the music, resume the music]
-  music.previous: [previous song, go back to the previous song]
-  music.louder: [volume up, louder]
-  music.quieter: [volume down, quieter]
-  self.quiet: [stop, stop talking, be quiet]
-  self.sleep: [go to sleep]
-  self.restart: [restart yourself]
-  time: [what time is it]
-polite: [please, jarvis, okay, sir, thanks, can you, could you, "no", now]   # left out before a sentence is compared with these
+  focus mode: [focused mode, focus moat, focus mod, fox mode, folks mode]
