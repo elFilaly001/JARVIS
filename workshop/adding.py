@@ -13,7 +13,7 @@ import re
 
 from body.common import read, read_json, write_json
 
-from . import site
+from . import mock, site
 from .cage import SETTINGS
 
 READY = f"{site.HERE}/start/parts"
@@ -23,10 +23,27 @@ PARTS = {  # {name: (how he says it, package of settings.yaml, ready file, what 
     "chart": (r"charts?|graphs?|diagrams?|donuts?|pie", "charts", "chart", f"""<Chart> from '@/components/site/chart' is ready, see its first lines for how to call it. bar = compare, line or area = over time, donut = parts of a whole, at most five. {_DATA}"""),
     "table": (r"(?:data ?)?tables?|spreadsheet", "tables", "data-table", f"""<DataTable> from '@/components/site/data-table' is ready with search, sorting and pages, see its first lines. Give it plain rows (strings and numbers) and only the columns somebody needs. {_DATA}"""),
     "calendar": (r"calendars?|agenda|schedule", "calendar", "calendar", f"""<Calendar> from '@/components/site/calendar' is ready, see its first lines. On a page everybody may open it never shows names or other private things: "taken" is enough. {_DATA}"""),
+    "navbar": (r"nav ?bars?|navigation(?: bar)?|top bars?", "", "navbar", """<Navbar> from '@/components/site/navbar' is ready, see its first lines."""),
+    "form": (r"(?<!log.in )(?<!login )forms?", "", "form", """<SendForm>, every kind of field, also in steps, from '@/components/site/form' is ready, see its first lines."""),
+    "toast": (r"toasts?|snack ?bars?", "", "toast", """useSay() from '@/components/site/toast' is ready, see its first lines."""),
+    "window": (r"drawers?|side panels?", "", "modal", """<Modal>, in the middle, from the side or from below, from '@/components/site/modal' is ready, see its first lines."""),
+    "tabs": (r"tabs?", "", "tabs", """<Tabs> from '@/components/site/tabs' is ready, see its first lines."""),
+    "menu of actions": (r"drop ?downs?|action menus?|context menus?", "", "action-menu", """<ActionMenu> from '@/components/site/action-menu' is ready, see its first lines."""),
+    "breadcrumbs": (r"bread ?crumbs?", "", "trail", """<Trail> from '@/components/site/trail' is ready, see its first lines."""),
+    "pages of a list": (r"paginations?|pagers?", "", "pager", f"""<Pager> from '@/components/site/pager' is ready, see its first lines. {_DATA}"""),
+    "tooltip": (r"tool ?tips?", "", "hint", """<Hint> from '@/components/site/hint' is ready, see its first lines."""),
+    "progress": (r"progress bars?", "", "progress", f"""<Progress> from '@/components/site/progress' is ready, see its first lines. {_DATA}"""),
+    "loading": (r"skeletons?|loading(?: screens?| states?)?|spinners?", "", "loading", """<Loading> from '@/components/site/loading' is ready, see its first lines."""),
+    "empty state": (r"empty (?:states?|screens?)", "", "empty", """<Empty> from '@/components/site/empty' is ready, see its first lines."""),
+    "search choice": (r"combo ?box(?:es)?|auto ?completes?", "", "finder", """<Finder> from '@/components/site/finder' is ready, see its first lines."""),
+    "numbers": (r"numbers|figures|kpis?|statistics|stats", "", "numbers", f"""<Numbers> from '@/components/site/numbers' is ready, see its first lines. {_DATA}"""),
+    "list to manage": (r"crud|manage\w*|admin list", "", "manage-list", f"""<ManageList> from '@/components/site/manage-list' is ready: a list with add, change and remove in windows, see its first lines. {_DATA}"""),
+    "form in a window": (r"pop-?ups?|modals?|dialogs?", "", "form-dialog", """<FormDialog> from '@/components/site/form-dialog' is ready: a button that opens a form over the page, see its first lines."""),
+    "side menu": (r"side ?(?:bar|menu)s?", "", "workspace", """<Workspace> from '@/components/site/workspace' is ready: the pages of an area at the side, see its first lines."""),
     "gallery": (r"galler(?:y|ies)|sliders?|carousels?|slideshows?", "gallery", "gallery", """<Gallery> from '@/components/site/gallery' is ready, its children are the slides. Its pictures are <Photo>."""),
     "photos": (r"photos?|pictures?|images?|icons?", "", "", """Real photos lie ready (see "Photos" above). A <Drawing> on the page is replaced by one of them, in the same place and size; its import goes. What stands on a photo must stay easy to read."""),
     "login": (r"log ?in|sign ?in|accounts?|regist\w+|sign ?up|members?", "", "", """The accounts are ready: login, register and logout from '@/lib/account-actions', noErrors from '@/lib/account-state', requireAccount() and currentAccount() from '@/lib/accounts', the texts in the group `account`. Never write a second login, never touch those files. The header shows "log in", or the name and a form with "log out"."""),
-    "questions": (r"questions|faq", "", "", """Questions that open: <details> and <summary> with Tailwind classes, the mark of the browser taken away and one of lucide-react in its place. Only questions this business can answer; an answer nobody knows is a [gap]."""),
+    "questions": (r"questions|faq|accordions?", "", "questions", """<Questions> from '@/components/site/questions' is ready, see its first lines. Only questions this business can answer; an answer nobody knows is a [gap]."""),
     "prices": (r"pric(?:e|es|ing)|plans|tarifs?", "", "", """Prices are never made up: a price he didn't say is a [gap]. Not three equal boxes: a list with lines, or a table to compare."""),
     "reviews": (r"reviews?|testimonials?", "", "", """Never make up a customer or what he said. Each text is a [gap] until he brings real ones."""),
     "search": (r"search(?: bar| box)?", "", "", """A form with method="get" and a labelled field `q`; the page reads searchParams and asks lib/data with LIKE and a value given as `?`. Nothing found: say so and show the way back."""),
@@ -54,8 +71,14 @@ def how(names, own):
     return "What he wants to add:\n" + "\n".join(rows) + "\nIt must look as if it had always been there: the same titles, space, lines and buttons as its neighbours. Give it a heading and only as many words as it needs.\n\n" if rows else ""
 
 
+def _of(sources):
+    """The packages these ready files call, in the version the base of a site has."""
+    text, base = "".join(read(p) for p in sources), read_json(f"{site.START}/package.json", {})["dependencies"]
+    return {n: base[n] for n in ("@base-ui/react", "lucide-react") if f"from '{n}" in text}
+
+
 def _needs(names):
-    return {n: v for k in names if PARTS[k][1] for n, v in SETTINGS["packages"][PARTS[k][1]].items()}
+    return {**{n: v for k in names if PARTS[k][1] for n, v in SETTINGS["packages"][PARTS[k][1]].items()}, **_of(p for k in names if PARTS[k][2] for p in site.behind(PARTS[k][2]).values())}
 
 
 def _pack(folder, needs):
@@ -88,15 +111,20 @@ def prepare(job, names, own):
         return
     english = read_json(f"{job.folder}/messages/en.json", {})
     for name in names:
-        if (ready := PARTS[name][2]) and not os.path.exists(f"{job.folder}/components/site/{ready}.tsx"):
-            job.place(f"components/site/{ready}.tsx", f"{READY}/{ready}.tsx")
-            job.placed.append((f"components/site/{ready}.tsx", f"{READY}/{ready}.tsx"))
+        for rel, source in (site.behind(PARTS[name][2]) if PARTS[name][2] else {}).items():
+            if not os.path.exists(f"{job.folder}/{rel}"):
+                job.place(rel, source)
+                job.placed.append((rel, source))
             english["parts"] = {**read_json(f"{READY}/texts.json", {}), **english.get("parts", {})}
     asked = read_json(f"{job.folder}/docs/plan.json", {})
     if "login" in names and not asked.get("login"):
         for rel in _LOGIN:
-            job.place(rel, f"{site.START}/{rel}")
-            job.placed.append((rel, f"{site.START}/{rel}"))
+            pretended = mock.of(job.folder)
+            if pretended and rel == "scripts/make-admin.mjs":
+                continue
+            ready = f"{mock.START}/{rel}" if pretended and rel == "lib/accounts.ts" else f"{site.START}/{rel}"
+            job.place(rel, ready)
+            job.placed.append((rel, ready))
         english["account"] = {**read_json(f"{site.START}/messages/en.json", {})["account"], **english.get("account", {})}
         asked["login"] = True
         asked["pages"] += [{"path": p, "does": d, "who": "everyone"} for p, d in (("/login", "Log in"), ("/register", "Make an account")) if p not in [x["path"] for x in asked["pages"]]]
@@ -107,16 +135,20 @@ def prepare(job, names, own):
 def settle(job):
     """The ready files as they were; one that nobody calls goes out again, and its package with it."""
     texts = {r: read(f"{job.folder}/{r}") for r in job.changes() if r.endswith((".tsx", ".ts")) and os.path.exists(f"{job.folder}/{r}")}
-    for rel, source in job.placed:
+    left = dict(job.placed)
+    def called(rel):
         name = os.path.splitext(os.path.basename(rel))[0]
-        if rel.startswith("components/") and not any(f"/{name}'" in t or f'/{name}"' in t for r, t in texts.items() if r != rel):
+        return any(f"/{name}'" in t or f'/{name}"' in t for r, t in texts.items() if r != rel)
+    while out := [r for r in left if r.startswith("components/") and not called(r)]:  # a window nobody opens takes its form with it
+        for rel in out:
+            left.pop(rel), texts.pop(rel, None)
             if os.path.exists(f"{job.folder}/{rel}"):
                 os.remove(f"{job.folder}/{rel}")
-            for k, (_, _, ready, _) in PARTS.items():
-                if ready == name:
-                    job.needs = {n: v for n, v in job.needs.items() if n not in _needs([k])}
-        else:
-            job.place(rel, source)
+    for rel, source in left.items():
+        job.place(rel, source)
+    names = {os.path.splitext(os.path.basename(r))[0] for r in left}
+    gone = [k for k, (_, _, ready, _) in PARTS.items() if ready and f"components/site/{ready}.tsx" in dict(job.placed) and ready not in names]
+    job.needs = {n: v for n, v in job.needs.items() if n not in _needs(gone) or n in _of(left.values())}
 
 
 def install(project, needs):

@@ -8,8 +8,9 @@ One part at a time. Before you write, read `brief.md`, `design.md` and the files
 
 ## What is there already. Call it, never change it
 - `lib/db.ts`: `all<T>(sql, ...values)`, `get<T>(...)`, `run(...)` → `{ id, changes }`, `together(() => ...)`, `isTaken(error)`. SQLite, synchronous.
-- `lib/accounts.ts`: `requireAccount()`, `requireAdmin()`, `currentAccount()` → `{ id, email, name, role }`. `lib/account-actions.ts`: `login`, `register`, `logout` for forms. `lib/account-state.ts`: `noErrors`.
+- `lib/accounts.ts`: `requireAccount()`, `requireStaff()`, `requireAdmin()`, `currentAccount()` → `{ id, email, name, role }` (role: 'user', 'staff' or 'admin'), `setStaff(email, works)` for the owner's page about who works there. `lib/account-actions.ts`: `login`, `register`, `logout` for forms. `lib/account-state.ts`: `noErrors`.
 - `components/site/`: `<Menu>` (links of the header; floats on a phone), `<Languages>`, `<Choice name label options={[{ value, label }]} defaultValue error />` (a list to choose from), `<Photo name="..." label={t('...')} focus="object-center" first className="absolute inset-0" />` (`first` for the one of the hero), `<Icon name="..." className="size-6" />`; the names that are there stand at the end of `design.md`, `<Reveal>` (comes in when scrolled to).
+- The READY PARTS of your order (forms, windows, lists, tabs, menus, messages) are built on Base UI (`@base-ui/react`). What none of them does you may build with Base UI yourself, in the colours of the theme; never write the keyboard and focus of a menu or a window by hand.
 - `i18n/navigation.ts`: `Link`, `redirect({ href, locale })`, `usePathname`, `useRouter`. ALWAYS these, never those of `next/link` and `next/navigation` (`notFound` is from `next/navigation`).
 - `app/[locale]/layout.tsx` draws `Header` and `Footer` of `components/site/header.tsx` and `footer.tsx`: those two are yours.
 
@@ -21,7 +22,7 @@ One part at a time. Before you write, read `brief.md`, `design.md` and the files
 ## Pages
 - Every page: `export default async function Page({ params }: { params: Promise<{ locale: string }> })`, first line `setRequestLocale((await params).locale as Locale)`.
 - A page that shows data that changes: `await connection()` from `next/server`.
-- For who is logged in: the first line is `const account = await requireAccount()`, in the page AND in every action it uses. The same with `requireAdmin()` for the owner. Every SELECT, UPDATE and DELETE of somebody's rows asks for `account_id = ?` with `account.id`.
+- For who is logged in: the first line is `const account = await requireAccount()`, in the page AND in every action it uses. The same with `requireStaff()` for who works there and `requireAdmin()` for the owner: they see everybody's rows. On a visitor's own page every SELECT, UPDATE and DELETE asks for `account_id = ?` with `account.id`.
 - Exactly one `<h1>`.
 
 ## Data: `lib/data/<thing>.ts`

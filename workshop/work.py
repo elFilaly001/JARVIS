@@ -52,7 +52,7 @@ def put_back(job, keep):
 
 def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None, rounds=None, watch=lambda step: None, repair=False):
     """`checks`: lines to run in the cage, or functions of the folder. What held the last time the same error came is shown with it."""
-    seconds, tools, said, wrong, was = 0, [], "", "", looks(job.folder)
+    seconds, tools, said, wrong, was, cuts = 0, [], "", "", looks(job.folder), 0
     number, last, tried, help_, source = 0, rounds or SETTINGS["rounds"], 0, "", ""  # tried: how often HE repaired this same error in vain
     today, before_now = f"Today is {time.strftime('%A %Y-%m-%d')}.\n", repairs.before(role)  # he thinks it is an older year, and tests with dates of then failed
     while number < last:
@@ -63,7 +63,7 @@ def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None,
             told = f"{today}{order() if callable(order) else order}{before_now}"  # a function: every round gets the files as they are then
             result = step.do(told if not wrong else f"{told}\n\nThis was tried already, the files are as that attempt left them. It still fails:\n\n{wrong}{repairs.known(wrong)}{help_}")
         seconds, said = seconds + result.seconds, result.said
-        tools += result.tools
+        tools, cuts = tools + result.tools, cuts + result.cuts
         if result.why == "you said stop":
             return Done(False, result.why, number, seconds, tools, said)
         before = wrong
@@ -78,6 +78,8 @@ def work(job, role, order, checks, keep=(), skills=None, tell=lambda what: None,
             tell(f"BACK (round {number}): {' '.join(wrong.split())[:400]}")
         if before and repairs.key(before) != repairs.key(wrong):  # that error is gone: worth remembering how
             repairs.keep(before, said, role, source if help_ else "")
+        if not wrong and cuts:  # his own way of dividing it is worth remembering
+            repairs.keep("Problem: an answer was cut off because it was too long, and nothing of it was kept", f"I divided the work: {'; '.join(f'{t} {w}'[:80] for t, w in result.tools if t in ('write', 'edit'))[:400]}", role)
         if not wrong:  # without checks there is only what happened to him
             return Done(bool(checks) or result.well, "" if checks else result.why, number, seconds, tools, said)
         same = before and repairs.key(before) == repairs.key(wrong)

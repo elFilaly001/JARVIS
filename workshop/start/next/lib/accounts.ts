@@ -13,7 +13,7 @@ run('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, account_id INT
 run('CREATE TABLE IF NOT EXISTS attempts (email TEXT NOT NULL, at INTEGER NOT NULL)')
 
 /** What the rest of the site may know about somebody. Only scripts/make-admin.mjs makes somebody an admin, no page can. */
-export type Account = { id: number; email: string; name: string; role: 'user' | 'admin' }
+export type Account = { id: number; email: string; name: string; role: 'user' | 'staff' | 'admin' }
 
 const COOKIE = 'session'
 const STAYS = 14 * 24 * 60 * 60 * 1000 // two weeks
@@ -73,9 +73,22 @@ export async function requireAccount(): Promise<Account> {
   return redirect({ href: '/login', locale: await getLocale() })
 }
 
+/** The same for who works there: staff, and the owner. For a visitor with an account the page isn't there. */
+export async function requireStaff(): Promise<Account> {
+  const account = await requireAccount()
+  if (account.role === 'user') notFound()
+  return account
+}
+
 /** The same for what only the owner of the site may see and do. For everybody else the page isn't there. */
 export async function requireAdmin(): Promise<Account> {
   const account = await requireAccount()
   if (account.role !== 'admin') notFound()
   return account
+}
+
+/** The owner says who works here, or no longer does: somebody who has registered with that address. False when nobody has. */
+export async function setStaff(email: string, works: boolean): Promise<boolean> {
+  await requireAdmin()
+  return run("UPDATE accounts SET role = ? WHERE email = ? AND role != 'admin'", works ? 'staff' : 'user', tidy(email)).changes === 1
 }

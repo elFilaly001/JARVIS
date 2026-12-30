@@ -3,7 +3,8 @@
 A model server can do more than chat for whoever asks (Ollama would delete models or download from the internet). So nothing is passed on as it comes:
 the request is read, only known fields are kept, and the model's name is written in here.
 
-`hold()` gives the model back to Jarvis at once: the answer that is being written is dropped and asked again after `release()`.
+`hold()` lets Jarvis go first: a question the model is still reading is dropped and asked again after `release()`, that costs nothing.
+An answer that is being written goes on beside him (user, 29 December: he talked while the texts of a site were written, and each time they began anew). With `talks: 1` it is dropped too.
 The cage only sees that it takes longer.
 """
 import http.client
@@ -18,6 +19,7 @@ from . import model as qwen
 
 FIELDS = ("messages", "tools", "tool_choice", "max_tokens", "stop", "response_format")
 BIGGEST = 30_000_000  # bytes of one request, pictures included
+ENOUGH = "\nI have thought enough for one answer. Now I write the first piece. What does not fit comes in my next answers, piece by piece.\n"  # his own voice, where the thinking ends
 WAIT = 5  # seconds between the signs of life while the model thinks
 
 
@@ -37,7 +39,8 @@ def clean(raw, model, think):
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refused("not a chat request") from exc
     kept["max_tokens"] = min(int(asked.get("max_tokens") or asked.get("max_completion_tokens") or 8192), 16384)
-    return {**kept, "model": model, "stream": True, "stream_options": {"include_usage": True}, "chat_template_kwargs": {"enable_thinking": bool(think)}}
+    limit = {"thinking_budget_tokens": min(qwen.SETTINGS["think_most"], kept["max_tokens"] // 2), "reasoning_budget_message": ENOUGH} if think else {}
+    return {**kept, **limit, "model": model, "id_slot": qwen.SETTINGS["talks"] - 1, "stream": True, "stream_options": {"include_usage": True}, "chat_template_kwargs": {"enable_thinking": bool(think)}}
 
 
 class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
@@ -64,12 +67,14 @@ class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
                 self.hold() if held else self.release()
             time.sleep(0.2)
 
-    def hold(self):
+    def hold(self, everything=qwen.SETTINGS["talks"] < 2):
         """Jarvis needs the model now."""
         self.free.clear()
         with self.lock:
             for line in self.asking:
-                line.cut()
+                if everything or not line.writing:
+                    line.dropped = True
+                    line.cut()
 
     def release(self):
         self.free.set()
@@ -91,7 +96,7 @@ class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
     def close(self):
         self.closed = True
-        self.hold()
+        self.hold(everything=True)
         self.free.set()
         self.shutdown()
         self.server_close()
@@ -104,7 +109,7 @@ class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 class _Line(http.client.HTTPConnection):
     """A call to the model that can be cut from another thread, also when the answer is already coming (http.client forgets the socket then)."""
-    wire = None
+    wire, writing, dropped = None, False, False
 
     def connect(self):
         super().connect()
@@ -182,8 +187,10 @@ class _Door(http.server.BaseHTTPRequestHandler):
                         continue  # Jarvis came in between
                     line.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
                     answer = line.getresponse()
-                    data = answer.read()
-                    if gate.free.is_set() and answer.status == 200 and b"[DONE]" in data[-40:]:
+                    data = b""
+                    while piece := answer.read1(65536):
+                        data, line.writing = data + piece, True  # the first piece comes when the question is read
+                    if not line.dropped and answer.status == 200 and b"[DONE]" in data[-40:]:
                         gate.count["answers"] += 1
                         got["answer"] = data
                         return
@@ -194,7 +201,7 @@ class _Door(http.server.BaseHTTPRequestHandler):
                     with gate.lock:
                         gate.asking.discard(line)
                     line.close()
-                if not gate.free.is_set():
+                if line.dropped or not gate.free.is_set():
                     gate.count["dropped"] += 1
                     continue
                 if (tries := tries + 1) >= 3:

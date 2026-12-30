@@ -1,5 +1,6 @@
 """The building line without the model: a stand-in puts a small finished site (test/judge) where the coder would write. No model, no graphics card, nothing in Documents.
 
+    .venv/bin/python test/build_test.py mocked     only the front end, with mocked data and no database (about a minute; may run beside the other)
     .venv/bin/python test/build_test.py            all: a new site from plan to folder, a change in a copy, undo, and three broken sites the judge must find (2 to 3 minutes, 4 processor cores)
 """
 import json
@@ -11,7 +12,8 @@ import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-os.sched_setaffinity(0, set(sorted(os.sched_getaffinity(0))[:4]))
+MOCK = "mocked" in sys.argv
+os.sched_setaffinity(0, set(sorted(os.sched_getaffinity(0))[4 * MOCK:4 + 4 * MOCK]) or os.sched_getaffinity(0))  # both at once don't get in each other's way
 from body import files, projects  # noqa: E402
 from workshop import build, photos, site  # noqa: E402
 from workshop.cage import Cage  # noqa: E402
@@ -59,6 +61,8 @@ def stand_in(job, role, order, checks, keep=(), skills=None, tell=None, rounds=N
     else:
         for part in ("lib", "components", "app"):
             shutil.copytree(f"{GOOD}/{part}", f"{at}/{part}", dirs_exist_ok=True)
+        if os.path.exists(f"{at}/lib/mock.ts"):
+            shutil.copytree(f"{ROOT}/test/judge-mock", at, dirs_exist_ok=True)
         put(f"{at}/lib/data/rules.test.ts", "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { addBooking } from './bookings.ts'\n\ntest('once', () => {\n  const b = { day: '2030-01-01', slot: '08:00', name: 'a', phone: '1' }\n"
             "  assert.equal(addBooking(b), true)\n  assert.equal(addBooking(b), false)\n})\n")
     build.put_back(job, keep)
@@ -79,6 +83,37 @@ def a_new_site():
     expect("the folder has the pages, the data, three languages and jarvis.md", all(os.path.exists(f"{at}/{f}") for f in ("jarvis.md", "lib/data/bookings.ts", "messages/ar.json", "docs/design.json", "node_modules", ".git")))
 
 
+MOCKED = {**ASKED, "name": "trial-mocked", "mock": True}
+MOCK_BROKEN = {
+    "the same thing sent six times": [("lib/data/bookings.ts", ", [['day', 'slot']])", ")")],
+    "a stranger who is not logged in can send it": BROKEN["a stranger who is not logged in can send it"]}
+
+
+def a_mocked_site():
+    """Only the front end (user, 29 December): no database anywhere, and the judge looks at the mocked rows as hard as at real ones."""
+    him = build.Site("trial-mocked", "a website for a garage, just the front end, mocked data, no database", "site")
+    him.plan(MOCKED)
+    him.open()
+    orders, do = [], him.do
+    him.do = lambda role, order, *a, **k: orders.append(order() if callable(order) else order) or do(role, order, *a, **k)
+    said = build._go(him, him.report)
+    at = f"{T}/documents/trial-mocked"
+    expect(f"mocked: he says it is ready: {said}", "is ready, sir" in said and "never be booked twice" in said)
+    expect(f"mocked: every step went well {him.notes}", not him.notes)
+    code = "".join(open(os.path.join(b, n), encoding="utf-8").read() for b, d, names in os.walk(at) if "node_modules" not in b and "/.git" not in b for n in names if n.endswith((".ts", ".tsx", ".mjs")))
+    expect("mocked: no database is in it", "node:sqlite" not in code and not os.path.exists(f"{at}/lib/db.ts") and "mocked-1234" in open(f"{at}/jarvis.md", encoding="utf-8").read())
+    expect("mocked: the coder is told in every order", all("HAS NO DATABASE" in o for o in orders if "Your order: " in o))
+    expect("mocked: empty rows and missing fields are seen", "no first rows" in _mock_says("[]") and "field phone" in _mock_says("[{ day: '', slot: '', name: '' }]"))
+    broken(at, MOCK_BROKEN, MOCKED, "mocked")
+    who_works_there(at, "mocked:")
+
+
+def _mock_says(rows):
+    at = tempfile.mkdtemp(dir=T)
+    put(f"{at}/lib/data/bookings.ts", f"const b = mock<Booking>('bookings', {rows}, [['day', 'slot']]) // name")
+    return build.mock.problem(at, ASKED["things"])
+
+
 def a_change():
     at, said = f"{T}/documents/trial-garage", []
     build.folders = projects.projects = lambda: {"trial-garage": at}
@@ -95,17 +130,88 @@ def a_change():
     expect("undo it takes it away again", not os.path.exists(page))
 
 
-def broken(source):
+def broken(source, mistakes=BROKEN, asked=ASKED, kind=""):
     def one(number, say, edits):
-        at = f"{T}/broken{number}"
+        at = f"{T}/broken{kind}{number}"
         shutil.copytree(source, at, symlinks=True, ignore=shutil.ignore_patterns(".next", ".trial"))
         for rel, old, new in edits:
             text = open(f"{at}/{rel}", encoding="utf-8").read()
             assert old in text, rel
             put(f"{at}/{rel}", text.replace(old, new))
-        found = build.try_out(at, ASKED)
+        found = build.try_out(at, asked)
         expect(f"the judge finds: {say}", any(say in p for p in found["problems"]))
-    jobs = [threading.Thread(target=one, args=(n, say, edits)) for n, (say, edits) in enumerate(BROKEN.items())]
+    jobs = [threading.Thread(target=one, args=(n, say, edits)) for n, (say, edits) in enumerate(mistakes.items())]
+    for j in jobs:
+        j.start()
+    for j in jobs:
+        j.join()
+
+
+WINDOW = {
+    "app/[locale]/book/form.tsx": """import { useTranslations } from 'next-intl'
+import { FormDialog } from '@/components/site/form-dialog'
+import { book } from './actions'
+
+export function BookForm({ day, slots }: { day: string; slots: string[] }) {
+  const t = useTranslations('book')
+  return <FormDialog open={t('time')} title={t('title')} hidden={{ day }} send={book} label={t('send')} steps={[{ title: t('time'), fields: ['slot'] }, { title: t('name'), fields: ['name', 'phone'] }]}
+    fields={[{ name: 'slot', label: t('time'), kind: 'choice', options: slots.map((slot) => ({ value: slot, label: slot })) }, { name: 'name', label: t('name'), required: true }, { name: 'phone', label: t('phone'), kind: 'tel', required: true }]} />
+}
+""",
+    "app/[locale]/book/actions.ts": """'use server'
+
+import { getTranslations } from 'next-intl/server'
+import { revalidatePath } from 'next/cache'
+import type { Sent } from '@/components/site/form'
+import { addBooking, slots } from '@/lib/data/bookings'
+
+export async function book(_: Sent, form: FormData): Promise<Sent> {
+  const t = await getTranslations('book')
+  const value = (key: string) => String(form.get(key) ?? '').trim()
+  const [day, slot, name, phone] = [value('day'), value('slot'), value('name').slice(0, 100), value('phone').slice(0, 40)]
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(day) || !slots.includes(slot) || !name || !phone) return { error: t('wrong') }
+  if (!addBooking({ day, slot, name, phone })) return { errors: { slot: t('taken') } }
+  revalidatePath('/', 'layout')
+  return { done: t('done') }
+}
+"""}
+
+
+def in_a_window(source):
+    """The same booking in a window, in two steps, made of the ready parts: the judge must reach it, find nothing wrong, and still find the planted mistake."""
+    at = f"{T}/window"
+    shutil.copytree(source, at, symlinks=True, ignore=shutil.ignore_patterns(".next", ".trial"))
+    for rel, text in WINDOW.items():
+        put(f"{at}/{rel}", text)
+    for rel, ready in site.behind("form-dialog").items():
+        shutil.copyfile(ready, f"{at}/{rel}")
+    for language in ASKED["languages"]:
+        path = f"{at}/messages/{language}.json"
+        put(path, json.dumps({**json.load(open(path, encoding="utf-8")), "parts": json.load(open(f"{site.READY}/texts.json", encoding="utf-8"))}))
+    planted = "is broken: the same thing sent six times"
+    second = threading.Thread(target=broken, args=(at, {planted: BROKEN[planted]}, ASKED, "window"))
+    second.start()
+    copy = f"{T}/window-good"
+    shutil.copytree(at, copy, symlinks=True)
+    found = build.try_out(copy, ASKED)
+    expect(f"a form in a window and in steps is tried and nothing is wrong: {found['problems']} {found.get('untested')}", not found["problems"] and not found.get("untested"))
+    second.join()
+
+
+def who_works_there(source, kind=""):
+    """A page for staff: they get in, and the judge sees when every visitor with an account does too (29 December: patients could have opened the page of the doctor)."""
+    asked = {**(MOCKED if kind else ASKED), "pages": [{**p, "who": "staff"} if p["path"] == "/bookings" else p for p in ASKED["pages"]]}
+    def one(guard):
+        at = f"{T}/{guard}{kind}"
+        shutil.copytree(source, at, symlinks=True, ignore=shutil.ignore_patterns(".next", ".trial"))
+        for rel in ("app/[locale]/bookings/page.tsx", "app/[locale]/bookings/actions.ts"):
+            put(f"{at}/{rel}", open(f"{at}/{rel}", encoding="utf-8").read().replace("requireAdmin", guard))
+        found = build.try_out(at, asked)["problems"]
+        if guard == "requireStaff":
+            expect(f"{kind} a page for who works there is tried and nothing is wrong: {found}", not found)
+        else:
+            expect(f"{kind} the judge finds: visitors on a page for staff", any("every account can open it" in p for p in found) and any("every visitor with an account can send it" in p for p in found))
+    jobs = [threading.Thread(target=one, args=(guard,)) for guard in ("requireStaff", "requireAccount")]
     for j in jobs:
         j.start()
     for j in jobs:
@@ -117,6 +223,7 @@ def he_learns():
     one, kept = object.__new__(build.Site), build.repairs.FILE
     found = lambda *problems: {"problems": list(problems), "tested": [], "untested": [], "pictures": []}
     trials, orders = [found("/book: crashes", "/: has 2 <h1>"), found("/: has 2 <h1>"), found()], []
+    one.asked = {}
     one.job, one.name, one.home, one.folder = None, "learner", f"{T}/learner", f"{T}/learner/work"
     os.makedirs(one.folder)
     put(f"{one.folder}/a.ts", "")
@@ -148,14 +255,17 @@ def the_parts():
     english = {**json.load(open(f"{at}/messages/en.json", encoding="utf-8")), "parts": json.load(open(f"{site.HERE}/start/parts/texts.json", encoding="utf-8"))}
     for language in asked["languages"]:
         put(f"{at}/messages/{language}.json", json.dumps(english))
-    for name in ("chart", "data-table", "calendar", "gallery"):
+    for name in site.KIT:
         shutil.copyfile(f"{site.HERE}/start/parts/{name}.tsx", f"{at}/components/site/{name}.tsx")
     shutil.copyfile(f"{ROOT}/test/parts/page.tsx", f"{at}/app/[locale]/page.tsx")
-    os.makedirs(f"{at}/.trial")
-    shutil.copyfile(f"{ROOT}/test/parts/parts.mjs", f"{at}/.trial/parts.mjs")
-    with Cage(at, browser=True, packages=True) as cage:
-        said = cage.run(["node", ".trial/parts.mjs"], 200)[1].strip()
-    expect(f"the ready parts sort, search, slide, and fit a phone and Arabic: {said[-600:]}", said.endswith("ALL WELL"))
+    shutil.copyfile(f"{ROOT}/test/parts/actions.ts", f"{at}/app/[locale]/actions.ts")
+    os.makedirs(f"{at}/.trial"), os.makedirs(f"{at}/app/[locale]/more")
+    shutil.copyfile(f"{ROOT}/test/parts/more.tsx", f"{at}/app/[locale]/more/page.tsx")
+    for what, script in (("sort, search, slide, and fit a phone and Arabic", "parts"), ("with forms, windows, menus and bars do what they should", "more")):
+        shutil.copyfile(f"{ROOT}/test/parts/{script}.mjs", f"{at}/.trial/{script}.mjs")
+        with Cage(at, browser=True, packages=True) as cage:
+            said = cage.run(["node", f".trial/{script}.mjs"], 200)[1].strip()
+        expect(f"the ready parts {what}: {said[-1500:]}", said.endswith("ALL WELL"))
 
 
 if __name__ == "__main__":
@@ -167,15 +277,20 @@ if __name__ == "__main__":
     photos.icon = lambda folder, words, name="": put(f"{folder}/public/icons/{photos.slug(words)}.svg", "<svg/>") or True
     build.llm.form = lambda messages, form, *a, **k: {name: json.loads(messages[1]["content"].split("\n\n", 1)[1])[name] for name in form["properties"]}
     try:
-        parts = threading.Thread(target=the_parts)
-        parts.start()
-        he_learns()
-        a_new_site()
-        together = threading.Thread(target=broken, args=(f"{T}/documents/trial-garage",))
-        together.start()
-        together.join()
-        a_change()
-        parts.join()
+        if MOCK:
+            a_mocked_site()
+        else:
+            parts = threading.Thread(target=the_parts)
+            parts.start()
+            he_learns()
+            a_new_site()
+            together = threading.Thread(target=broken, args=(f"{T}/documents/trial-garage",))
+            together.start()
+            in_a_window(f"{T}/documents/trial-garage")
+            together.join()
+            who_works_there(f"{T}/documents/trial-garage")
+            a_change()
+            parts.join()
     finally:
         shutil.rmtree(T, ignore_errors=True)
     print("\nAll as it should be." if not wrong else f"\n{len(wrong)} wrong.")

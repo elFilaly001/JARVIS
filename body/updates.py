@@ -5,9 +5,10 @@ import shlex
 import subprocess
 import time
 
-from .common import No, SETTINGS, STATE, asks, behind, busy, does, read, run
+from .common import No, SETTINGS, STATE, asks, behind, busy, does, later, log, read, run, write
 
 _LOG = f"{STATE}/update.log"
+_ASKED = f"{STATE}/morning-update"  # the day he last asked by himself
 _last = {"what": "", "said": "", "at": 0}
 _WHY = ((r"Could not get lock|dpkg frontend lock", "another update is using the package system, so wait for it"), (r"Temporary failure resolving|Could not resolve|Failed to fetch|unreachable", "it couldn't reach the download server"),
         (r"dpkg was interrupted", "an earlier install was interrupted. It needs sudo dpkg --configure -a in a terminal"), (r"No space left", "the disk is full"), (r"Not authorized|Request dismissed|Error executing command as another", "the password box was cancelled"), (r"remove is disabled", "a program would have to be removed for it, and I don't do that by myself"))
@@ -109,3 +110,29 @@ def status(_=""):
         text = read(_LOG)
         return f"It's still running, sir, {'installing now' if re.search(r'^(?:Unpacking|Setting up)', text, re.M) else 'downloading' if 'Get:' in text else 'and may be waiting for your password'}."
     return f"The update of {_last['what']} {_last['said']}, sir." if _last["what"] else "I haven't updated anything since I started, sir."
+
+
+def morning(early, now=None):
+    """The computer is on before the hour of `update_before`: he asks once that day whether to update everything. `early`: the day that was seen on in time, so an update that is still running only delays the question."""
+    now = now or time.localtime()
+    day = time.strftime("%Y-%m-%d", now)
+    if 5 <= now.tm_hour < SETTINGS["update_before"]:  # before five it is still last night
+        early = day
+    if early != day or read(_ASKED).strip() == day or running():
+        return early
+    try:
+        question = ask_full()
+    except No:  # another update began just now: in a minute again
+        return early
+    write(_ASKED, day)
+    log("MORNING asks for the full update")
+    later(question, full)
+    return early
+
+
+def watch():
+    """In the background. A game, a call or sleep needs no look here: what `later` keeps waits until they are over."""
+    early = ""
+    while SETTINGS["update_before"]:
+        early = morning(early)
+        time.sleep(60)

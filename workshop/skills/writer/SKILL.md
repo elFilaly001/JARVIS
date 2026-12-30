@@ -18,7 +18,7 @@ You decide what the site says, not how it looks. You read `plan.json` (what was 
 
 ## messages/en.json: every text of the site
 - Groups of texts, one for each page and thing: `{ "home": { "title": "...", "lead": "..." }, "book": { ... } }`. Two levels, never more. Names in camelCase.
-- Leave the group `account` as it is. In `site`: write `name` and `description` (one sentence for search engines), keep the others. The links of the menu go in a group `menu`.
+- Leave the groups `account` and `parts` as they are. In `site`: write `name` and `description` (one sentence for search engines), keep the others. The links of the menu go in a group `menu`.
 - Everything a visitor can read is in there: titles, paragraphs, labels, hints, buttons, the message after sending, EVERY error, and what an empty list says.
 - Something that changes goes in braces: `"booked": "See you on {day} at {time}."`
 

@@ -17,13 +17,15 @@ import threading
 import time
 
 from body import files, projects
+from body import flaws
 from body.common import DO, QUESTION, STATE, No, asks, behind, busy, does, later, launch, listed, log, making, read, read_json, write, write_json
+from body import flaws
 from body.common import projects as folders
 from body.memory import TASTE
 from brain import llm
 
 from . import job as jobs
-from . import adding, logo, photos, repairs, restyle, site
+from . import adding, logo, mock, photos, repairs, restyle, site
 from .cage import SETTINGS, Cage
 from .job import Job, Refused
 from .work import check, put_back, work
@@ -71,6 +73,8 @@ def progress():
 
 @does("build.stop")
 def stop(_=""):
+    if "flaws" in busy and "build" not in busy:
+        return flaws.stop()
     if not any(n in busy for n in ("build", "learn")):
         raise No("I'm not building anything, sir.")
     _now["stopped"] = True
@@ -147,10 +151,15 @@ class Work:
 def try_out(folder, asked):
     """Opens the site in a real browser, inside the cage. What was found: {"problems", "tested", "untested", "pictures"}."""
     shutil.rmtree(f"{folder}/.trial", ignore_errors=True)
-    write(f"{folder}/.trial/plan.json", json.dumps({"login": asked["login"], "pages": asked["pages"], "languages": asked["languages"], "rules": [{"say": r["say"], "table": r["table"], "fields": r["once"]} for r in asked["rules"]]}))
+    write(f"{folder}/.trial/plan.json", json.dumps({"login": asked["login"], "pages": asked["pages"], "languages": asked["languages"], "rules": [{"say": r["say"], "table": r["table"], "fields": r["once"]} for r in asked["rules"]], "mock": bool(asked.get("mock"))}))
     with Cage(folder, browser=True, packages=True) as cage:
         well, out = cage.run(["node", "/opt/trial/trial.mjs"], 900)
     return read_json(f"{folder}/.trial/found.json", {}) or {"problems": [f"the trial broke off: {out.strip()[-600:]}"], "tested": [], "untested": [], "pictures": []}
+
+
+def _testable(rules):
+    """What a test of lib/data can show. Who may open a page is tried in the browser, and what happens with passwords and links belongs to the accounts."""
+    return [r["say"] for r in rules if not r["once"] and r.get("held", "data") == "data"]
 
 
 # ---- a new site ----
@@ -160,7 +169,7 @@ class Site(Work):
     def plan(self, asked):
         parts = [p for p in asked["pages"] if p["path"] not in ("/", "/login", "/register")]
         self.steps = [{"do": "set up", "say": "setting up the project"}, {"do": "brief", "say": "writing the texts"}, {"do": "design", "say": "designing the pages"},
-                      *([{"do": "data", "say": "making the database"}] if asked["things"] else []), *([{"do": "rules", "say": "testing the rules"}] if asked["things"] and any(not r["once"] for r in asked["rules"]) else []), {"do": "frame", "say": "building the home page"},
+                      *([{"do": "data", "say": "making the mocked data" if asked.get("mock") else "making the database"}] if asked["things"] else []), *([{"do": "rules", "say": "testing the rules"}] if asked["things"] and _testable(asked["rules"]) else []), {"do": "frame", "say": "building the home page"},
                       *([{"do": "accounts", "say": "building the login"}] if asked["login"] else []), *({"do": "page", "say": f"building the page {p['path']}", "path": p["path"]} for p in parts),
                       {"do": "words", "say": "translating"}, {"do": "trial", "say": "trying every page and form"}, {"do": "hand over", "say": "bringing it to your projects"}]
         shutil.rmtree(self.home, ignore_errors=True)
@@ -191,12 +200,12 @@ class Site(Work):
 
     def _brief(self, step):
         done = self.do("writer", "Read plan.json. Write brief.md, then all texts of the site into messages/en.json (it holds some already: keep those, change site.name and site.description). Touch no other file.",
-                       [lambda folder: site.brief_problem(folder, self.said)])
+                       [site.keep_texts, lambda folder: site.brief_problem(folder, self.said)])
         self.share("brief.md")
         return "" if done.well else done.why
 
     def _design(self, step):
-        done = self.do("designer", "Read plan.json, brief.md, messages/en.json and taste.md. Write design.json and design.md. Touch no other file.", [site.design_problem])
+        done = self.do("designer", site.kit(self.folder, whole=False) + "Read plan.json, brief.md, messages/en.json and taste.md. Write design.json and design.md; say there which page uses which ready part. Touch no other file.", [site.design_problem])
         if site.design_problem(self.folder, taste=False):
             raise Refused(f"the design did not work out: {done.why[:200]}")  # without colours nothing can be built
         self.share("design.md", "design.json")
@@ -208,22 +217,23 @@ class Site(Work):
         self.share("design.md")
         return "" if done.well else done.why
 
-    _code = [["tsc", "--noEmit"], site.code_problem]
+    _code = [site.keep_texts, ["tsc", "--noEmit"], site.code_problem]
     _rule_tests = ["bash", "-c", "DATABASE_FILE=:memory: node --test lib/data/*.test.ts"]  # an empty database every time
 
     def _given(self, more=()):
         """The files every step needs, handed over with the order. Opening them one by one cost more time than writing the page (50 answers for /book)."""
-        always = ["plan.json", "brief.md", "design.md", "app/globals.css", "i18n/navigation.ts", "lib/db.ts", "lib/accounts.ts", "components/site/menu.tsx", "app/[locale]/layout.tsx", "components/ui.tsx", "components/site/header.tsx", "app/[locale]/page.tsx"]
+        ready = site.kit(self.folder)
+        always = ["plan.json", "brief.md", "design.md", "app/globals.css", "i18n/navigation.ts", "lib/mock.ts" if self.asked.get("mock") else "lib/db.ts", "lib/accounts.ts", "components/site/menu.tsx", "app/[locale]/layout.tsx", "components/ui.tsx", "components/site/header.tsx", "app/[locale]/page.tsx"]
         data = sorted(r for r in jobs.files(self.folder) if r.startswith("lib/data/") and not r.endswith(".test.ts"))
         names, text = dict.fromkeys([*always, *data, *more, "messages/en.json"]), "The files you need, as they are now:\n\n"
         for rel in names:  # what never changes stands first: the model remembers a beginning it has read before
             if os.path.isfile(f"{self.folder}/{rel}") and len(text) + len(one := read(f"{self.folder}/{rel}")) < 60000:
                 text += f"===== {rel}\n{one.rstrip()}\n\n"
         others = [r for r in jobs.files(self.folder) if r not in names and not r.startswith((".trial", "data/", "app/fonts/"))]
-        return text + f"===== end of the files\nAlso there: {', '.join(others)}\nDon't open the files above again, open only what isn't here.\n\nYour order: "
+        return text + f"===== end of the files\nAlso there: {', '.join(others)}\nDon't open the files above again, open only what isn't here.\n\n{ready}Your order: "
 
     def _coder(self, order, checks=None, rounds=None, repair=False, more=()):
-        done = self.do("coder", lambda: self._given(more() if callable(more) else more) + order + _END, checks or self._tests(), CODER, rounds, repair)
+        done = self.do("coder", lambda: self._given(more() if callable(more) else more) + (mock.HOW if self.asked.get("mock") else "") + order + _END, checks or self._tests(), CODER, rounds, repair)
         self.said = done.said
         with open(f"{self.home}/said.txt", "a", encoding="utf-8") as f:  # what he thinks he did: only to look back at
             f.write(f"--- {time.strftime('%H:%M')} {'well' if done.well else 'NOT well'}, round {done.rounds}\n{done.said[:3000]}\n{done.why[:1500]}\n")
@@ -233,6 +243,10 @@ class Site(Work):
         return [*self._code, *([self._rule_tests] if self.job and any(n.endswith(".test.ts") for n in jobs.files(self.folder)) else [])]
 
     def _data(self, step):
+        if self.asked.get("mock"):
+            return self._coder("Build only the mocked data of this site: one file lib/data/<table>.ts for every entry of `things` in plan.json, with exactly those fields, and the functions the pages of brief.md will need. "
+                               "Every rule of plan.json with `once` stands in the last part of mock(); the other rules are looked at in the function that saves. No pages yet, no tests, and nothing tried out by hand: when `tsc --noEmit` says nothing, you are done.",
+                               [*self._code, lambda folder: mock.problem(folder, self.asked["things"])])
         return self._coder("Build only the data of this site: one file lib/data/<table>.ts for every entry of `things` in plan.json, with exactly those tables and columns, and the functions the pages of brief.md will need "
                            "(add, list, change, remove, and which choices are still free). Every rule of plan.json with `once` is held by a UNIQUE index on exactly those columns; the other rules are looked at in the function that saves. "
                            "account_id is a plain INTEGER NOT NULL, without REFERENCES: the table of the accounts belongs to lib/accounts.ts. "
@@ -242,7 +256,7 @@ class Site(Work):
 
     def _rules(self, step):
         """Only for what code can't see. "Never twice" is held by the database (data.mjs looks), and the trial sends it six times at once."""
-        rules = [r["say"] for r in self.asked["rules"] if not r["once"]]
+        rules = _testable(self.asked["rules"])
         if not rules:
             return ""
         return self._coder("Write lib/data/rules.test.ts, with node:test and node:assert/strict: one short test for each rule below, and nothing else. It saves one value the rule allows and one it forbids. "
@@ -252,19 +266,25 @@ class Site(Work):
                            [*self._code, self._rule_tests])
 
     def _frame(self, step):
-        return self._coder("Build the frame and the first page, exactly as design.md says: components/ui.tsx (the buttons, fields and headings every page will use), components/site/header.tsx (the name, <Menu> with the links to the pages everyone may see, <Languages>"
-                           + (", and at the end log in, or the name and log out from currentAccount(), and the owner's page for an admin" if self.asked["login"] else "") + "), components/site/footer.tsx, and app/[locale]/page.tsx. Links to pages that come later are fine. Touch no other page.",
+        return self._coder("Build the frame and the first page, exactly as design.md says: components/ui.tsx (the buttons, fields and headings every page will use), components/site/header.tsx (<Navbar> in the kind that suits the design, or your own bar with <Menu>: the name, the links to the pages everyone may see, <Languages>"
+                           + (", and at the end log in, or the name and log out from currentAccount(), and by currentAccount()'s role the pages for who works there ('staff') and for the owner ('admin'), where the plan has them" if self.asked["login"] else "") + "), components/site/footer.tsx, and app/[locale]/page.tsx. " + self._wished("/") + "Links to pages that come later are fine. Touch no other page.",
                            more=[r for r in jobs.files(self.folder) if r.startswith("components/site/")],
                            checks=[*self._tests(), lambda folder: "" if not self.asked["login"] or "logout" in read(f"{folder}/components/site/header.tsx") else "components/site/header.tsx: who is logged in can't log out. Beside the name: <form action={logout}> with a button, logout from '@/lib/account-actions'"])
 
+    def _wished(self, *paths):
+        """What he asked for on these pages, in the words of the plan."""
+        wishes = [w for p in self.asked["pages"] if p["path"] in paths for w in p.get("wishes", ())]
+        return f"All of this must really work there: {'; '.join(wishes)}. " if wishes else ""
+
     def _accounts(self, step):
         return self._coder("Build app/[locale]/login/page.tsx and app/[locale]/register/page.tsx with their forms in components/site/account-forms.tsx, as design.md says and in the same look as the rest. "
-                           "The actions are ready: login, register and logout from '@/lib/account-actions', noErrors from '@/lib/account-state', texts in the group `account`. Touch no other page.", more=("lib/account-actions.ts", "lib/account-state.ts"))
+                           "The actions are ready: login, register and logout from '@/lib/account-actions', noErrors from '@/lib/account-state', texts in the group `account`. " + self._wished("/login", "/register") + "Touch no other page.", more=("lib/account-actions.ts", "lib/account-state.ts"))
 
     def _page(self, step):
         page = next(p for p in self.asked["pages"] if p["path"] == step["path"])
-        who = {"everyone": "Everybody may open it.", "account": "Only who is logged in: requireAccount() first, in the page and in every action, and only his own rows.", "admin": "Only the owner of the site: requireAdmin() first, in the page and in every action."}[page["who"]]
-        return self._coder(f"Build the page {page['path']}: app/[locale]{page['path']}/page.tsx with what belongs to it (actions.ts, its form), as brief.md and design.md say. {page['does']}. {who} "
+        who = {"everyone": "Everybody may open it.", "staff": "Only who works there: requireStaff() first, in the page and in every action. They work together, so everybody there sees the same rows.", "account": "Only who is logged in: requireAccount() first, in the page and in every action, and only his own rows.", "admin": "Only the owner of the site: requireAdmin() first, in the page and in every action."}[page["who"]]
+        return self._coder(f"Build the page {page['path']}: app/[locale]{page['path']}/page.tsx with what belongs to it (actions.ts, its form), as brief.md and design.md say. {page['does'].rstrip('. ')}. {who} "
+                           + self._wished(page["path"]) +
                            "Use the functions of lib/data and the parts of components/ui.tsx. Leave the other pages as they are." + _lessons(self.folder, f"form action {page['does']}"), more=lambda: self._about_pages([page["path"]]))
 
     def _words(self, step):
@@ -361,6 +381,8 @@ class Site(Work):
         if wrong := check(self.job, self._tests()):  # the very files he gets
             found["problems"].append(f"the finished site does not compile: {' '.join(wrong.split())[:300]}")
         made = [r for r in jobs.files(self.folder) if not r.startswith((".trial/", "data/", "taste.md")) and not jobs.SECRET.search(r) and (not jobs.UNTOUCHED.search(r) or os.path.exists(f"{self.base}/{r}"))]
+        spare = site.unused(self.folder)
+        made = [r for r in made if r not in spare]
         aside = {"brief.md", "design.md", "design.json", "plan.json"}
         for rel in made:
             to = f"{target}/{'docs/' if rel in aside else ''}{rel}"
@@ -379,16 +401,16 @@ class Site(Work):
     def about(self, found):
         """jarvis.md: the memory of the project, one screen, in plain words."""
         a, design = self.asked, read_json(f"{self.folder}/design.json", {})
-        who = {"everyone": "", "account": " (only who is logged in)", "admin": " (only you)"}
+        who = {"everyone": "", "account": " (only who is logged in)", "staff": " (only who works there)", "admin": " (only you)"}
         gaps = sorted(set(re.findall(r"\[[^\]\n]{3,60}\]", read(f"{self.folder}/messages/en.json").split("{", 1)[-1])))[:12]
         brief_open = re.search(r"## Open\b[^\n]*\n(.*?)(?=\n#|\Z)", read(f"{self.folder}/brief.md"), re.S)
         rows = [f"# {a['name']}", "", a["business"], "", "## Pages", *(f"- `{p['path']}` {p['does']}{who[p['who']]}" for p in a["pages"]), "",
                 *(["## What it keeps", *(f"- {t['table']}: {', '.join(t['fields'])}" for t in a["things"]), ""] if a["things"] else []),
-                *(["## Rules", *(f"- {r['say']}" + (f" (held by the database: {', '.join(r['once'])} only once)" if r["once"] else "") for r in a["rules"]), ""] if a["rules"] else []),
+                *(["## Rules", *(f"- {r['say']}" + (f" (held by the {'mocked data' if a.get('mock') else 'database'}: {', '.join(r['once'])} only once)" if r["once"] else "") for r in a["rules"]), ""] if a["rules"] else []),
                 "## Design", f"- {design.get('look', '')}", f"- The idea: {design.get('idea', '')}", "- Colours and letters: `docs/design.json`. Pages: `docs/design.md`.", "",
-                "## How to start", "- `pnpm dev`, then http://localhost:3000. The database is the file `data/app.db`, it makes itself.",
-                *(["- To see what comes in, you must be the owner: register on the site, then `node scripts/make-admin.mjs your@email`"] if a["login"] else []), "",
-                "## How it is built", "- Next.js, Tailwind classes, SQLite of Node. Texts in `messages/en.json`; the other languages are made from it.", "- Fixed code, not to be changed: `lib/db.ts`" + (", `lib/accounts.ts`" if a["login"] else "") + ", `components/site/menu.tsx`.", "",
+                "## How to start", "- `pnpm dev`, then http://localhost:3000. " + ("There is no database: the data is mocked in `lib/data`, and after a restart the first rows are back." if a.get("mock") else "The database is the file `data/app.db`, it makes itself."),
+                *(["- The accounts are pretended: user@example.com, staff@example.com and admin@example.com, password mocked-1234. Never put this online."] if a["login"] and a.get("mock") else ["- To see what comes in, you must be the owner: register on the site, then `node scripts/make-admin.mjs your@email`", *(["- Who works there registers too, then `node scripts/make-admin.mjs their@email staff`"] if any(p["who"] == "staff" for p in a["pages"]) else [])] if a["login"] else []), "",
+                "## How it is built", "- Next.js, Tailwind classes, " + ("mocked data (`lib/mock.ts`), no database: a real back end takes over in `lib/data`" if a.get("mock") else "SQLite of Node") + ". Texts in `messages/en.json`; the other languages are made from it.", "- Fixed code, not to be changed: `lib/mock.ts`" if a.get("mock") else "- Fixed code, not to be changed: `lib/db.ts`" + (", `lib/accounts.ts`" if a["login"] else "") + ", `components/site/menu.tsx`.", "",
                 "## Still open", *(f"- Fill in: {g}" for g in gaps), *(line for line in (brief_open[1].strip().splitlines() if brief_open else []) if line.startswith("- ")),
                 *(f"- Not right yet: {' '.join(p.split())[:220]}" for p in found["problems"][:6]), *(f"- Not tried: {u}" for u in found["untested"])]
         return "\n".join(rows) + "\n"
@@ -470,8 +492,18 @@ def next_order():
         later(str(why))
 
 
+_back = {}  # what he was asked about a new site, and the whole order it belongs to
+
+
+def _ask_back(said, question):
+    _back.update(said=said, question=question, at=time.time())
+    raise No(question)
+
+
 def _planned(what):
     said = " / ".join(dict.fromkeys(filter(None, (files.heard["text"], what))))
+    if _back and time.time() - _back["at"] < 600 and said != _back["said"]:  # his answer alone ("Yes, with accounts.") would be a new order, and the first one forgotten
+        said = f"{_back['said']}\nYou asked him: {_back['question']}\nHe answered: {said}\n(If that is no answer but another website, only the last one counts.)"
     if said not in _asked:
         _asked.clear()
         _asked[said] = site.plan(said)
@@ -482,11 +514,11 @@ def _planned(what):
 def ask_site(what):
     _free(("build.site", what))
     said, asked = _planned(what)
-    if asked["ask"] and not asked.get("was asked"):
+    if asked["ask"] and not asked.get("was asked") and "\nYou asked him: " not in said:
         asked["was asked"] = True
-        raise No(" ".join(asked["ask"]))
+        _ask_back(said, " ".join(asked["ask"]))
     if os.path.lexists(f"{DOCUMENTS}/{asked['name']}"):
-        raise No(f"There is a project called {asked['name']} already, sir. What shall I call the new one?")
+        _ask_back(said, f"There is a project called {asked['name']} already, sir. What shall I call the new one?")
     return _sure(_site_said(asked))
 
 
@@ -498,6 +530,7 @@ def _site_said(asked):
 def build_site(what):
     _free()
     said, asked = _planned(what)
+    _back.clear()
     him = Site(asked["name"], said, "site")
     if "logo" in said.lower() and (mark := logo.find(asked["name"])):  # he spoke of it, and there is one with the name of the site
         asked.update({"logo file": mark, "logo": logo.colours(mark)})
@@ -521,6 +554,13 @@ def _start(him):
 GO_ON = f"{STATE}/go_on"  # he restarted himself while he was building: then nobody has to say yes once more
 
 
+def _how_far(steps):
+    """How far a job really is (29 December: "why does he tell me the dor copy website is half done ?????", and there was no page yet)."""
+    pages = [s for s in steps if s["do"] in ("frame", "page", "accounts")]
+    ready = sum(bool(s.get("done")) for s in pages)
+    return f"{ready} of {len(pages)} parts with pages are built" if ready else "there is no page yet"
+
+
 def unfinished():
     """After a restart: a job that was in the middle. He is asked whether it shall go on."""
     asked_already = os.path.exists(GO_ON) and time.time() - os.path.getmtime(GO_ON) < 600
@@ -534,7 +574,7 @@ def unfinished():
             if asked_already:
                 _start(him)
                 return
-            later(f"The {name.replace('-', ' ')} website is half done, sir. Shall I go on with it?", lambda him=him: _start(him))
+            later(f"The {name.replace('-', ' ')} website isn't finished, sir: {_how_far(was['steps'])}. Shall I go on with it?", lambda him=him: _start(him))
             return
 
 

@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 
 from . import apps, clipboard, keys, names, windows
-from .common import No, SETTINGS, STATE, behind, does, flat, launch, log, number, read_json, run, until, write_json
+from .common import No, SETTINGS, STATE, behind, does, flat, launch, log, number, read_json, run, same_sound, until, write_json
 
 SONGS = f"{STATE}/songs.json"  # the songs Spotify has played here: {id: {title, artist, at}}
 _FORMAT = "{{status}}\t{{mpris:trackid}}\t{{xesam:title}}\t{{xesam:artist}}"
@@ -78,6 +78,24 @@ def _find(said):
     return saved[near[0]] if near else None
 
 
+def artist(said):
+    """The artist he has heard here whose name sounds like this, or "". A song or a playlist of that name goes first."""
+    said = re.sub(r"^(?:(?:a |any |some )?(?:song|music|something|anything)s? (?:by|from|of) |some )", "", _alone(said).strip(), flags=re.I)
+    if not _words(said) or _find(said):
+        return ""
+    known = {a.strip() for s in read_json(SONGS, {}).values() for a in (s["artist"], *s["artist"].split(",")) if a.strip()}
+    best = max(known, key=lambda name: same_sound(said, name), default="")
+    return best if best and same_sound(said, best) else ""
+
+
+def _by(name):
+    """A song by this artist that he has heard here, the one he hasn't heard for longest: (title, address)."""
+    now = (playing() or {}).get("id")
+    mine = [(s["at"], s["title"], key) for key, s in read_json(SONGS, {}).items() if name in (s["artist"], *(a.strip() for a in s["artist"].split(",")))]
+    _, title, key = min([m for m in mine if m[2] != now] or mine)
+    return title, f"spotify:track:{key}"
+
+
 def _alone(what):
     """"Helicopter in Iris War Iris" -> "Helicopter": the song alone, when what stands behind it is one of his saved playlists."""
     m = re.match(r"(.+?) (?:in|from|on) (?:the |my )?(.+?)(?: playlist)?$", what.strip(), re.I)
@@ -101,11 +119,12 @@ def play(what):
         if not click.play_song(lambda things: names.liked(things)):
             raise No("I opened your liked songs, sir, but I couldn't start them.")
         return ""
-    if not (hit := _find(what)):
+    hit = _find(what) or (_by(name) if (name := artist(what)) else None)
+    if not hit:
         search(what)
         if not re.search(r"\b(?:album|playlist)\b", what, re.I) and click.play_song(lambda things: names.song(_ways(what), things, _words, _bare)):
             return ""
-        return f"I haven't heard {what} here yet, sir, so I put the search on your screen."
+        raise No(f"I haven't heard {what} here yet, sir, so I put the search on your screen.")  # nothing plays: no order to learn from
     for _ in range(4):
         if _player("open", hit[1])[0]:
             break

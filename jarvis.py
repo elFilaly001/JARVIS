@@ -20,7 +20,7 @@ import time
 import traceback
 
 import popup
-from body import clock, common, focus, music, watch
+from body import clock, common, focus, music, panel, updates, watch
 from body.common import DO, No, ROOT, STATE, busy, log, offers, waiting
 from body.hands import Hands
 from body.memory import _NEVER as PRIVATE
@@ -39,13 +39,13 @@ class Status:
     """What he is doing, for the icon in the bar: a word every two seconds, never what was said."""
 
     def __init__(self):
-        self.mode, self.popup = "starting", None
+        self.mode, self.sign = "starting", None
         threading.Thread(target=self._beat, daemon=True).start()
 
     def set(self, mode):
         self.mode = mode
-        if self.popup:
-            self.popup.tell(mode)
+        if self.sign:
+            self.sign(mode)
         self._write()
 
     @contextlib.contextmanager
@@ -90,8 +90,7 @@ class Jarvis:
             self.ears.other = self.not_him
             self.ears.whole = self.mind.whole
             if self.settings["popup"]:
-                self.status.popup = popup.Popup()
-                self.ears.loud = self.status.popup.tell
+                self.status.sign = self.ears.loud = panel.signs(popup.Popup().tell)
             threading.Thread(target=self.voice.prepare, daemon=True).start()
 
     # ---- his own actions ----
@@ -514,6 +513,7 @@ def main():
     him = Jarvis(typing)
     log(f"STARTED {'typed' if typing else 'with voice'}")
     signal.signal(signal.SIGUSR1, lambda *_: him.restart())  # the icon's "Restart Jarvis"
+    signal.signal(signal.SIGUSR2, lambda *_: panel.back())  # its "Show the last result"
     threading.Thread(target=clock.watch, daemon=True).start()
     if common.SETTINGS["learn_songs"] and not typing:
         threading.Thread(target=music.watch, daemon=True).start()
@@ -521,6 +521,7 @@ def main():
     if not typing:
         threading.Thread(target=watch.watch, args=(free,), daemon=True).start()
         threading.Thread(target=focus.watch, args=(free,), daemon=True).start()
+        threading.Thread(target=updates.watch, daemon=True).start()
         threading.Thread(target=alone.watch, args=(lambda: time.time() - him.last, free), daemon=True).start()
     build.unfinished()
     try:

@@ -7,9 +7,13 @@ import threading
 import time
 from fractions import Fraction
 
+from brain import days
+
+from . import files
 from .common import No, STATE, does, later, listed, number, read_json, write_json
 
 _timers = {}  # {name: when it ends}
+_half = {}  # the reminder of which he said only the hour, or only what for
 _FILE = f"{STATE}/reminders.json"
 _WORDS = {w: str(n) for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 _WORDS |= {w: str(n * 10) for n, w in enumerate("twenty thirty forty fifty sixty".split(), 2)} | {"half an": "0.5", "an": "1", "a": "1", "quarter of an": "0.25"}
@@ -33,7 +37,7 @@ def said(n):
 
 @does("timer.set")
 def timer(what):
-    length = seconds(what) or (number(what, 0) * 60)
+    length = seconds(what) or (round(when(what)[0] - time.time()) if re.search(r"\bat\b|clock", what, re.I) and when(what)[0] else number(what, 0) * 60)  # "a timer for ten o'clock"
     if not 1 <= length <= 86400:
         raise No("For how long, sir?")
     name = said(length)
@@ -63,35 +67,60 @@ def timers():
 
 
 # ---- reminders ----
+def _read(text):
+    """(the moment, his words for it, what is left of the text), or (0, what is missing, "")."""
+    if (cut := re.search(rf":\s+|\s+(?=(?:to|about|that)\s+(?!{days.HOUR}\b))", text, re.I)) and (got := _read(text[:cut.start()]))[0]:  # "at six to pack for tomorrow" is not tomorrow; "ten to six" is no task
+        return *got[:2], text[cut.end():]
+    if m := re.search(r"\bin\s+((?:[\w.]+[\s-]+){1,6}?(?:hours?|minutes?|mins?|seconds?|days?)(?: and (?:a half|[\w.]+ (?:minutes?|seconds?)))?)\b", text, re.I):
+        if seconds(m[1]) and not ("day" in m[1] and days.moment(text)[0]):  # "in two days at nine"
+            return time.time() + seconds(m[1]), [m[0]], text.replace(m[0], "", 1)
+    if iso := re.search(r"\b(\d{4}-\d\d-\d\d)[ t,]+(\d\d?:\d\d)\b", text, re.I):
+        return datetime.datetime.strptime(f"{iso[1]} {iso[2]}", "%Y-%m-%d %H:%M").timestamp(), [iso[0]], text.replace(iso[0], "", 1)
+    at, words = days.moment(text)
+    if not at:
+        return 0, words, ""
+    for w in words:
+        text = text.replace(w, "", 1)
+    return at.timestamp(), words, text
+
+
 def when(text):
-    """(the moment, the words that said it) in "in 20 minutes: call mom" or "at 6 pm tomorrow: ...", or (0, "")."""
-    low = text.lower()
-    if m := re.search(r"\bin\s+((?:[\w.]+[\s-]+){1,6}?(?:hours?|minutes?|mins?|seconds?|days?)(?: and (?:a half|[\w.]+ (?:minutes?|seconds?)))?)\b", low):
-        return (time.time() + seconds(m[1]), m[0]) if seconds(m[1]) else (0, "")
-    if iso := re.search(r"\b(\d{4}-\d\d-\d\d)[ t,]+(\d\d?:\d\d)\b", low):
-        return datetime.datetime.strptime(f"{iso[1]} {iso[2]}", "%Y-%m-%d %H:%M").timestamp(), iso[0]
-    m = re.search(r"\b(?:at\s+)?(\d{1,2})(?::(\d\d))?\s*(am|pm|a\.m\.|p\.m\.|o'?clock)?(?=\W|$)", low)
-    if not m or not (m[2] or m[3] or "at " in m[0]) or int(m[1]) > 23 or int(m[2] or 0) > 59:
-        return 0, ""
-    hour, half = int(m[1]), (m[3] or "").replace(".", "")
-    hour += 12 if half == "pm" and hour < 12 else -12 if half == "am" and hour == 12 else 0
-    at = datetime.datetime.now().replace(hour=hour, minute=int(m[2] or 0), second=0, microsecond=0)
-    if "tomorrow" in low:
-        at += datetime.timedelta(days=1)
-    elif at <= datetime.datetime.now():
-        at += datetime.timedelta(hours=12 if not half and hour < 12 and at + datetime.timedelta(hours=12) > datetime.datetime.now() else 24)
-    return at.timestamp(), m[0]
+    """(the moment, what is left of the text) in "in 20 minutes: call mom" or "tomorrow at half past six to eat", or (0, what is missing)."""
+    at, words, left = _read(text)
+    return (at, left) if at else (0, words)
+
+
+def timed(what, said):
+    """The reminder as the model wrote it, with the time out of his own sentence when it was left out. "Remind me at seven to go to the gym" was written "go to the gym" every second time, and he had to say it three times (30 December);
+    of "at nine to call about the ten o'clock meeting" only the ten was left. When he puts himself right ("at seven, no, at eight") the model knows better."""
+    (at, written, _), (his, words, _) = _read(what), _read(said)
+    if not his or all(w.strip().lower() in what.lower() for w in words) or at and (abs(at - his) < 60 or any(w.strip().lower() not in said.lower() for w in written)):
+        return what
+    rest = said
+    for w in words:
+        rest, what = rest.replace(w, " ", 1), re.sub(re.escape(w.strip()), "", what, count=1, flags=re.I)
+    if re.search(r"\b(?:no|not|wait|sorry|actually|mean|rather|instead)\b", said, re.I) and _read(rest)[0]:
+        return what
+    return f"{' '.join(w.strip() for w in words)}: {what.strip(' :,')}"
 
 
 @does("remind.set")
 def remind(what):
-    at, words = when(what)
-    text = re.sub(re.escape(words), "", what, flags=re.I) if words else what
-    text = re.sub(r"\btomorrow\b|^\W+|^(?:to|about|that)\s+|\W+$", "", re.sub(r"^\W+", "", text), flags=re.I).strip(" :,.")
-    if not at:
-        raise No("When, sir?")
-    if not text:
-        raise No("What shall I remind you of, sir?")
+    at, text = when(what)
+    missing = text if not at else ""
+    text = re.sub(r"^\W*(?:(?:to|about|that)\b\s*)?|[\s:,.]+$", "", " ".join((text if at else what).split()), flags=re.I)
+    half = dict(_half) if time.time() < _half.get("until", 0) else {}  # "remind me in ten minutes" - "What shall I remind you of?" - "to call my mother"
+    _half.clear()
+    if not at and half.get("at", 0) > time.time():
+        at = half["at"]
+    elif at and not text and half.get("text"):
+        at, text = when(f"{half['text'].replace(':', ' ')} {what}")  # with the day he had said: "on saturday: call mom" - "At what time, sir?" - "at ten"
+        text = re.sub(r"^\W*(?:(?:to|about|that)\b\s*)?|[\s:,.]+$", "", " ".join(text.split()), flags=re.I) if at else ""
+    if at and at <= time.time():
+        raise No("That time is over, sir. When shall I remind you?")
+    if not at or not text:
+        _half.update({"until": time.time() + 120} | ({"at": at} if at else {"text": what}))
+        raise No("What shall I remind you of, sir?" if at else "At what time, sir?" if missing == "hour" else "When, sir?")
     write_json(_FILE, sorted([*read_json(_FILE, []), {"at": at, "text": text}], key=lambda r: r["at"]))
     return f"{_clock(at)}, sir."
 
@@ -132,8 +161,17 @@ def watch():
         time.sleep(5)
 
 
+def _counted():
+    """"How many days until the tenth?" is no sum and more than the time: the answer, or ""."""
+    text = files.heard["text"]
+    counted = days.told(text) if re.search(r"\b(?:days?|dates?|weeks?|long|until|till|when)\b", text, re.I) else ""
+    return f"{counted[0].upper()}{counted[1:]}, sir.".replace("; ", ", and ") if counted else ""
+
+
 @does("time")
 def now(_=""):
+    if counted := _counted():
+        return counted
     return time.strftime("It's %H:%M, sir, %A %d %B.").replace(" 0", " ")
 
 
@@ -156,8 +194,32 @@ def _value(node):
     raise ValueError("no sum")
 
 
+_AT = r"\d{1,2}:\d\d(?:\s*[ap]\.?m\.?)?"
+
+
+def _times(what):
+    """"3:40 + 2 hours 35 minutes" -> "6:15", "18:15 - 3:40" -> "14 hours and 35 minutes"; "" = no sum of times."""
+    if not (m := re.fullmatch(rf"\s*({_AT}|.*?[a-z])\s*([-+−])\s*({_AT}|.*?[a-z])[\s=?]*", what, re.I)):
+        return ""
+
+    def read(text):  # (seconds, is it an hour of the clock)
+        if not re.fullmatch(_AT, text, re.I):
+            return seconds(text), False
+        at, _ = days.moment(f"at {text}", datetime.datetime(2000, 1, 1))
+        return (at.hour * 3600 + at.minute * 60, True) if at else (0, False)
+    (a, from_clock), plus, (b, to_clock) = read(m[1]), m[2] == "+", read(m[3])
+    if not (a or from_clock) or not (b or to_clock) or to_clock and (plus or not from_clock):
+        return ""
+    total = a + b if plus else a - b
+    if from_clock and not to_clock:
+        return f"{total % 86400 // 3600}:{total % 3600 // 60:02d}" + (" the next day" if total >= 86400 else " the day before" if total < 0 else "")
+    return said(total % 86400 if from_clock else abs(total))
+
+
 @does("calc")
 def calc(what):
+    if answer := _times(what):
+        return f"That's {answer}, sir."
     text = re.sub(r"(\d+(?:\.\d+)?)\s*(?:%|percent)\s*(?:of|\*|x)", r"(\1/100)*", what.lower())
     text = re.sub(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", r"(\1/100)", text)
     text = re.sub(r"sqrt\s*(?:of\s*)?\(?\s*([\d.]+)\s*\)?", r"((\1)**0.5)", re.sub(r"(?<=\d),(?=\d{3})", "", text))
@@ -168,6 +230,8 @@ def calc(what):
     except ZeroDivisionError:
         return "Nothing can be divided by zero, sir."
     except (ValueError, SyntaxError, KeyError, TypeError, OverflowError):
+        if counted := _counted():
+            return counted
         raise No("I couldn't work that out, sir.") from None
     if v.denominator == 1 and abs(v) < 10 ** 15:
         return f"That's {int(v):,}, sir."

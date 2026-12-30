@@ -1,9 +1,14 @@
 """The rules of the brain that must hold whatever the model says. No model is needed: its answers are made up here.   python3 test/brain_test.py"""
+import contextlib
+import datetime
 import http.server
+import importlib.util
+import io
 import json
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -15,12 +20,13 @@ import urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 import score  # noqa: E402
-from body import common  # noqa: E402
-from brain import examples, habits, llm, mind, orders  # noqa: E402
+from body import clock, common, files  # noqa: E402
+from brain import days, examples, habits, llm, mind, orders  # noqa: E402
 from new import Hands  # noqa: E402
 
 
 common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in his real actions.log
+clock._FILE = os.path.join(common.STATE, "reminders.json")  # nor in his real reminders
 
 
 class Brain(unittest.TestCase):
@@ -43,7 +49,7 @@ class Brain(unittest.TestCase):
         self.assertTrue(all(row[0] in ("free", "order", "ask", "own", "blocked") for row in mind.ACTIONS.values()))
         self.assertTrue(all(a in mind.ACTIONS for a in orders.LINES["at_once"]))
         self.assertLessEqual(sum(map(len, orders.LINES["at_once"].values())), 50)  # a new wording is an example, not a line there
-        self.assertEqual({row[3] for row in mind.ACTIONS.values() if len(row) > 3} - {"fault"}, set(orders.LINES["hears_of"]))
+        self.assertEqual({row[3] for row in mind.ACTIONS.values() if len(row) > 3} - {"fault", "flaw"}, set(orders.LINES["hears_of"]))
         self.assertFalse([a for a in mind.ACTIONS if any(w in a for w in ("pay", "buy", "purchase", "bank"))])
         for row in self.him.examples.rows:
             for step in row["right"]:
@@ -133,6 +139,37 @@ class Brain(unittest.TestCase):
         if not updates._after("the full system"):  # else the kernel of this PC waits for a restart, and that is said first
             self.assertIn("2 packages were held back", told(["true"], "the system"))
         self.assertIn("have to be removed", told(['sh -c "echo E: Packages need to be removed but remove is disabled.; exit 100"']))
+
+    def test_in_the_morning_he_asks_once_for_the_full_update(self):
+        """29 December: "IF the computer runs before 11 am i want him to fully upgrade the system", "ask me 1st ofc"."""
+        from body import updates
+        at = lambda day, hour, minute=0: time.struct_time((2026, 12, day, hour, minute, 0, 0, 0, 0))  # noqa: E731
+        begun, state = [], {"running": False}
+        with unittest.mock.patch.multiple(updates, _ASKED=self.file + ".day", running=lambda: state["running"], _packages=lambda how: [], _begin=lambda what, lines: begun.append((what, lines)) or "Well."), \
+                unittest.mock.patch.object(common, "waiting", []) as waiting, unittest.mock.patch.object(updates, "log"), unittest.mock.patch.dict(common.SETTINGS, update_before=11):
+            for now in (at(28, 0, 20), at(28, 4, 59), at(28, 11), at(28, 20)):  # last night still, or too late
+                self.assertEqual((updates.morning("", now), waiting), ("", []), now)
+            early = updates.morning("", at(29, 10, 59))
+            self.assertEqual(len(waiting), 1)
+            self.assertEqual(begun, [])  # nothing before his yes
+            self.assertIn("Shall I", waiting[0][0])
+            waiting[0][1]()
+            self.assertEqual(begun, [("the full system", common.SETTINGS["update_full"])])
+            updates.morning(early, at(29, 11, 30))
+            updates.morning("", at(29, 10, 59))  # Jarvis was started anew
+            self.assertEqual(len(waiting), 1)
+            updates.morning(early, at(30, 0, 20))
+            state["running"] = True  # the daily one of the system
+            early = updates.morning(early, at(30, 10, 58))
+            self.assertEqual(len(waiting), 1)
+            state["running"] = False
+            early = updates.morning(early, at(30, 11, 5))  # it was on in time, so he still asks
+            self.assertEqual(len(waiting), 2)
+            with unittest.mock.patch.object(updates, "ask_full", side_effect=common.No("busy")):
+                early = updates.morning(early, at(31, 9))
+            self.assertEqual(len(waiting), 2)
+            updates.morning(early, at(31, 9, 1))
+            self.assertEqual(len(waiting), 3)
 
     def test_restart_yourself_needs_no_thought(self):
         from voice import name
@@ -399,7 +436,8 @@ class Brain(unittest.TestCase):
         with unittest.mock.patch.object(music, "_start", lambda: None), unittest.mock.patch.object(music, "launch", lambda *a: opened.append(a[-1])), unittest.mock.patch.object(music, "read_json", lambda *a: {}), unittest.mock.patch.object(click, "play_song", lambda pick: asked.append(pick) or True):
             self.assertEqual([music.play(w) for w in ("liked songs", "my liked songs", "bohemian rhapsody")], ["", "", ""])
             self.assertEqual(opened, ["spotify:collection:tracks"] * 2 + ["spotify:search:bohemian%20rhapsody"])
-            self.assertIn("on your screen", music.play("Bully album"))
+            with self.assertRaisesRegex(music.No, "on your screen"):  # nothing plays: that is no order to learn from
+                music.play("Bully album")
             self.assertEqual(len(asked), 3)
         self.assertEqual([music._alone(w) for w in ("Helicopter Music in the Iris War Iris", "Helicopter from iris war iris playlist", "Ni**as in Paris", "iris war iris")], ["Helicopter Music", "Helicopter", "Ni**as in Paris", "iris war iris"])
         self.order(("music.search", "helicopter music"), ("music.play", ""))
@@ -520,6 +558,10 @@ class Brain(unittest.TestCase):
                 self.assertRaisesRegex(apps.No, "Spotify has only one window", apps.new_window, "spotify")
             with unittest.mock.patch.object(apps, "launch", lambda *a: None):
                 self.assertRaisesRegex(apps.No, "No new window of VS Code came", apps.new_window, "vscode")
+
+    def test_a_word_begun_twice(self):
+        """30 December: "o open CS2, please." had to be thought about, 13.7 s before a game that starts in 0.0."""
+        self.assertEqual([orders.short(w) for w in ("o open CS2, please.", "Please op open Spotify", "c can you skip it", "to do", "do don't open Chrome")], ["open cs2", "open spotify", "skip it", "to do", "don t open chrome"])
 
     def test_a_reflex_in_his_accent(self):
         """28 December: "paused" and "stopped the music" went to the model, three seconds instead of none."""
@@ -786,7 +828,7 @@ class Brain(unittest.TestCase):
 
             def do(self, order):
                 orders.append(order)
-                return unittest.mock.Mock(seconds=1, said="done", tools=[], why="", well=True)
+                return unittest.mock.Mock(seconds=1, said="done", tools=[], why="", well=True, cuts=0)
         job = unittest.mock.Mock(folder=at, has_packages=False)
         for says, repair, rounds, asked, well in ((["E one"] * 3 + [""], False, 4, 1, True), (["E one"] * 9, False, 4, 1, False), (["E one", "E one", ""], True, 3, 1, True), (["E one", "F two", "E one"], False, 3, 0, False), (["E one", ""], False, 2, 0, True)):
             orders.clear(), looked.clear(), kept.clear()
@@ -1108,7 +1150,7 @@ class Brain(unittest.TestCase):
                     if len(tries) == 2:
                         with open(path, "w") as f:
                             f.write("two")
-                    return types.SimpleNamespace(well=True, why="", said="done", seconds=1, tools=[])
+                    return types.SimpleNamespace(well=True, why="", said="done", seconds=1, tools=[], cuts=0)
             job = types.SimpleNamespace(folder=at, has_packages=False)
             fake = {"Step": Step, "Cage": unittest.mock.MagicMock(), "put_back": lambda *_: None, "check": lambda *_: "", "repairs": unittest.mock.Mock(before=lambda _: "", known=lambda _: "", key=lambda e: e)}
             with unittest.mock.patch.multiple(work, **fake):
@@ -1662,7 +1704,7 @@ class Brain(unittest.TestCase):
         self.assertFalse(mind.doubt(got(kind="unclear", sure=0.3), "and then he said to me that", strict=True))  # talk in the room is not worth a thought
         asked, self.sure = [], 1
 
-        def form(messages, schema, tell=None, certain=False):
+        def form(messages, schema, tokens=500, tell=None, certain=False):
             asked.append("parts" if "said" in str(schema) else "")
             return got(("window.close", "Dor"), sure=self.sure if asked[-1] else 0.5)
         with unittest.mock.patch.object(mind.llm, "form", form), unittest.mock.patch.object(mind, "log"), unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0.85):
@@ -1676,6 +1718,244 @@ class Brain(unittest.TestCase):
             self.him.hear("yes")
             self.assertEqual(self.hands.did, [("window.close", "Dor")])
 
+    def _thinking(self, *forms):
+        """He thinks as he does for real; what the model gives, one form after the other. Gives the list of (did he think?, which actions he could choose from, the text he saw)."""
+        asked, forms = [], list(forms)
+
+        def form(messages, schema, tokens=500, tell=None, certain=False):
+            step = schema["properties"]["steps"]["items"]["properties"]
+            asked.append(("said" in step, set(step["do"]["enum"]), messages[1]["content"]))
+            kind, *steps = forms.pop(0)
+            more = steps.pop() if steps and isinstance(steps[-1], dict) and "do" not in steps[-1] else {}
+            return {"kind": kind, "sure": 1, "steps": [s if isinstance(s, dict) else {"do": s[0], "what": s[1]} for s in steps], **more}
+        for patch in (unittest.mock.patch.object(mind.llm, "form", form), unittest.mock.patch.object(mind, "log"), unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0.85)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.him.forget_talk(), self.hands.did.clear(), self.him.known.rows.clear()
+        return asked
+
+    def test_he_thinks_without_blinkers(self):
+        """30 December: "throw this song into my list": the right action was hidden from him, also while he thought about it (1 of 8 right, then 7)."""
+        asked = self._thinking(("order", ("music.like", ""), {"sure": 0.5}), ("order", ("project.about", "Dor")))
+        self.him.hear("who works with the Dor app")
+        self.assertEqual([thought for thought, *_ in asked], [False, True])
+        self.assertNotIn("project.about", asked[0][1])
+        self.assertTrue({"project.about", "music.add", "terminal.error", "flaws.find"} <= asked[1][1])
+        self.assertFalse({"terminal.reset", "screen.click", "error.more", "flaws.more"} & asked[1][1])  # what deletes, and what belongs to a window or to something said just now
+        self.assertIn("SELDOM WANTED", asked[1][2])
+        self.assertEqual(self.hands.did, [("project.about", "Dor")])
+
+    def test_a_seldom_action_must_be_sure(self):
+        """30 December: with all actions before him "What is still missing in the director controller?" became a search for flaws, 44% sure."""
+        self.hands.front = "code"
+        for sure, second, does in ((0.4, 0.8, "file.read"), (0.4, 0.3, None), (0.95, None, "flaws.find")):
+            forms = [("order", ("file.explain", ""), {"sure": 0.5}), ("order", ("flaws.find", "Dor"), {"sure": sure}), *([("order", ("file.read", "director controller"), {"sure": second})] if second else [])]
+            asked = self._thinking(*forms)
+            said = self.him.hear("look what is missing in the code of the director controller of Dor")
+            self.assertEqual((len(asked), [a for a, _ in self.hands.did]), (len(forms), [does] if does else []), said)
+            if second:
+                self.assertNotIn("flaws.find", asked[2][1])
+
+    def test_who_must_look_looks(self):
+        """30 December: "What should I still add to the login page?" "I haven't looked at it, so I can't say": he had said LOOK, and then he took it for a question again."""
+        asked = self._thinking(("question",), ("order", ("file.read", "login page"), {"sure": 0.6}))
+        seen, real = [], mind.llm.form
+        with unittest.mock.patch.object(mind.llm, "form", lambda messages, schema, *a, **k: seen.append(schema["properties"]["kind"]["enum"]) or real(messages, schema, *a, **k)), unittest.mock.patch.object(mind.llm, "words", lambda *a, **k: (piece for piece in ["LOOK"])):
+            self.assertEqual((self.him.hear("what should I still add to the login page?"), self.hands.did), ("Line 12 uses a name that is not defined.", [("file.read", "login page")]))  # and no "Do you want me to ...?": looking harms nobody
+        self.assertEqual(seen[1], ["order", "unclear"])
+        self.assertTrue({"file.read", "terminal.error", "project.about", "flaws.find", "screen.look"} <= asked[1][1])
+        self.assertFalse({"app.close", "project.start", "file.edit", "pc.shutdown", "music.play"} & asked[1][1])
+
+    def test_twice_is_twice(self):
+        """30 December: "skip two songs" was understood as skip and skip, and then one of them was thrown away."""
+        self._thinking(("order", *[{"said": "skip two songs", "it": "", "when": "now", "do": "music.next", "what": ""}] * 2), ("order", *[{"said": "skip two songs", "it": "", "when": "now", "do": "music.next", "what": ""}] * 2))
+        self.him.hear("skip two songs")
+        self.assertEqual(self.hands.did, [("music.next", "")] * 2)
+        good = lambda *steps: self.him._checked([{"do": a, "what": w} for a, w in steps], [])[0]
+        self.assertEqual(good(("app.open", "spotify"), ("app.open", "spotify")), [("app.open", "spotify")])
+        self.assertEqual(good(("project.stop", ""), ("project.stop", "")), [("project.stop", "")])
+
+    def test_later_is_not_now(self):
+        """30 December: "shut down the computer in one hour" asked, and would have done it at once."""
+        late = lambda action, what="", said="x": {"said": said, "it": "", "when": "later", "do": action, "what": what}
+        eat = late("remind.set", "at six: eat", "remind me at six to eat")
+        for text, steps, did, says in (("shut down the computer in one hour", [late("pc.shutdown")], [], mind.NOT_LATER), ("pause the music and close Spotify at ten", [("music.pause", ""), late("app.close", "spotify")], [("music.pause", "")], mind.NOT_LATER),
+                                       ("remind me at six to eat", [late("remind.set", "at six: eat")], [("remind.set", "at six: eat")], ""),
+                                       ("remind me at six to eat and pause the music", [eat, late("music.pause", "", "pause the music")], [("remind.set", "at six: eat"), ("music.pause", "")], ""),  # the time is the reminder's
+                                       ("remind me at six to eat and close Spotify at ten", [eat, late("app.close", "spotify", "close Spotify")], [("remind.set", "at six: eat")], mind.NOT_LATER),  # also when the model left his time out
+                                       ("remind me at six to eat and pause the music", [late("remind.set", "at six: eat", "a reminder"), late("music.pause")], [("remind.set", "at six: eat")], mind.NOT_LATER)):  # in doubt it is not done
+            asked = self._thinking(("order", *steps))
+            self.assertEqual((self.him.hear(text), self.hands.did, [t for t, *_ in asked], self.asked), (says, did, [True], []), text)
+
+    def test_a_name_in_the_action_is_not_left_out(self):
+        """30 December: "how did I lose that last chess game?" was the right action, and then he was told that he had left out Chess.com."""
+        him, step = self.him, lambda action, what="": [{"do": action, "what": what}]
+        self.assertEqual(him._left("how did I lose that last chess game", step("chess.review")), "")
+        self.assertEqual(him._left("start docker", step("docker.start")), "")
+        self.assertEqual(him._left("google how to center a div", step("search", "how to center a div")), "")
+        self.assertEqual(him._left("close spotify and steam", step("app.close", "spotify")), "steam")
+        self.assertEqual(him._left("close taxi and dor", step("window.close", "Dor")), "Taxi")  # a project is missing, whatever the action is described with
+        slips = (("project.start", "get the Dor project up and running", ""), ("music.next", "skip what plays there", ""), ("music.next", "Skip, not pause.", ""), ("music.next", "I'd like to skip this one", ""), ("volume", "make it quieter", ""), ("project.open", "start the door project", "project.start"), ("music.next", "pause this", "music.pause"))
+        self.assertEqual([mind.slip(action, said) for action, said, _ in slips], [right for *_, right in slips])
+
+    def test_what_comes_after_the_look_is_not_left_out(self):
+        asked = self._thinking(("order", {"said": "if the processor is warm", "it": "", "when": "now", "do": "pc.health", "what": ""}, {"look": True}), ("order", {"said": "close Spotify", "it": "", "when": "now", "do": "app.close", "what": "spotify"}))
+        self.him.hear("if the processor is warm close Spotify")
+        self.assertEqual((self.hands.did, len(asked)), ([("pc.health", ""), ("app.close", "spotify")], 2))
+
+    def test_an_order_said_again_is_not_asked_about(self):
+        """30 December: "Skip, not pause." after a skip: he thought twice, was 52% sure, and asked "Do you want me to skip?"."""
+        asked = self._thinking(("order", ("music.next", "")), ("order", ("music.next", ""), {"wrong": True, "sure": 0.93}), ("order", ("music.next", ""), {"wrong": True, "sure": 0.52}))
+        self.him.hear("I would like to skip what plays there")
+        self.assertEqual((self.him.hear("Skip, not pause."), self.hands.did, len(asked)), ("", [("music.next", "")] * 2, 3))
+        self._thinking(("order", ("music.next", "")), ("order", ("music.next", ""), {"wrong": True, "sure": 0.93}), ("order", ("music.pause", ""), {"wrong": True, "sure": 0.3}))  # another one, and he guesses: that is asked
+        self.him.hear("I would like to skip what plays there")
+        self.assertEqual((self.him.hear("Skip, not pause."), self.hands.did), ("Do you want me to pause the music, sir?", [("music.next", "")]))
+
+    def test_only_if_it_is_so(self):
+        """30 December: "if I have reminders, delete them": he looked, heard that there are none, and deleted them all the same."""
+        def step(do, what="", so="look", fact="", wants="true", only_if="there are some", when="now"):
+            return {"said": "x", "it": "", "only_if": only_if, "wants": wants, "fact": fact, "so": so, "when": when, "do": do, "what": what}
+        look, close = step("pc.health"), lambda **more: step("app.close", "spotify", **more)
+        warm, saw, closed = "if the processor is warm close Spotify", ("pc.health", ""), ("app.close", "spotify")
+        for text, forms, did, says in (
+                (warm, [[look], [close(so="no", fact="57 degrees")]], [saw], ""),  # looked, and it isn't so
+                (warm, [[look], [close(so="yes", fact="57 degrees")]], [saw, closed], ""),
+                ("close Spotify unless the processor is warm", [[look], [close(so="yes", fact="57 degrees", wants="false")]], [saw], ""),  # code turns it round
+                ("close Spotify unless the processor is warm", [[look], [close(so="no", fact="57 degrees", wants="false")]], [saw, closed], ""),
+                (warm, [[look, close()], [close(so="no", fact="57 degrees")]], [saw], ""),  # both at once: first only the look
+                (warm, [[close()], [look], [close(so="yes", fact="57 degrees")]], [saw, closed], ""),  # nothing tells it yet: he has to look
+                (warm, [[close(so="yes")], [close(so="yes")]], [], mind.NOT_KNOWN),  # says yes twice and has no proof for it
+                ("if Spotify is open close it", [[close(so="no", fact="closed")]], [], mind.NOT_SO),
+                ("when the game is over close Spotify", [[close(when="later")]], [], mind.NOT_LATER),
+                ("when the processor is warm close Spotify, else skip the song", [[close(so="yes", fact="57 degrees"), step("music.next", so="no", wants="false", only_if="")]], [closed], ""),  # "else" has the condition before it
+                (warm + " and pause the music", [[look, step("music.pause", so="yes", only_if="")], [close(so="yes", fact="57 degrees"), step("music.pause", so="yes", only_if="")]], [saw, closed, ("music.pause", "")], ""),  # first only the look
+                ("close Spotify if you like", [[close(only_if="")]], [closed], "")):
+            asked = self._thinking(*[("order", *steps) for steps in forms])
+            said = self.him.hear(text)
+            told = "The processor is at 57 degrees and 17 percent busy, the graphics card at 49." if saw in did else ""  # what he saw, and not a word more
+            self.assertEqual((said, self.hands.did, len(asked)), (f"{told} {says}".strip(), did, len(forms)), (text, forms))
+        self._thinking(("order", look), ("order", close()))
+        self.assertEqual((self.him.hear(warm).endswith(mind.NOT_KNOWN), self.hands.did), (True, [saw]))  # he looked and still can't tell
+        self._thinking(("order", {**look, "so": "look"}, close(when="later")), ("order", close(so="yes", fact="57 degrees")))
+        self.assertEqual((mind.NOT_LATER in self.him.hear(warm), self.hands.did), (False, [saw, closed]))  # he did it after all: then he doesn't say that he can't
+
+    def test_focus_mode_says_nothing_about_what_he_leaves(self):
+        """30 December: he would have answered "I'll close Spotify when the game is over", said to somebody else in the room."""
+        step = lambda **more: {"said": "x", "it": "", "only_if": "", "wants": "true", "fact": "", "so": "yes", "when": "now", "do": "app.close", "what": "spotify", **more}
+        for text, form in (("I'll close Spotify when the game is over", step(when="later")), ("close Spotify if it is open", step(only_if="it is open", so="no", fact="closed")), ("close Spotify at ten", step(when="later"))):
+            for strict in (True, False):
+                self._thinking(("order", {"do": "app.close", "what": "spotify"}), ("order", form)) if strict else self._thinking(("order", form))
+                self.him.strict = strict
+                said = self.him.hear(text)
+                self.assertEqual((bool(said), self.hands.did, self.him.form["kind"]), (not strict, [], "noise" if strict else "order"), (text, strict, said))
+        self.him.strict = False
+
+    def test_he_thinks_about_an_answer_too(self):
+        """29 December: "Do you want me to read a project?" "No, I want you to find the security flaws." "Do you want me to explain the code?": just there he could not think."""
+        self.hands.front = "code"
+        asked = self._thinking(("order", ("file.explain", ""), {"sure": 0.4}), ("order", ("flaws.find", "Dor")))
+        self.him.unsure, self.him.unsure_at, self.him.unsure_said = [("project.learn", "Dor")], time.time(), "Do you want me to read Dor to know how it is built, sir?"
+        self.him.hear("No, I want you to find the security flaws.")
+        self.assertEqual(([t for t, *_ in asked], self.hands.did), ([False, True], [("flaws.find", "Dor")]))
+        asked = self._thinking(("order", ("project.open", "Taxi")))
+        self.him.unsure, self.him.unsure_at, self.him.unsure_said = [("project.open", "Taxi")], time.time(), "Do you want me to open Taxi, sir?"
+        self.him.hear("No, I said the taxi project.")
+        self.assertEqual(self.hands.did, [("project.open", "Taxi")])  # that was a yes, said crossly
+        for text in ("No, I did not mean the taxi project.", "No, not the taxi project."):
+            self._thinking(("order", ("project.open", "Taxi")), ("order", ("project.open", "Taxi")))
+            self.him.unsure, self.him.unsure_at, self.him.unsure_said = [("project.open", "Taxi")], time.time(), "Do you want me to open Taxi, sir?"
+            self.assertEqual((self.him.hear(text), self.hands.did), ("Very well, sir.", []), text)
+
+    def test_what_he_asked_back_belongs_to_the_sentence_before(self):
+        """29 December: "can you test the" "Test what, sir?" and the answer to that was a sentence on its own."""
+        asked = self._thinking(("unclear", {"ask": "Test what, sir?"}), ("unclear", {"ask": "Test what, sir?"}), ("order", ("endpoint.test", "the endpoint")))
+        self.assertEqual(self.him.hear("can you test the"), "Test what, sir?")
+        self.him.hear("the endpoint")
+        self.assertIn('it was not clear what he wants with: "can you test the"', asked[-1][2])
+        self.assertIn("endpoint.test", asked[-1][1])
+        self.assertEqual(self.hands.did, [("endpoint.test", "the endpoint")])  # and no "Do you want me to ...?"
+
+    def test_the_verb_he_used(self):
+        """30 December: "start the door project" became project.open, before and after a thought."""
+        for action, said, other in (("project.open", "start the door project please", "project.start"), ("project.start", "start the door project", ""), ("project.show", "open it in Chrome", ""), ("music.next", "play the next song", ""), ("docker.status", "did you start Docker?", ""),
+                                    ("docker.restart", "restart Docker", ""), ("window.close", "close the taxi project", ""), ("tab.next", "close this tab", "tab.close"), ("search", "google it", "")):
+            self.assertEqual(mind.slip(action, said), other, said)
+        part = lambda action: {"said": "start the door project", "it": "", "when": "now", "do": action, "what": "Dor"}
+        for second, does in (("project.start", "project.start"), ("project.open", "project.open")):  # said once: when he stays with it, he means it
+            asked = self._thinking(("order", part("project.open")), ("order", part("project.open")), ("order", part(second)))
+            self.him.hear("start the door project")
+            self.assertEqual((len(asked), self.hands.did), (3, [(does, "Dor")]))
+            self.assertIn("his verb says project.start", asked[-1][2])
+
+    def test_a_change_of_mind_is_no_lesson(self):
+        """30 December: "open Spotify", "No, open YouTube instead", and from then on "open Spotify" meant YouTube."""
+        for before, was, text, step, learned in (("open the door project", ("project.open", "Dor"), "No, the taxi one.", ("project.open", "Taxi"), False), ("bring up Spotify", ("app.open", "spotify"), "No, open YouTube instead.", ("site.open", "youtube"), False),
+                                                 ("the back end has a problem", ("terminal.error", ""), "No, I'm talking about the first terminal.", ("terminal.focus", "1"), False), ("closed clothes", ("app.open", "claude"), "No, I said close Claude", ("app.close", "claude"), True),
+                                                 ("put on Drake", ("music.play", "Drake"), "No, I said Coldplay", ("music.play", "Coldplay"), True)):
+            if os.path.exists(self.file):
+                os.remove(self.file)
+            self.him = mind.Mind(self.hands, lambda q: True, learned=self.file)
+            self.order(was)
+            self.him.hear(before)
+            self.forms.clear()
+            self.order(step, wrong=True)
+            self.him.hear(text)
+            self.assertEqual((self.hands.did[-1], os.path.exists(self.file)), (step, learned), before)
+
+    def test_a_correction_belongs_to_the_sentence_just_before(self):
+        """A question in between was forgotten, and the lesson went to a sentence from long before."""
+        self.order(("app.open", "steam"))
+        self.him.hear("bring up Steam")
+        self.forms.append({"meant": "", "kind": "talk", "steps": []})
+        self.him.hear("closed clothes")
+        self.order(("app.close", "claude"), wrong=True)
+        self.him.hear("No, I said close Claude")
+        self.assertEqual([r["say"] for r in examples._read(self.file)], ["closed clothes"])
+
+    def test_no_reflex_for_a_name_he_did_not_say(self):
+        """30 December: "open the project in Chrome" was on its way to be Dor for ever, because Dor had been in front."""
+        self.assertFalse(self.him._simple("open the project in chrome", [("project.show", "Dor")]))
+        self.assertTrue(self.him._simple("open the door project in chrome", [("project.show", "Dor")]))
+
+    def test_the_project_is_no_name(self):
+        """30 December: "start the project" was test-project, because "project" stands in its name."""
+        self.hands.names = lambda what: {"projects": ["Dor", "Taxi", "test-project", "time"]}.get(what, [])
+        first = lambda what: self.him._checked([{"do": "project.start", "what": what}], [])[0]
+        self.assertEqual([first(w) for w in ("the project", "this project", "test project", "the door project")], [[("project.start", "")], [("project.start", "")], [("project.start", "test-project")], [("project.start", "Dor")]])
+
+    def test_how_his_questions_sound(self):
+        """30 December: "Do you want me to music quieter, sir?" and "to remind him of something"; and one step was named while a yes did all of them."""
+        verb = {w for a in mind.ACTIONS for w in [mind._order(a, "X").split()[0]]}
+        self.assertFalse([w for w in verb if not w.isalpha() or w in ("music", "next", "previous", "volume", "back", "chrome", "him", "the")], verb)
+        for action in mind.ACTIONS:
+            for what in ("X", ""):
+                self.assertNotRegex(mind._order(action, what), r"\b(?:he|his|him)\b|[{};(]", action)
+        self.assertEqual(mind._orders([("app.close", "spotify"), ("app.close", "steam"), ("pc.lock", "")]), "close spotify and steam, then lock the screen")
+        self.assertEqual((mind._order("window.close", "current"), mind._order("project.stop", "")), ("close the window in front", "stop the project"))
+
+    def test_noted_and_nothing_kept(self):
+        """30 December: "Noted, sir. I will keep that in mind" to "keep in mind that I like dark websites", and nothing was kept."""
+        self.assertEqual([*mind.sentences(iter(["Noted, sir. I will keep that in mind when I build a site."]))], [mind.NOT_DONE])
+        self.assertEqual([*mind.sentences(iter(["Noted, sir. Good luck with it!"]))], ["Good luck with it!"])
+
+    def test_a_form_that_was_cut_off(self):
+        """Six steps with his words beside each didn't fit any more, and that was "Something went wrong in my head"."""
+        import contextlib
+        import io
+        sizes, answers = [], [('{"a": "x', "length"), ('{"a": "xy"}', "stop")]
+
+        @contextlib.contextmanager
+        def asked(messages, tell, more):
+            sizes.append(more["max_tokens"])
+            text, why = answers.pop(0)
+            yield io.BytesIO(json.dumps({"choices": [{"message": {"content": text}, "finish_reason": why}]}).encode())
+        form = importlib.util.spec_from_file_location("brain.llm_y", llm.__file__)
+        fresh = importlib.util.module_from_spec(form)
+        form.loader.exec_module(fresh)
+        with unittest.mock.patch.object(fresh, "_asked", asked):
+            self.assertEqual((fresh.form([], {}, 100), sizes), ({"a": "xy"}, [100, 300]))
+
     def test_he_looks_when_he_cannot_answer(self):
         """29 December: "What is still missing in the director controller?" got "I haven't read the file". He notices it himself, while he answers."""
         order = {"meant": "", "kind": "order", "steps": [{"do": "file.read", "what": "director controller"}]}
@@ -1683,10 +1963,10 @@ class Brain(unittest.TestCase):
         spoken = []
         self.him.speak = lambda parts: spoken.append(" ".join(parts)) or spoken[-1]
         with unittest.mock.patch.object(mind, "log"), unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0.85):
-            for pieces, forms, did, said in ((["LO", "OK"], [question, order], [("file.read", "director controller")], []), (["LOOK."], [question, question], [], ["Very well, sir."]), (["", "Look", " at the docs."], [question], [], ["Look at the docs."]), (["A closure."], [question], [], ["A closure."]),
+            for pieces, forms, did, said in ((["LO", "OK"], [question, order], [("file.read", "director controller")], []), (["", "Look", " at the docs."], [question], [], ["Look at the docs."]), (["A closure."], [question], [], ["A closure."]),
                                                (["I'll read it now, sir."], [question, order], [("file.read", "director controller")], []), (["I'll read it now, sir."], [question, question], [], ["Very well, sir."])):
                 self.hands.did.clear(), spoken.clear(), self.him.known.rows.clear()
-                self.forms[:], answers = list(forms), [pieces, []]
+                self.forms[:], answers = list(forms), [pieces, [], []]
                 with unittest.mock.patch.object(mind.llm, "words", lambda *a, **k: (p for p in answers.pop(0))):
                     self.him.hear("what is missing in the director controller")
                 self.assertEqual((self.hands.did, spoken, self.forms), (did, said, []), pieces)
@@ -1735,6 +2015,45 @@ class Brain(unittest.TestCase):
             self.assertFalse(self.him.whole(text))
         for text in ("don't shut down the computer", "shut down the computer in ten minutes", "turn off the music", "shut down the garage"):
             self.assertFalse(any(a.startswith("pc.") for a, _ in self.him.quick(text) or []), text)
+
+    def test_an_artist_by_the_sound_of_his_name(self):
+        """29 December: "Team Team Paula", "cheyme in pala" and "Teim Man Pala" were all Tame Impala, whom he has heard here, and got a search each; the second one even became a lesson."""
+        from body import music
+        named = ["Tame Impala", "Kendrick Lamar", "Drake", "Stormy", "Cheba Manel", "Draganov", "Tory Lanez", "Coldplay", "Tyler, The Creator", "Internet Money", "Future"]
+        songs = {f"{n:022}": {"title": f"Track number {n}", "artist": a, "at": 50 + n} for n, a in enumerate(named)} | {"x" * 22: {"title": "Loser", "artist": "Tame Impala", "at": 90}, "y" * 22: {"title": "Drama", "artist": "Yeat", "at": 1}}
+        none = lambda: None
+        with unittest.mock.patch.multiple(music, read_json=lambda *a: songs, playing=none):
+            for said in ("Team Team Paula", "cheyme in pala", "Chymame in Pala", "Teim Man Pala", "TAM Impala", "Tame Impala", "some Tame Impala", "a song by time in Paula", "Teim Man Pala in it is what it is"):
+                self.assertEqual(music.artist(said), "Tame Impala", said)
+            self.assertEqual([music.artist(s) for s in ("kendrick lama", "dreak", "Tyler", "cold play")], ["Kendrick Lamar", "Drake", "Tyler", "Coldplay"])
+            for said in ("Stromae", "Tina Turner", "Daft Punk", "Damien Marley", "Timbaland", "Tampa", "Metallica", "Tupac", "Adele", "The Beatles", "Dua Lipa", "Kanye", "helicopter", "Drama", "it is what it is", "music", ""):
+                self.assertEqual(music.artist(said), "", said)
+            self.assertEqual(music._by("Tame Impala"), ("Track number 0", f"spotify:track:{0:022}"))  # the one he hasn't heard for longest
+        with unittest.mock.patch.multiple(music, read_json=lambda *a: songs, playing=lambda: {"id": f"{0:022}"}):
+            self.assertEqual(music._by("Tame Impala")[0], "Loser")  # and not the one that plays
+        opened, now = [], {}
+        with unittest.mock.patch.multiple(music, read_json=lambda *a: songs, _start=none, playing=lambda: now or None, search=lambda w: self.fail("no search"), _player=lambda *w: (opened.append(w[-1]) or now.update(id=w[-1][-22:], on=True) or True, "")):
+            self.assertEqual((music.play("Team Team Paula"), opened), ("", [f"spotify:track:{0:022}"]))
+        self.hands.artist = lambda said: "Tame Impala" if "pala" in said.lower() or "paula" in said.lower() else ""
+        self.hands.do = lambda action, what: self.hands.did.append((action, what)) or (what == "Tame Impala", "")
+        self.order(("music.play", "Nobody Known"))
+        self.him.hear("start play nobody known")
+        self.order(("music.play", "Somebody Else"), wrong=True)
+        self.him.hear("No, I said somebody else.")
+        self.assertEqual(self.him.examples.learned and os.path.exists(self.file), False)  # it didn't play: nothing to learn
+        self.order(("music.play", "Chymame in Pala"), wrong=True)
+        self.him.hear("No, I said cheyme in pala.")
+        self.assertEqual((self.hands.did[-1], self.asked), (("music.play", "Tame Impala"), []))
+        self.assertEqual(self.him.examples.rows[-1]["right"], ["music.play Tame Impala"])
+
+    def test_he_knows_that_he_can_look(self):
+        """29 December: "Do you see my cursor?" "Why can't you see my screen?" got "I've got no camera feed, sir. I only get your voice"."""
+        heard = []
+        with unittest.mock.patch.object(llm, "words", lambda messages, *a, **k: heard.append(messages[1]["content"]) or iter(["Only the window in front, sir."])):
+            for text in ("What is a closure?", "Do you see my cursor?", "Why not?", "What is a closure?", "And what is a promise?"):
+                self.forms.append({"meant": "", "kind": "question", "steps": []})
+                self.him.hear(text)
+        self.assertEqual([mind.SEES in h for h in heard], [False, True, True, False, False])
 
     def test_a_song_called_loading(self):
         """28 December: "Loading" by Central Cee played, and he said "Spotify isn't playing anything"."""
@@ -1842,6 +2161,293 @@ class Brain(unittest.TestCase):
         for row in mind.ACTIONS.values():
             self.assertNotIn("yes or no", str(row).lower())
 
+    def _world(self, fails=(), cant=(), asks=()):
+        """Hands with which something goes wrong: fails = {step: what he says}, cant = the same, but known before it is tried (only as long as nothing was done), asks = {action: his question}."""
+        fails, cant, asks, real = dict(fails), dict(cant), dict(asks), type(self.hands).do.__get__(self.hands)
+        self.hands.did.clear(), self.asked.clear(), self.him.forget_talk()
+        self.hands.do = lambda a, w: (False, fails[f"{a} {w}".strip()]) if f"{a} {w}".strip() in fails else real(a, w)
+        self.hands.question = lambda a, w: (False, cant[a]) if a in cant and not self.hands.did else asks.get(a, "")
+        self.addCleanup(self.hands.__dict__.pop, "do", None)
+        self.addCleanup(self.hands.__dict__.pop, "question", None)
+
+    def test_one_that_fails_does_not_take_all_with_it(self):
+        """30 December: "close Discord, open YouTube and pause the music": Discord wasn't open, so nothing was done, and he heard only of Discord."""
+        shut, gone = "Discord isn't open, sir.", "Docker didn't start, sir."
+        for text, steps, world, did, said in (
+                ("close Discord, open YouTube and pause the music", [("app.close", "discord"), ("site.open", "youtube"), ("music.pause", "")], {"fails": {"app.close discord": shut}}, ["site.open", "music.pause"], shut),
+                ("open Taxi, start it and show it in Chrome", [("project.open", "Taxi"), ("project.start", "Taxi"), ("project.show", "Taxi")], {"fails": {"project.start Taxi": gone}}, ["project.open"], f"{gone} So I didn't open Taxi in Chrome."),
+                ("stop Taxi and close Spotify", [("project.stop", "Taxi"), ("app.close", "spotify")], {"cant": {"project.stop": "Nothing of Taxi is running, sir."}}, ["app.close"], "Nothing of Taxi is running, sir."),
+                ("stop Taxi and start it again", [("project.stop", "Taxi"), ("project.start", "Taxi")], {"fails": {"project.stop Taxi": "It isn't running, sir."}}, ["project.start"], "It isn't running, sir."),
+                ("stop Docker and start Docker again", [("docker.stop", ""), ("docker.start", "")], {"cant": {"docker.start": "Docker runs already, sir."}}, ["docker.stop", "docker.start"], ""),  # it runs only until it is stopped
+                ("switch to Discord and close the window", [("window.focus", "discord"), ("window.close", "current")], {"fails": {"window.focus discord": shut}}, [], f"{shut} So I didn't close the window in front."),  # another one is in front
+                ("put this song into Mahla Zhou and skip it", [("music.add", "mahla zhou"), ("music.next", "")], {"fails": {"music.add mahla zhou": "I couldn't reach the list, sir."}}, [], "I couldn't reach the list, sir. So I didn't skip to the next song."),
+                ("skip three songs", [("music.next", "")] * 3, {"fails": {"music.next": "Nothing plays, sir."}}, [], "Nothing plays, sir."),
+                ("make a website and tell me the time", [("build.site", "x"), ("time", "")], {"cant": {"build.site": "What shall I call it, sir?"}}, ["time"], "What shall I call it, sir?")):
+            self._world(**world)
+            self.order(*steps)
+            self.assertEqual((self.him.hear(text), [a for a, _ in self.hands.did]), (said, did), text)
+        self.assertEqual(self.him.missing[:2], ("build.site", "x"))  # and the next sentence may be the name
+        self._world(fails={"app.close discord": shut})
+        self.order(("app.close", "discord"), ("music.pause", ""))
+        self.him.hear("close Discord and pause the music")
+        self.assertEqual(self.him.said[1:3], ["(you did: music.pause)", "(you could not do: app.close discord)"])  # "did you close it?" must not get a yes
+
+    def test_a_no_is_for_what_he_was_asked(self):
+        """30 December: "skip this song and start the taxi project", a no to the question about Taxi, and the song wasn't skipped either."""
+        self.yes = False
+        for text, steps, world, did in (
+                ("skip this song and start Taxi", [("music.next", ""), ("project.start", "Taxi")], {"asks": {"project.start": "Port 3000 is taken. Shall I, sir?"}}, ["music.next"]),
+                ("start Taxi and show it in Chrome", [("project.start", "Taxi"), ("project.show", "Taxi")], {"asks": {"project.start": "Port 3000 is taken. Shall I, sir?"}}, []),
+                ("restart the computer and close Spotify", [("pc.restart", ""), ("app.close", "spotify")], {}, ["app.close"]),
+                ("empty the trash and open YouTube", [("pc.trash", ""), ("site.open", "youtube")], {}, ["site.open"])):
+            self._world(**world)
+            self.order(*steps)
+            self.him.hear(text)
+            self.assertEqual(([a for a, _ in self.hands.did], len(self.asked)), (did, 1), text)
+        self._world(fails={"app.close vscode": "A file isn't saved, sir."})
+        self.order(("pc.shutdown", ""), ("app.close", "vscode"))
+        self.him.hear("turn off the computer and close VS Code")
+        self.assertEqual((self.asked, self.hands.did), (["A file isn't saved, sir. Shall I really turn the computer off, sir?"], []))  # he hears of it before he says yes
+        self._world()
+        answers, seen = ["No, just lock the screen", True], []  # something else instead: what was still to come isn't forgotten
+        self.him.ask = lambda q: answers.pop(0)
+        self.addCleanup(setattr, self.him, "ask", self.him.ask)
+        forms = [[("pc.trash", ""), ("site.open", "youtube")], [("pc.lock", ""), ("site.open", "youtube")]]
+        with unittest.mock.patch.object(llm, "form", lambda messages, *a, **k: seen.append(messages[1]["content"]) or {"kind": "order", "steps": [{"do": a, "what": w} for a, w in forms.pop(0)]}):
+            self.him.hear("empty the trash and open YouTube")
+        self.assertIn("1. pc.trash\n2. site.open youtube", seen[1])
+        self.assertEqual(self.hands.did, [("site.open", "youtube"), ("pc.lock", "")])
+        self._world()
+        answers[:] = ["No, open Chrome"]
+        self.order(("pc.trash", ""), ("site.open", "youtube"))
+        self.him.hear("empty the trash and open YouTube")  # and the same when he knows the new order by heart
+        self.assertEqual(self.hands.did, [("app.open", "chrome"), ("site.open", "youtube")])
+
+    def test_what_ends_everything_comes_last(self):
+        """30 December: "restart yourself and open YouTube": he starts anew in the middle of it, and YouTube was never opened."""
+        for last in ("self.restart", "pc.shutdown", "pc.restart", "pc.sleep", "pc.lock", "self.sleep"):
+            self._world()
+            self.order((last, ""), ("site.open", "youtube"))
+            self.him.hear("restart yourself, sleep, lock the screen, turn off the computer and open YouTube")
+            self.assertEqual([a for a, _ in self.hands.did], ["site.open", last])
+
+    def test_this_is_what_he_sees_now(self):
+        """30 December: "open YouTube and close this tab" closed YouTube: by then that was the tab in front."""
+        step = lambda said, action, what="", it="": {"said": said, "it": it, "do": action, "what": what}
+        opens = step("open YouTube", "site.open", "youtube")
+        for steps, first in (([opens, step("close this tab", "tab.close")], "tab.close"), ([opens, step("close it", "tab.close", it="YouTube")], "site.open"), ([opens, step("close this window", "window.close", "current")], "window.close"),
+                             ([step("start Taxi", "project.start", "Taxi"), step("close this file", "file.close")], "file.close"), ([step("switch to Discord", "window.focus", "discord"), step("minimize this window", "window.minimize", "chrome", "chrome")], "window.minimize"), ([opens, step("close the Discord window", "window.close", "discord")], "site.open"),
+                             ([step("skip this song", "music.next"), step("save it", "music.like", it="this song")], "music.like"), ([step("skip this song", "music.next"), step("save the next one", "music.like")], "music.next"),
+                             ([step("pause this", "music.pause"), opens, step("close this tab", "tab.close")], "music.pause")):
+            self.assertEqual(mind._as_he_sees_it(steps)[0]["do"], first, steps)
+        self._world()
+        self._thinking(("order", opens, step("close this tab", "tab.close")))
+        self.him.hear("open YouTube and close this tab")
+        self.assertEqual(self.hands.did, [("tab.close", ""), ("site.open", "youtube")])
+
+    def test_no_reflex_with_a_condition(self):
+        """30 December: "open Spotify if the music is paused", right twice, and from then on Spotify would have been opened every time."""
+        for text in ("open Spotify if the music is paused", "open Spotify unless it is late", "open Spotify when I say so"):
+            self.assertFalse(self.him._simple(text, [("app.open", "spotify")]), text)
+            for _ in range(3):
+                self.him.known.worked(orders.short(text), [("app.open", "spotify")])
+            self.assertFalse(self.him.whole(text) or self.him.instant(text), text)  # nor one that he learned before
+        self.assertTrue(self.him._simple("put Spotify on the screen", [("app.open", "spotify")]))
+
+    def test_a_question_beside_an_order(self):
+        """30 December: "pause the music and tell me what a closure is": the question became a search or a file, or got no answer (0 of 6)."""
+        spoken, seen = [], []
+        self.him.speak = lambda lines: spoken.append(list(lines)) or " ".join(spoken[-1])
+        self.addCleanup(setattr, self.him, "speak", None)
+        words = unittest.mock.patch.object(mind.llm, "words", lambda messages, *a, **k: seen.append(messages[1]["content"]) or iter(["A closure is a function that remembers."]))
+        words.start()
+        self.addCleanup(words.stop)
+        step = lambda action, what="": {"said": "x", "it": "", "do": action, "what": what}
+        for text, steps, fails, says in (("pause the music and tell me what a closure is", [step("music.pause")], {}, ["A closure is a function that remembers."]),
+                                         ("how hot is it and what is a closure?", [step("pc.health")], {}, ["The processor is at 57 degrees and 17 percent busy, the graphics card at 49.", "A closure is a function that remembers."]),
+                                         ("close Discord and tell me what a closure is", [step("app.close", "discord")], {"app.close discord": "Discord isn't open, sir."}, ["Discord isn't open, sir.", "A closure is a function that remembers."])):
+            self._world(fails=fails)
+            asked = self._thinking(("order", *steps, {"asks": "what a closure is"}))
+            spoken.clear(), seen.clear()
+            self.him.hear(text)
+            self.assertEqual((len(asked), spoken), (1, [says]), text)  # the first is not lost, and nothing is said twice
+            self.assertIn('HE SAYS NOW\n"what a closure is"', seen[0])  # and nothing of the orders, else he speaks of them too
+            self.assertNotIn("ALREADY DONE", seen[0])
+            self.assertFalse(self.him.known.rows)
+        self._thinking(("question", {"asks": "what a closure is"}))
+        spoken.clear()
+        self.him.hear("so tell me what a mutex and what a closure is")
+        self.assertEqual(len(spoken), 1)
+        self._thinking(("order", step("app.close", "chrome"), {"asks": "what a closure is", "sure": 0.4}))  # he isn't sure of the order: the answer comes after the yes
+        spoken.clear()
+        self.assertEqual((self.him.hear("cloth crumb and tell me what a closure is"), spoken), ("Do you want me to close chrome, sir?", []))
+        self.him.hear("yes")
+        self.assertEqual((self.hands.did, spoken), ([("app.close", "chrome")], [["A closure is a function that remembers."]]))
+        self.him.strict = True  # focus mode: nobody asked him
+        self.addCleanup(setattr, self.him, "strict", False)
+        self._thinking(*[("order", step("music.pause"), {"asks": "what a closure is"})] * 2)
+        spoken.clear()
+        self.him.hear("pause the music and tell me what a closure is")
+        self.assertEqual((self.hands.did, spoken), ([("music.pause", "")], []))
+
+    def test_a_sentence_he_passed_over(self):
+        """30 December: "What is a mutex? Open the taxi project.": the quick form holds an order or a question, never both, and he was sure of it."""
+        passed = lambda text, kind, *steps: bool(self.him._passed(text, {"kind": kind, "steps": [{"do": a, "what": w} for a, w in steps]}))
+        self.assertTrue(passed("What is a mutex? Open the taxi project.", "question"))
+        self.assertTrue(passed("What is a mutex? Open the taxi project.", "order", ("project.open", "Taxi")))
+        self.assertTrue(passed("I'm so tired. Pause the music.", "talk"))
+        for text, kind, *steps in (("Can you skip this? It's too loud.", "order", ("music.next", "")), ("Thank you. That was good.", "talk"), ("Open the taxi project.", "order", ("project.open", "Taxi")), ("I want a login. Can you do that?", "order", ("build.add", "a login")),
+                                   ("Is Docker running? Start Docker please.", "order", ("docker.start", ""))):
+            self.assertFalse(passed(text, kind, *steps), text)
+
+    def test_how_often(self):
+        """30 December: "skip eight songs" skipped six, because the form holds six steps."""
+        step = lambda action, what, times: {"said": "x", "it": "", "when": "now", "do": action, "what": what, "times": times}
+        for text, given, did in (("skip eight songs", step("music.next", "", 8), [("music.next", "")] * 8), ("set a timer for ten minutes and wait", step("timer.set", "ten minutes", 10), [("timer.set", "ten minutes")])):
+            self._thinking(("order", {"do": "music.next", "what": ""}, {"sure": 0.5}), ("order", given)) if "and" not in text else self._thinking(("order", given))
+            self.him.hear(text)
+            self.assertEqual(self.hands.did, did)
+
+    def test_what_he_cannot_do_he_says(self):
+        """30 December: "take a screenshot" got "I didn't get what to do, sir. Say it once more?", and once more doesn't help."""
+        self._thinking(("order", {"sure": 0.5}), ("order",), ("order",))
+        for words, says in (("I can't take screenshots, sir.", "I can't take screenshots, sir."), ("I'll capture the screen now.", "I can't do that, sir.")):
+            self._thinking(("order", {"sure": 0.5}), ("order",), ("order",))
+            with unittest.mock.patch.object(mind.llm, "words", lambda *a, words=words, **k: iter([words])):
+                self.assertEqual((self.him.hear("take a screenshot"), self.hands.did), (says, []))
+
+    def test_the_hour_and_the_day_of_a_reminder(self):
+        """30 December: "remind me at six to eat" was always asked "When, sir?", because he writes the hour as a word, and "on Friday at 9" rang the same evening."""
+        now = datetime.datetime(2026, 12, 30, 15, 40)  # a Wednesday
+        for text, at in {"at six to eat": "30 18:00", "tomorrow at nine to call the bank": "31 09:00", "take my pills at eight in the evening": "30 20:00", "at 18:30": "30 18:30", "at half past six": "30 18:30", "at quarter to seven": "30 18:45",
+                         "tonight at nine": "30 21:00", "on Friday at 9": "01 09:00", "friday evening at 8": "01 20:00", "next monday at 10:00": "04 10:00", "5 january at 10:00": "05 10:00", "in two weeks": "13 15:40", "at three": "31 15:00",
+                         "at 7 am": "31 07:00", "at noon": "31 12:00", "at ten o'clock": "30 22:00", "after lunch": None, "buy 3 eggs": None, "on saturday": None, "at 25": None}.items():
+            got, _ = days.moment(text, now)
+            self.assertEqual(got and got.strftime("%d %H:%M"), at, text)
+        self.assertEqual(days.moment("tonight at nine", now.replace(hour=7))[0].hour, 21)
+        for what, left in {"at six to eat": "eat", "at 6:00: pack for tomorrow": "pack for tomorrow", "in ten minutes: tea": "tea", "call the bank tomorrow at ten": "call the bank", "friday evening at 8 to watch the game": "watch the game", "at six to pack for tomorrow": "pack for tomorrow", "at ten to six to leave": "leave", "at six: buy 3 eggs at the shop": "buy 3 eggs at the shop"}.items():
+            common.write_json(clock._FILE, [])
+            self.assertTrue(clock.remind(what))
+            self.assertEqual([r["text"] for r in common.read_json(clock._FILE, [])], [left])
+        for one, asks, other, left, day in (("in ten minutes", "What shall I remind you of, sir?", "to call my mother", "call my mother", None), ("take my pills", "When, sir?", "at eight in the evening", "take my pills", None),
+                                            ("on saturday: call mom", "At what time, sir?", "at ten", "call mom", 5), ("pay the rent on the fifth", "At what time, sir?", "at nine", "pay the rent", "05"), ("on saturday to call mom", "At what time, sir?", "at ten", "call mom", 5)):
+            common.write_json(clock._FILE, [])
+            with self.assertRaises(common.No) as no:
+                clock.remind(one)
+            self.assertTrue(clock.remind(other))
+            self.assertEqual((str(no.exception), [r["text"] for r in common.read_json(clock._FILE, [])]), (asks, [left]))
+            at = time.localtime(common.read_json(clock._FILE, [])[0]["at"])
+            self.assertTrue(day is None or day in (at.tm_wday, time.strftime("%d", at)), one)
+        for what, hour in {"pay the last bill on Friday at ten": 10, "on Friday at nine to ask how the exam was": 9, "in two days at nine to call mom": 9, "in fifteen days at nine to call mom": 9, "at six to book a table for Friday": 6}.items():
+            at = clock.when(what)[0]
+            self.assertGreater(at, time.time(), what)  # never one that rings at once
+            self.assertEqual(time.localtime(at).tm_hour % 12, hour, what)
+        self.assertLess(clock.when("at six to book a table for Friday")[0], time.time() + 86400)
+        for what, asks in {"2020-01-05 10:00: pay": "That time is over, sir. When shall I remind you?", "take my pills": "When, sir?", "on saturday: call mom": "At what time, sir?", "at six": "What shall I remind you of, sir?"}.items():
+            clock._half.clear()
+            with self.assertRaises(common.No) as no:
+                clock.remind(what)
+            self.assertEqual(str(no.exception), asks)
+
+    def test_the_time_he_said_is_never_lost(self):
+        """30 December: "remind me at seven to go to the gym" got "When, sir?" twice, although he said it each time: the model had written down only "go to the gym"."""
+        for what, said, right in (("go to the gym", "remind me at seven to go to the gym, please.", "at seven: go to the gym"), ("go to the gym", "at seven PM", "at seven PM: go to the gym"),
+                                  ("at seven to go to the gym", "remind me at seven to go to the gym", None), ("7 PM: go to the gym", "remind me at seven PM to go to the gym", None), ("take the pizza out", "in twenty minutes remind me to take the pizza out", "in twenty minutes: take the pizza out"),
+                                  ("to call the team about the ten o'clock meeting", "remind me at nine to call the team about the ten o'clock meeting", "at nine: to call the team about the ten o'clock meeting"),
+                                  ("at nine to pay the rent", "remind me on Friday at nine to pay the rent", "at nine on Friday: to pay the rent"), ("tomorrow at seven: go to the gym", "at seven", None),
+                                  ("at eight: go to the gym", "remind me at seven, no, at eight to go to the gym", None), ("go to the gym", "remind me at seven, no, at eight to go to the gym", None), ("go to the gym", "No, I said at seven", "at seven: go to the gym"),
+                                  ("go to the gym", "remind me to go to the gym", None), ("", "remind me at seven", "at seven: ")):
+            got = clock.timed(what, said)
+            self.assertEqual(got, right or what, said)
+            if right and what:
+                clock._half.clear()
+                self.assertTrue(clock.remind(got), got)
+                self.assertAlmostEqual(clock.when(got)[0], clock.when(said)[0], delta=5, msg=got)
+        for text, steps, did in (("remind me at seven to go to the gym, please.", [("remind.set", "go to the gym")], ["at seven: go to the gym"]), ("remind me to eat and skip the song at seven", [("remind.set", "eat"), ("music.next", "")], [])):
+            clock._half.clear()
+            self.him.forget_talk(), self.hands.did.clear()
+            self.order(*steps)
+            self.him.hear(text)
+            self.assertEqual([w for a, w in self.hands.did if a == "remind.set"], did, text)  # "at seven" beside another order is not surely the reminder's: there he asks
+        self._world()
+        step = lambda said, action, what="": {"said": said, "it": "", "do": action, "what": what}
+        self._thinking(("order", step("remind me at five to buy two tickets", "remind.set", "buy two tickets"), step("skip this song", "music.next")))
+        self.him.hear("remind me at five to buy two tickets and skip this song")
+        self.assertEqual(self.hands.did, [("remind.set", "at five: buy two tickets"), ("music.next", "")])
+
+    def test_numbers_in_words_and_sums_with_the_clock(self):
+        """30 December: "fifty five" was 5 and "one hundred" 1, and "3:40 + 2 hours 35 minutes", the right sum, could not be worked out."""
+        for text, n in {"fifty five": 55, "fifty-five percent": 55, "twenty one": 21, "fifteen": 15, "seventy": 70, "a hundred": 100, "one hundred": 100, "two hundred": 200, "the third": 3, "3rd": 3, "the twenty first": 21, "tab 3": 3, "the last one": -1, "down": None, "a bit": None, "the second one": 2}.items():
+            self.assertEqual(common.number(text), n, text)
+        for text, says in {"3:40 + 2 hours 35 minutes": "6:15", "2 hours 35 minutes + 45 minutes": "3 hours and 20 minutes", "18:15 - 3:40": "14 hours and 35 minutes", "23:30 + 45 minutes": "0:15 the next day", "3:40 pm + 20 minutes": "16:00", "0:10 - 20 minutes": "23:50 the day before",
+                           "240 * 0.15": "36", "17 * 23 - 9": "382", "20% of 80": "16", "5 - 3": "2", "sqrt(16) + 2": "6"}.items():
+            self.assertEqual(clock.calc(text), f"That's {says}, sir.")
+        self.assertRaises(common.No, clock.calc, "3:40 + 2:35")
+
+    def test_days_are_counted_not_guessed(self):
+        """30 December: "the fifth of January is a Thursday", and he was sure of it."""
+        now = datetime.datetime(2026, 12, 30, 15, 40)
+        for text, says in {"what day of the week is the fifth of January?": "the fifth of January is Tuesday 5 January, in 6 days", "what was the date last Sunday?": "last Sunday is Sunday 27 December, 3 days ago", "what day is it tomorrow?": "tomorrow is Thursday 31 December",
+                           "is the 14th of July 2028 a Friday?": "the 14th of July 2028 is Friday 14 July 2028, in 562 days (80 weeks and 2 days)", "how long until six o'clock?": "until Wednesday 18:00 it is 2 hours and 20 minutes",
+                           "how many days until March?": "March is Monday 1 March, in 61 days (8 weeks and 5 days)", "what is a closure?": "", "open the second one": "", "I have an exam in March": "", "the 31st of February": "", "may I open it?": ""}.items():
+            self.assertEqual(days.told(text, now), says, text)
+        with unittest.mock.patch.dict(files.heard, text="how many days until the first of March?"):
+            self.assertRegex(clock.now(), r"^The first of March is \w+ 1 March( \d{4})?, .*\bsir\.$")
+            self.assertEqual(clock.calc("days between today and 1 March"), clock.now())
+            self.assertEqual(clock.calc("2 + 3"), "That's 5, sir.")
+        with unittest.mock.patch.dict(files.heard, text="remind me tomorrow at six to eat, and what time is it?"):
+            self.assertTrue(clock.now().startswith("It's "))
+        seen = []
+        with unittest.mock.patch.object(mind.llm, "words", lambda messages, *a, **k: seen.append(messages[1]["content"]) or iter(["A Tuesday, sir."])):
+            self.forms.append({"meant": "", "kind": "question", "steps": []})
+            self.him.hear("what day of the week is the fifth of January?")
+        self.assertIn("this is certain: the fifth of January is", seen[0])
+
+    def test_what_he_did_he_may_say(self):
+        """30 December: "what did you just do?" got only "The current track is Draganov": that he had closed Steam was true, and was thrown away as a false claim."""
+        deeds = ["app.close steam (0 min ago)", "music.next (3 min ago)", "docker.stop (1 min ago, did not work)"]
+        for line, true in {"I closed Steam.": True, "I skipped the song.": True, "I've just closed Steam.": True, "I stopped Docker.": False, "I closed Spotify.": False, "I'll close Steam.": False, "I paused the music.": False}.items():
+            self.assertEqual(mind._true(line, deeds), true, line)
+            self.assertEqual([*mind.sentences(iter([line]), deeds=deeds)], [line] if true else [mind.NOT_DONE])
+            self.assertEqual([*mind.sentences(iter([line]))], [mind.NOT_DONE])
+        with unittest.mock.patch.object(mind.llm, "words", lambda *a, **k: iter(["I closed Steam."])):
+            for text, says in (("what did you just do?", "I closed Steam."), ("how is Steam?", mind.NOT_DONE)):
+                self.him.forget_talk()
+                self.hands.recent = ["app.close steam"]
+                self.forms.append({"meant": "", "kind": "question", "steps": []})
+                self.assertEqual(self.him.hear(text), says)
+
+    def test_only_a_form_is_asked_for_words(self):
+        """30 December: "what's the weather like tomorrow?" got "I lost my words there, sir", because he had filled in his form instead of answering."""
+        self.assertEqual([mind.aloud(a) for a in ("LOOK", "LOOK.", "Look at the docs.")], ["", "", "Look at the docs."])
+        asked, answers = [], ["FORM\nmeant = weather\nkind = question\nsteps =", "I can't see the weather from here."]
+        with unittest.mock.patch.object(mind.llm, "words", lambda messages, *a, **k: asked.append(messages[1]["content"]) or iter([answers.pop(0)])):
+            self.forms.append({"meant": "", "kind": "question", "steps": []})
+            self.assertEqual(self.him.hear("what's the weather like?"), "I can't see the weather from here.")
+        self.assertEqual([mind.ONLY_WORDS in a for a in asked], [False, True])
+
+    def test_code_knows_where_to_look(self):
+        """30 December: "stop Docker if it is still running": he said "look", gave the same step once more, and left it."""
+        for says, action in {"Docker is running": "docker.status", "Docker is down": "docker.status", "the processor is cool": "pc.health", "I have reminders": "remind.list", "the taxi project is running": "project.running", "music is playing": "music.now", "the disk is full": "pc.disk",
+                             "Steam is open": None, "Discord is closed": None, "it is raining": None, "I am at home": None, "it is after six": None, "": None}.items():
+            self.assertEqual(mind._looker(says), action, says)
+        stop = lambda so, fact: {"said": "stop Docker", "it": "", "only_if": "Docker is running", "wants": "true", "fact": fact, "so": so, "when": "now", "do": "docker.stop", "what": ""}
+        for says, did in (("Docker is running.", ["docker.status", "docker.stop"]), ("Docker is not running.", ["docker.status"])):
+            self._thinking(("order", stop("look", "")), ("order", stop("yes" if "not" not in says else "no", says)))
+            self.hands.do = lambda action, what: self.hands.did.append((action, what)) or (True, "")
+            self.him.hear("stop Docker if it is still running")
+            self.assertEqual([a for a, _ in self.hands.did], did)
+
+    def test_a_part_that_no_action_does(self):
+        """30 December: "skip this song and turn on bluetooth" got "Do you want me to skip to the next song, then turn the volume of the computer to unmute, sir?"."""
+        step = lambda said, action, what="": {"said": said, "it": "", "do": action, "what": what}
+        skip, seen = step("skip this song", "music.next"), []
+        self._world()
+        self._thinking(("order", skip, step("turn on bluetooth", "volume", "unmute"), {"sure": 0.2}), ("order", skip, {"asks": "turn on bluetooth"}))
+        with unittest.mock.patch.object(mind.llm, "words", lambda messages, *a, **k: seen.append(messages[1]["content"]) or iter(["I can't switch bluetooth on, sir."])):
+            self.assertEqual(self.him.hear("skip this song and turn on bluetooth"), "I can't switch bluetooth on, sir.")
+        self.assertEqual((self.hands.did, "turn on bluetooth" in seen[0], self.asked), ([("music.next", "")], True, []))
+
     def test_a_new_design_stays_on_its_page(self):
         """27 December: "change the design of the login page" rebuilt the home page, the booking form and my-bookings on the way."""
         from workshop import build, restyle
@@ -1906,6 +2512,140 @@ class Brain(unittest.TestCase):
             self.assertIn("dark-half", site.free("garage", "/login"))
             self.assertNotIn("ledger", site.free("garage", "/login"))
 
+    def test_he_says_how_far_a_job_is(self):
+        from workshop import build
+        steps = [{"do": "set up", "done": True}, {"do": "brief", "done": True}, {"do": "frame"}, {"do": "page"}]
+        self.assertEqual(build._how_far(steps), "there is no page yet")
+        steps[2]["done"] = True
+        self.assertEqual(build._how_far(steps), "1 of 2 parts with pages are built")
+
+    def test_a_plan_is_held_against_his_wishes(self):
+        """29 December: from a whole cahier des charges the page for the employees was gone, "one a day" was counted by the second, and the lines were once on three pages and once with all else on one. Without the model."""
+        from workshop import site
+        wish = lambda who, what, about, needs, line=1: {"line": line, "who": who, "wish": what, "about": about, "way": "looks" if what.startswith("see ") else "changes", "needs": needs}  # noqa: E731
+        wishes = [wish("guest", "take a ticket", "tickets", "everyone"), wish("employee", "call the next guest", "tickets", "staff"), wish("director", "add employees", "employees", "admin"), wish("director", "delete employees", "Employee", "admin"),
+                  wish("director", "add lines", "lines", "admin"), wish("director", "see the numbers", "overview", "admin")]
+        rules = [{"line": 1, "rule": "one ticket a day", "within": "every day", "held": "who may see or open it"}, {"line": 2, "rule": "only the director opens the staff page", "within": "not that kind", "held": "who may see or open it"}]
+        page = lambda path, who, *uses: {"path": path, "does": path, "who": who, "uses": list(uses)}  # noqa: E731
+        good = {"name": "x", "login": True, "languages": ["en", "en"], "say": "Fine", "ask": [], "parts": [], "things": [{"table": "tickets", "fields": ["id", "line_id"]}, {"table": "staff", "fields": ["name"]}],
+                "places": dict(zip("123456", ("/line", "/dashboard", "/staff", "/staff", "/lines", "/numbers"))), "rules": {"1": "tickets", "2": ""},
+                "pages": [page("/", "everyone"), page("/line", "everyone", "tickets"), page("/dashboard", "staff", "tickets"), page("/staff", "admin", "staff"), page("/lines", "admin"), page("/numbers", "admin")]}
+        self.assertEqual(site.wrong_in(good, wishes, rules), [])
+        moved = lambda **to: {"places": good["places"] | {n[1:]: path for n, path in to.items()}}  # noqa: E731
+        for change, why in ((moved(_3="/gone"), "no page /gone for: 3. director: add employees"), (moved(_2="/lines", _5="/dashboard"), "/dashboard is for staff"), (moved(_2="/lines"), "/lines is only for admin"), (moved(_1="/dashboard"), "who it is for can't get there: 1. guest"),
+                            ({"pages": [*good["pages"], page("/news", "everyone")]}, "/news has none"), (moved(_4="/lines"), "one thing (employee) on 2 pages"), (moved(_2="/staff", _5="/staff"), "3 different things"),
+                            ({"pages": [*good["pages"][:-1], page("/numbers", "admin", "visits")]}, "uses visits"), ({"things": [*good["things"], {"table": "photos", "fields": ["name"]}]}, "No page uses the table photos"),
+                            ({"rules": {"1": "", "2": ""}}, "no table is named")):
+            self.assertTrue(any(why in w for w in site.wrong_in(good | change, wishes, rules)), why)
+        # what the owner only looks at is one page, whatever it is about (the director's overview of a school was sent back to be three pages)
+        looks = [*wishes, wish("director", "see who is late", "employees", "admin"), wish("director", "see the longest line", "lines", "admin")]
+        self.assertEqual(site.wrong_in(good | {"places": good["places"] | {"7": "/numbers", "8": "/numbers"}}, looks, rules), [])
+        apart = good | {"places": good["places"] | {"7": "/late", "8": "/longest"}, "pages": [*good["pages"], page("/late", "admin"), page("/longest", "admin")]}
+        self.assertEqual([w[:33] for w in site.wrong_in(apart, looks, rules)], ["On /numbers, /late, /longest the "])
+        # a correction that makes it worse doesn't count, the same remark twice ends it, and nothing gets lost even when he never puts it right
+        def planned(*tries, left=()):
+            answers = [{"wishes": wishes, "rules": rules}, *left, *(json.loads(json.dumps(good | t)) for t in tries)]
+            with unittest.mock.patch.object(site.llm, "form", lambda *a, **k: answers.pop(0)), unittest.mock.patch.object(site, "_lock"), unittest.mock.patch.object(site, "log"):
+                made = site.plan("a line of his for the guests\nand one for the staff and the director" if left else "x")
+            self.assertEqual(answers, [])
+            return {p["path"]: (p["who"], p["wishes"]) for p in made["pages"]}, made
+        pages, made = planned({})
+        self.assertEqual((pages["/staff"], pages["/login"], pages["/register"]), (("admin", ["director: add employees", "director: delete employees"]), ("everyone", []), ("everyone", [])))
+        self.assertEqual((made["rules"][0], made["languages"], made["things"][0]["fields"]), ({"say": "one ticket a day", "table": "tickets", "held": "data"}, ["en"], ["line_id"]))
+        self.assertEqual(made["rules"][1]["held"], "rights")
+        self.assertEqual(planned(moved(_4="/lines"), moved(_3="/gone", _4="/lines", _2="/gone"), moved(_4="/lines", _1="/gone", _2="/gone"))[0]["/staff"][1], ["director: add employees"])  # the first was the best
+        self.assertEqual(planned(moved(_3="/people", _4="/persons"))[0]["/staff"][1], ["director: add employees", "director: delete employees"])  # one page he named for nothing: that is the one he meant
+        pages = planned(moved(_3="/gone"), moved(_3="/gone"))[0]
+        self.assertEqual(pages["/gone"], ("admin", ["director: add employees"]))
+        pages = planned(moved(_3="/line"), moved(_3="/line"))[0]
+        self.assertEqual((pages["/line"][1], pages["/admin"]), (["guest: take a ticket"], ("admin", ["director: add employees"])))  # never where everybody may do it
+        pages = planned(moved(_2="/line"), moved(_2="/line"))[0]
+        self.assertEqual(pages["/staff"][0], "admin")  # there is a page of that name already, and it is stricter
+        pages = planned({"pages": [*good["pages"], page("/line", "everyone", "staff"), page("/news", "everyone")]}, {"pages": [*good["pages"], page("/news", "everyone")]})[0]
+        self.assertNotIn("/news", pages)
+        # a line of his with nothing written down for it is shown to him again
+        late = {"wishes": [wish("guest", "leave the line", "tickets", "everyone", 2), wish("guest", "invented", "tickets", "everyone", 1)], "rules": []}
+        with unittest.mock.patch.object(site.llm, "form", lambda *a, answers=[{"wishes": wishes, "rules": rules[:1]}, late]: answers.pop(0)):
+            self.assertEqual([w["wish"] for w in site._read("a line of his for the guests\nand one for the staff and the director", None)[0]][-2:], ["see the numbers", "leave the line"])
+        # visitors book, and nobody who works there was named: he is asked who sees it
+        only, owner = {"wishes": wishes[:1], "rules": []}, {"wishes": [wish("owner", "see the tickets", "tickets", "admin", 0)], "rules": []}
+        with unittest.mock.patch.object(site.llm, "form", lambda *a, answers=[only, owner]: answers.pop(0)):
+            self.assertEqual([w["needs"] for w in site._read("a line of his", None)[0]], ["everyone", "admin"])
+        self.assertEqual(planned({"parts": [{"page": "/gone", "part": "gallery", "shows": "x"}, {"page": "/line", "part": "tables", "shows": "x"}]})[1]["parts"], ["tables"])
+        # the locks: he says of every column whether it must be the same, code knows what a day and an hour need. One that is too strong turns people away: "a number once in a line" would have ended Dor on the second day
+        def locked(same, within="every day", say="one a day", fields=("line_id", "number", "guest_name", "guest_phone", "status", "created_at"), pair="a, b", **more):
+            got = {"things": [{"table": "tickets", "fields": list(fields)}], "rules": [{"say": say, "table": "tickets", "held": "data"}, *([{"say": "wider", "table": "tickets", "held": "data"}] if more else [])]}
+            def form(messages, schema, *_, **__):
+                return {n: {f: pair if f == "pair" else "same" if f in (same if n == "1" else more["wider"]) else "any" for f in one["properties"]} for n, one in schema["properties"].items()}
+            with unittest.mock.patch.object(site.llm, "form", form):
+                site._lock(got, [{"rule": say, "within": within}, {"rule": "wider", "within": "every day"}], None)
+            return got["rules"][0]["once"], got["things"][0]["fields"]
+        self.assertEqual(locked(["line_id", "number", "day"]), (["line_id", "number", "day"], ["line_id", "number", "guest_name", "guest_phone", "status", "created_at", "day"]))
+        self.assertEqual(locked(["line_id", "number"])[0], ["line_id", "number", "day"])  # he forgot the day of "one a day"
+        self.assertEqual(locked(["line_id"], "every hour", fields=("line_id", "day_of_week", "start_time", "end_time"))[0], ["line_id", "day_of_week", "start_time"])
+        self.assertEqual(locked(["line_id", "day", "start_time", "end_time"], "every hour", fields=("line_id", "day", "start_time", "end_time"))[0], ["line_id", "day", "start_time"])  # the room of a school had no lock because of its end
+        self.assertEqual(locked(["number", "line_id"], "ever")[0], ["line_id", "number"])
+        for same, more in ((["guest_name", "line_id"], {}), (["guest_phone", "line_id"], {}), (["line_id", "status"], {}), ([], {}), (["day"], {}), (["line_id"], {"within": "while it is open"}), (["line_id"], {"within": "days that overlap"}), (["line_id"], {"within": "not that kind"}),
+                           (["line_id"], {"say": "one active ticket a day"}), (["line_id"], {"pair": "None."}), (["line_id", "number"], {"within": "ever", "wider": ["line_id", "number", "day"]})):
+            once, fields = locked(same, **more)
+            self.assertEqual(once, [], (same, more))
+            self.assertEqual("day" in fields, "wider" in more)  # no column for a lock that isn't there
+
+    def test_an_answer_belongs_to_the_order_it_is_about(self):
+        """29 December: after "What shall I call the new one?" his answer was planned as an order of its own, and all he had asked for was forgotten."""
+        from workshop import build
+        seen, plans = [], [{"name": "garage", "ask": ["Shall visitors have accounts?"], "say": "A site"}, {"name": "garage", "ask": ["And photos?"], "say": "A site"}, {"name": "fresh", "ask": [], "say": "A site"}]
+        with (unittest.mock.patch.object(build.site, "plan", lambda said: seen.append(said) or plans.pop(0)), unittest.mock.patch.object(build, "busy", {}), unittest.mock.patch.dict(build.files.heard),
+              unittest.mock.patch.object(build.os.path, "lexists", lambda p: p.endswith("/garage")), unittest.mock.patch.dict(build._back, clear=True), unittest.mock.patch.dict(build._asked, clear=True)):
+            for heard, answer in (("Build a site for my garage with a list of repairs", "Shall visitors"), ("Yes, with accounts", "There is a project called garage"), ("Call it fresh", "")):
+                build.files.heard["text"] = heard
+                if answer:
+                    self.assertRaisesRegex(build.No, answer, build.ask_site, "a site")
+                else:
+                    self.assertEqual(build.ask_site("a site"), "")
+            self.assertEqual(build._planned("a site")[1]["name"], "fresh")
+            self.assertEqual(len(seen), 3)
+            for words in ("list of repairs", "He answered: Yes, with accounts", "He answered: Call it fresh"):
+                self.assertIn(words, seen[-1])
+        self.assertEqual(build._testable([{"say": "a", "once": []}, {"say": "b", "once": [], "held": "rights"}, {"say": "c", "once": ["x"], "held": "data"}, {"say": "d", "once": [], "held": "data"}]), ["a", "d"])
+
+    def test_what_he_asked_back_is_answered(self):
+        """29 December: "Yes, with accounts." to his own question about a new site became an order for another one, and "Call it garage two." got only small talk."""
+        now = lambda text: self.him._now(text, [], "")
+        do, self.hands.do = self.hands.do, lambda a, w: (False, "What shall I call the new one?")
+        self.order(("build.site", "a garage"))
+        self.assertIn("What shall I call", self.him.hear("Build a site for my garage"))
+        self.hands.do, seen = do, []
+        with unittest.mock.patch.object(self.him, "_messages", lambda *a, **k: seen.append(self.him._now(*a, **k)) or [{}, {"content": ""}]):
+            self.order(("build.site", "Zebra, a garage"))
+            self.him.hear("Zebra.")  # it sounds like nothing in the order, and still needs no "Do you want me to ...?"
+            self.assertIn('YOU ASKED HIM BACK: "What shall I call the new one?"', seen[0])
+            self.assertIn("build.site a garage", seen[0])
+        self.assertEqual((self.hands.did, self.asked), ([("build.site", "Zebra, a garage")], []))
+        self.assertIsNone(self.him.known.steps("zebra"))  # an answer is no reflex
+        self.him.missed = None
+        self.assertNotIn("ASKED HIM BACK", now("What time is it?"))  # only once
+        self.him.missing = ("build.site", "a garage", "What shall I call the new one?", time.time() - 300)
+        self.order(("timer.set", ""))
+        self.him.hear("Tell me the time")
+        self.assertIsNone(self.him.missed)  # too late for an answer
+
+    def test_he_may_think_before_a_form(self):
+        """29 December, user: "i think the issue is in the thinking not the planning no ?" He had never thought while he planned: every form was filled in at once."""
+        asked, says = [], [None, '{"a": 1}', '{"a": 2}']
+        @contextlib.contextmanager
+        def answer(messages, tell, more):
+            asked.append(more)
+            yield io.StringIO(json.dumps({"choices": [{"message": {"content": says.pop(0)}}]}))
+        form = importlib.util.spec_from_file_location("brain.llm_x", llm.__file__)
+        fresh = importlib.util.module_from_spec(form)
+        form.loader.exec_module(fresh)  # setUp has put a pretend form into the real one
+        with unittest.mock.patch.object(fresh, "_asked", answer):
+            self.assertEqual(fresh.form([], {}, 100, think=50), {"a": 1})  # he only thought: once more, without
+            self.assertEqual(fresh.form([], {}, 100), {"a": 2})
+        self.assertEqual([a.get("thinking_budget_tokens") for a in asked], [50, None, None])
+        self.assertEqual([a["max_tokens"] for a in asked], [150, 100, 100])
+
     def test_no_fact_is_made_up(self):
         """27 December: the designer gave a law firm an address, a phone number and opening hours, and the coder put them on the page."""
         from workshop import site
@@ -1953,6 +2693,12 @@ class Brain(unittest.TestCase):
         with open(f"{at}/app/page.tsx", "w", encoding="utf-8") as f:
             f.write("<Drawing name=\"car\" />")
         self.assertIn("draws a picture", site.code_problem(at))
+        os.makedirs(f"{at}/messages", exist_ok=True)
+        with open(f"{at}/messages/en.json", "w") as f:
+            f.write('{"admin": {"books": {"title": "Books"}}}')
+        with open(f"{at}/plan.json", "w") as f:
+            f.write("{}")
+        self.assertIn('"admin": only two levels', site.code_problem(at))  # it fell over
         self.assertEqual(restyle.held("<Drawing name=\"car\" className=\"x\" />", "<Photo name=\"car-engine\" label={t('hero')} />"), "")  # it was taken for a field
         self.assertIn("day", restyle.held("<Drawing name=\"car\" /><input name=\"day\" />", "<Photo name=\"car-engine\" />"))
         self.assertIn("Photo", restyle._told(at, "x", "/", "x", ["app/page.tsx"], []))
@@ -1963,7 +2709,8 @@ class Brain(unittest.TestCase):
         from workshop.job import Job
         for said, names in (("add a chart to the home page", ["chart"]), ("remove the form and add a table", ["table"]), ("add a page with a calendar, a donut chart and a table", ["chart", "table", "calendar"]), ("add a login", ["login"]),
                             ("add a gallery to the login page", ["gallery"]), ("change the design of the login page", []), ("add a button to the table", []), ("open the calendar", []),
-                            ("use real photos on the home page of garage", ["photos"]), ("change the picture on the home page", ["photos"]), ("add a photo to the login page", ["photos"])):
+                            ("use real photos on the home page of garage", ["photos"]), ("change the picture on the home page", ["photos"]), ("add a photo to the login page", ["photos"]),
+                            ("add a navbar", ["navbar"]), ("make the sidebar collapse", ["side menu"]), ("add toasts", ["toast"]), ("add a pop-up to the prices page", ["form in a window"]), ("add a contact form", ["form"]), ("add tabs to the orders page", ["tabs"]), ("add a login form", ["login"]), ("add a page about windows", [])):
             self.assertEqual(adding.kinds(said), names, said)
         for name, (_, package, ready, _) in adding.PARTS.items():
             self.assertTrue(not package or package in site.SETTINGS["packages"], name)
@@ -2067,7 +2814,7 @@ class Brain(unittest.TestCase):
 
     def test_a_name_nobody_said_is_asked_first(self):
         self.order(("app.open", "steam"))
-        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Do you want me to open an app, or start it, steam, sir?", []))
+        self.assertEqual((self.him.hear("opens too."), self.hands.did), ("Do you want me to open steam, sir?", []))
         self.order(("app.open", "steam"))
         self.him.hear("Yes.")
         self.assertEqual(self.hands.did, [("app.open", "steam")])
@@ -2089,6 +2836,225 @@ class Brain(unittest.TestCase):
     def test_nothing_kept_aside_is_an_example(self):
         aside = {examples.plain(c["say"]) for c in score.cases() if c["aside"]}
         self.assertFalse([r["say"] for r in examples.Examples(None).rows if examples.plain(r["say"]) in aside])
+
+
+class EndpointTest(unittest.TestCase):
+    """The made-up library of test/endpoints.py plays the back end; the model is a list of forms here."""
+
+    def setUp(self):
+        import threading
+
+        import endpoints as made_up
+        from body import clipboard, common, endpoints, files, panel, projects, vscode
+        self.made, self.it, self.files, self.home = made_up, endpoints, files, os.path.realpath(tempfile.mkdtemp())
+        self.back, self.front, self.seen, self.logs, self.forms = made_up.place(self.home), ["", "", False], [], [], []
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), made_up.Library)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        made_up.Library.fill()
+        self.port = server.server_port
+        for patch in (unittest.mock.patch.object(files, "DOCUMENTS", self.home), unittest.mock.patch.dict(common.SETTINGS, bruno=f"{self.home}/bruno"), unittest.mock.patch.object(panel, "show", self.seen.append),
+                      unittest.mock.patch.multiple(endpoints, folders=lambda: {"Library": f"{self.home}/Library"}, log=self.logs.append, _sessions={}, _agreed={}, _seen={}, _plan={}, last={"at": 0.0}),
+                      unittest.mock.patch.object(projects, "ports_of", lambda folder, now=None: [9229, self.port] if folder == self.back else []), unittest.mock.patch.object(clipboard, "read_text", lambda *_: self.front[1]),
+                      unittest.mock.patch.multiple(vscode, current=lambda: "Library", shown=lambda: (self.front[0], self.front[2])), unittest.mock.patch.object(files, "say", lambda text, asked: text), unittest.mock.patch.dict(files.heard),
+                      unittest.mock.patch.object(llm, "form", lambda *a, **k: self.told(a[0]) or self.forms.pop(0))):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.routes = endpoints.routes_of(self.back)
+        self.prompts = []
+
+    def told(self, messages):
+        self.prompts.append(json.dumps(messages))
+
+    def number(self, verb, path):
+        return next(n for n, r in enumerate(self.routes, 1) if (r["verb"], r["path"]) == (verb, path))
+
+    def step(self, do, verb, to, **more):
+        return {"thought": "", "do": do, "number": self.number(verb, to), "path": {}, "query": {}, "body": None, "wrong": False, "effect": "", "careful": False, "say": "", **more}
+
+    def test_what_the_code_says(self):
+        by = {(r["verb"], r["path"]): r for r in self.routes}
+        self.assertEqual(len(by), 13)
+        self.assertIn(("PATCH", "/api/loans/:id/return"), by)  # with the prefix of main.ts
+        create = by["POST", "/api/books"]
+        self.assertTrue("enum BookKind" in create["types"] and "year: number" in create["types"] and "prisma.book.create" in create["behind"])
+        self.assertIn("sendMail", by["POST", "/api/auth/invite"]["behind"])  # two calls further on
+        self.assertIn("@UseGuards(AuthGuard)", create["marks"])
+
+    def test_which_one_is_selected(self):
+        for name, text, want in (("books.controller.ts", "return this.books.findOne(id);", ["findOne"]), ("books.service.ts", "async remove(id: string) {", ["remove"]), ("books.service.ts", "const x = 1", []),
+                                 ("main.ts", "return this.books.findOne(id);", []), ("", "findAll", []), ("books.controller.ts", "", [])):  # an old selection of another window counts for nothing
+            self.front[:2] = name, text
+            self.assertEqual([self.routes[n - 1]["name"] for n in self.it._selected(self.routes)[0]], want, (name, text))
+
+    def test_he_looks_up_the_id_and_logs_in_once(self):
+        self.files.heard["text"] = "test this endpoint"
+        book, made = self.made._id("b0"), "11111111-1111-4111-8111-111111111111"
+        self.forms = [{"thought": "", "number": self.number("GET", "/api/books/:id")}, self.step("send", "GET", "/api/books/:id", path={"id": made}), self.step("look", "GET", "/api/books"), self.step("send", "GET", "/api/books/:id", path={"id": book})]
+        self.assertEqual(self.it.ask_test("this"), "")
+        self.assertIn("stands nowhere", self.prompts[2])  # the made-up id was refused before anything was sent
+        said = self.it.test("this")
+        self.assertTrue(said.startswith("200 in ") and "Dune" in said, said)
+        calls = [(c[0], c[1]) for c in self.made.Library.calls]
+        self.assertNotIn(("GET", f"/api/books/{made}"), calls)
+        self.assertEqual((self.made.Library.logins, calls[-1]), (1, ("GET", f"/api/books/{book}")))
+        everything = json.dumps([self.prompts, self.seen, self.logs, said])
+        self.assertFalse(self.made.WORD in everything or self.made.Library.session in everything)
+
+    def test_what_changes_something_is_asked(self):
+        self.files.heard["text"] = "test it"
+        book, books = {"id": self.made._id("b0")}, self.step("look", "GET", "/api/books")
+        for verb, path, steps, want in (("DELETE", "/api/books/:id", [books, self.step("send", "DELETE", "/api/books/:id", path=book)], "This deletes Dune from Library, sir. Shall I?"),
+                                        ("POST", "/api/books", [self.step("send", "POST", "/api/books", body={"title": "Emma"}, effect="It adds a book called Emma.")], "It adds a book called Emma. Shall I send it, sir?"),
+                                        ("POST", "/api/books", [self.step("send", "POST", "/api/books", body={"title": "Emma"})], "It changes something in Library. Shall I send it, sir?"),  # he says it only reads, the code behind it saves
+                                        ("POST", "/api/auth/me", [self.step("send", "POST", "/api/auth/me")], "")):
+            self.forms = [{"thought": "", "number": self.number(verb, path)}, *steps]
+            self.it._seen.clear()
+            self.assertEqual(self.it.ask_test("it"), want)
+        self.assertFalse([c for c in self.made.Library.calls if c[0] != "GET" and not c[1].endswith("login")])
+        self.assertRaises(common_no(), self.it.test, "something else")
+
+    def test_again_an_hour_later(self):
+        """29 December: "does he remember to retest the same end point" - until he restarts, but an old yes doesn't count."""
+        from body import projects, vscode
+        book = {"id": self.made._id("b0")}
+        send = self.step("send", "PATCH", "/api/books/:id", path=book, body={"year": 1966}, effect="It changes the year of Dune.")
+        self.files.heard["text"] = f"change the year of {book['id']}"
+        self.forms = [{"thought": "", "number": self.number("PATCH", "/api/books/:id")}, send]
+        self.assertIn("Shall I", self.it.ask_test("it"))
+        self.it.test("it")
+        for minutes, question in ((0, ""), (60, "Shall I")):
+            self.it.last["at"] -= minutes * 60
+            self.it._agreed.update({k: v - minutes * 60 for k, v in self.it._agreed.items()})
+            self.it._seen.clear()
+            self.files.heard["text"], self.prompts[:] = "test it again", []
+            self.forms = [{"thought": "", "number": self.number("PATCH", "/api/books/:id")}, send]
+            asked = self.it.ask_test("again")
+            self.assertTrue(question in asked and bool(asked) == bool(question), asked)
+            self.assertIn(f"TESTED LAST: {self.number('PATCH', '/api/books/:id')}", self.prompts[0])
+            self.assertEqual("minutes ago" in self.prompts[0], bool(minutes))
+            self.assertTrue("THE LAST TIME IT WAS SENT WITH" in self.prompts[1] and "1966" in self.prompts[1])
+        self.assertFalse(self.it.near())  # the model hears of it only by his words then
+        with unittest.mock.patch.object(vscode, "current", lambda: ""), unittest.mock.patch.object(projects, "running", lambda: self.fail("not needed")):
+            self.assertEqual(self.it._project("test it again")[0], "Library")  # also from the browser
+
+    def test_a_mail_goes_to_nobody_he_did_not_name(self):
+        for said, mail in (("invite somebody", "sara@example.com"), ("invite sara@work.test", "sara@work.test")):
+            self.files.heard["text"] = said
+            self.forms = [{"thought": "", "number": self.number("POST", "/api/auth/invite")}, self.step("send", "POST", "/api/auth/invite", body={"fullName": "Sara", "email": "sara@work.test"}, effect="It invites Sara.", careful=True)]
+            self.assertIn("Shall I", self.it.ask_test(said))
+            self.assertEqual(self.it._plan["body"]["email"], mail)
+
+    def test_only_get_may_look(self):
+        self.files.heard["text"] = "test it"
+        self.forms = [{"thought": "", "number": self.number("GET", "/api/books/:id")}, self.step("look", "DELETE", "/api/books/:id", path={"id": self.made._id("b0")}), {**self.step("stop", "GET", "/api/books"), "say": "There is no book, sir."}]
+        with self.assertRaisesRegex(common_no(), "There is no book"):
+            self.it.ask_test("it")
+        self.assertEqual(self.made.Library.calls, [])
+
+    def test_his_own_mistake_is_put_right_once(self):
+        self.files.heard["text"] = "test this"
+        body = {"title": "Emma", "kind": "NOVEL", "year": 1200}
+        self.forms = [{"thought": "", "number": self.number("POST", "/api/books")}, self.step("send", "POST", "/api/books", body=body, effect="It adds Emma."), self.step("send", "POST", "/api/books", body={**body, "year": 1815}, effect="It adds Emma.")]
+        self.it.ask_test("this")
+        self.assertTrue(self.it.test("this").startswith("201 in "))
+        self.assertIn("year must not be less than 1450", self.prompts[-1])
+        self.assertEqual(self.seen[-1]["sent"]["year"], 1815)
+        self.it.again({"address": self.seen[-1]["address"], "body": json.dumps({**body, "year": 1900})})  # the button in the window
+        self.assertEqual((self.seen[-1]["status"], self.made.Library.calls[-1][3]["year"]), (201, 1900))
+        for wrong in ({"address": "/api/other", "body": "{}"}, {"address": self.seen[-1]["address"], "body": "{"}):
+            self.assertRaises(common_no(), self.it.again, wrong)
+
+    def test_bruno(self):
+        from body import bruno
+        route, asked = bruno.login("Library", self.routes)
+        self.assertEqual((route["path"], asked["body"]["password"], bruno.shown(asked["body"])), ("/api/auth/login", self.made.WORD, {"email": self.made.MAIL, "password": "[saved]"}))
+        self.assertEqual(bruno.restored({"email": "x", "password": "[saved]"}, asked["body"]), {"email": "x", "password": self.made.WORD})
+        self.assertIsNone(bruno.login("Bakery", self.routes))
+        with open(f"{self.home}/bruno/Library (1)/Books.yml", "w", encoding="utf-8") as f:
+            f.write("info: {name: Books}\nhttp: {method: GET, url: '{{BASE}}/books?page=2'}\nruntime:\n  variables: [{name: BASE, value: 'http://localhost:3000/api'}]\n")
+        self.assertEqual({k: v for k, v in bruno.saved("Library", "GET", "/api/books").items() if k in ("path", "query")}, {"path": "/api/books", "query": {"page": "2"}})
+        self.assertTrue(bruno.fits("/API/books/12", "/api/books/:id") and not bruno.fits("/api/books", "/api/books/:id"))
+        shutil.rmtree(f"{self.home}/bruno")
+        self.files.heard["text"] = "get the books"
+        self.forms = [{"thought": "", "number": self.number("GET", "/api/books")}, self.step("send", "GET", "/api/books")]
+        self.it.ask_test("the books")
+        self.assertRegex(self.it.test("the books"), "401, sir: it needs a login, and Bruno has no saved Login")
+
+    def test_flaws_need_a_real_line_and_a_second_look(self):
+        from body import flaws
+        gym = f"{self.home}/Gym"
+        shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "flaws"), gym)
+        path = f"{gym}/front/lib/api.ts"
+        check = lambda line, what, wrong=True: {"part": "x", "case": "a case", "really": "", "should": "", "wrong": wrong, "line": line, "what": what}  # noqa: E731
+        proof = lambda real: {"walk": "", "comes_out": "nothing works", "should": "", "real": real, "serious": True}  # noqa: E731
+        line = "await api.post('/bookings', { classId })"
+        with unittest.mock.patch.object(flaws, "STATE", self.home), unittest.mock.patch.object(flaws, "QUESTIONS", (("axios", "ONE?"), ("useEffect", "TWO?"))):
+            self.forms = [{"checks": [check("this line is made up", "one"), check(line, "two"), check("return data.refund", "three"), check("return data", "four", False)]}, proof(True), proof(False)]
+            got = flaws.look(gym, [path], [path])
+            self.assertEqual([(f["what"], f["line"], f["place"], f["happens"]) for f in got], [("two", 14, "front/lib/api.ts", "a case: nothing works")])
+            self.assertEqual(self.forms, [])  # the second question is about nothing in this file
+        gone = unittest.mock.Mock(side_effect=[RuntimeError("the model said 503"), ConnectionResetError(), {"real": True}])
+        with unittest.mock.patch.object(llm, "form", gone), unittest.mock.patch.object(flaws.time, "sleep"):  # a game began
+            self.assertEqual(flaws._think([], {}, 1), {"real": True})
+        with unittest.mock.patch.object(flaws, "STATE", self.home), unittest.mock.patch.object(flaws, "QUESTIONS", (("axios", "ONE?"), ("useEffect", "TWO?"))):
+            self.assertEqual(flaws.look(gym, [path], [path]), got)  # not read again while nothing changed
+        with unittest.mock.patch.dict(flaws.found, rows=got, at=time.time(), name="Gym"), unittest.mock.patch.object(flaws.vscode, "show", lambda *at: self.logs.append(at) or True):
+            self.forms = [{"number": 1, "show": True, "tell": False}]
+            self.files.heard["text"] = "show me the first one"
+            self.assertEqual((flaws.more(""), self.logs[-1]), ("", (path, 14)))
+        heaps = flaws.parts_of(gym, flaws._code(gym))
+        self.assertEqual(sorted(p for _, inside in heaps for p in inside), sorted(flaws._code(gym)))  # nothing is left out
+
+    def test_the_panel_comes_back(self):
+        """29 December: "if the window is not focused for 10 sec close it and remember its content cuz i might want to recheck it again"."""
+        him = mind.Mind(Hands(), lambda q: True, learned=None)
+        for text in ("Show me the results again.", "show the last result", "Jarvis, open the panel again please", "bring back the results", "show me the flaws again", "show the last answer"):
+            self.assertEqual(him.quick(text), [("panel.back", "")], text)
+        for text in ("show me the second flaw", "open the last terminal", "show me the results of the match", "open the window again", "play it again"):
+            self.assertNotEqual((him.quick(text) or [("", "")])[0][0], "panel.back", text)
+        for text, hears in (("can I see the results once more?", True), ("play the next song", False), ("open the door project", False)):
+            self.assertEqual("panel.back" not in him._hidden(text), hears, text)
+
+    def test_the_circle_or_the_waves(self):
+        """What he does is shown by one of the two, and nothing here waits for the window."""
+        from body import panel
+        circle, window = [], unittest.mock.Mock()
+        read, write = os.pipe()
+        window.stdin, window.poll.return_value = os.fdopen(write, "wb"), None
+        with open(read, encoding="utf-8") as told, unittest.mock.patch.dict(panel._now, window=window, open=False, mode="waiting"):
+            sign = panel.signs(circle.append)
+            sign("thinking")
+            sign(-30)
+            self.assertEqual(circle, ["thinking", -30])
+            panel._opened(True)
+            sign("speaking")
+            self.assertEqual(circle[2:], ["waiting"])  # it went away
+            self.assertEqual([json.loads(told.readline())["what"] for _ in range(2)], ["thinking", "speaking"])  # the panel knows at once what he is at
+            began = time.time()
+            for _ in range(5000):  # a window that hangs
+                sign(-20)
+            self.assertLess(time.time() - began, 2)
+            panel._opened(False)
+            self.assertEqual(circle[3:], ["speaking"])
+            window.poll.return_value = 1
+            self.assertFalse(panel.back())
+            self.assertRaises(common_no(), panel._back)
+            window.stdin.close()
+
+    def test_when_he_hears_of_them(self):
+        him = mind.Mind(hands_ := Hands(), lambda q: True, learned=None)
+        for text, action, hears in (("test this end point", "endpoint.test", True), ("does this function work? try it", "endpoint.test", True), ("play the next song", "endpoint.test", False), ("find flows in my code", "flaws.find", True),
+                                    ("is there a bug in the back end", "flaws.find", True), ("open the door project", "flaws.find", False), ("show me the second one", "flaws.more", False)):
+            self.assertEqual(action not in him._hidden(text), hears, text)
+        hands_.busy_with = lambda: {"api", "flaw"}
+        self.assertFalse({"endpoint.test", "flaws.more"} & him._hidden("and the second one?"))
+
+
+def common_no():
+    from body.common import No
+    return No
 
 
 class PopupTest(unittest.TestCase):

@@ -55,7 +55,7 @@ class Limits(unittest.TestCase):
         self.assertIn("same error", result.why)
 
     def test_jarvis_takes_the_model(self):
-        """Held in the middle of an answer for two seconds: the job goes on and ends well."""
+        """Held for two seconds in the middle of a question: the job goes on and ends well. Nothing that is being written gets lost."""
         def talk(step, cage):
             while not cage.gate.asking:
                 time.sleep(0.01)
@@ -65,7 +65,7 @@ class Limits(unittest.TestCase):
             cage.gate.release()
         result, cage, _ = self.go("Write a poem of 20 lines about a garage into poem.txt.", talk)
         self.assertTrue(result.well, result.why)
-        self.assertEqual(cage.gate.count["dropped"], 1)
+        self.assertLessEqual(cage.gate.count["dropped"], 1)  # 1 when it was still reading
 
 
 if __name__ == "__main__":

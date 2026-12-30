@@ -1,0 +1,27 @@
+model Member {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  credits      Int       @default(0)
+  bookings     Booking[]
+}
+
+model GymClass {
+  id       String    @id @default(uuid())
+  title    String
+  startsAt DateTime
+  places   Int
+  bookings Booking[]
+}
+
+model Booking {
+  id        String    @id @default(uuid())
+  memberId  String
+  classId   String
+  createdAt DateTime  @default(now())
+  member    Member    @relation(fields: [memberId], references: [id])
+  gymClass  GymClass  @relation(fields: [classId], references: [id])
+
+  @@unique([memberId, classId])
+}

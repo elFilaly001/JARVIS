@@ -24,11 +24,19 @@ const end = () => {
   writeFileSync('.trial/found.json', JSON.stringify(found, null, 1))
   process.exit(0)
 }
-const env = { ...process.env, DATABASE_FILE: DB, TRIAL: '1' }
+// Without a database (plan.mock) the site shows its rows in a file: { table: { rows, once } }
+const MOCK = '/tmp/trial-mock.json'
+const mocked = () => { try { return JSON.parse(readFileSync(MOCK, 'utf8')) } catch { return {} } }
+const people = { everyone: '', account: '', other: '', staff: '', admin: '' }
+const RANK = ['everyone', 'account', 'staff', 'admin'] // who may do more
+if (plan.mock && plan.login) for (const who of ['account', 'other', 'staff', 'admin']) people[who] = randomBytes(32).toString('hex')
+const { everyone, ...inside } = people
+const env = { ...process.env, DATABASE_FILE: DB, TRIAL: '1', ...(plan.mock ? { MOCK_FILE: MOCK, ...(plan.login ? { MOCK_PEOPLE: JSON.stringify(inside) } : {}) } : {}) }
 
 // ---- 1 built and started ----
 rmSync(DB, { force: true })
-const built = spawnSync('next', ['build'], { env: { ...env, DATABASE_FILE: '/tmp/build.db' }, encoding: 'utf8' })
+rmSync(MOCK, { force: true })
+const built = spawnSync('next', ['build'], { env: { ...env, DATABASE_FILE: '/tmp/build.db', MOCK_FILE: '' }, encoding: 'utf8' })
 if (built.status !== 0) {
   problem('next build', (built.stdout + built.stderr).replace(/^.*(?:Creating an optimized|Next\.js \d).*$/gm, '').trim().slice(-2500))
   end()
@@ -44,7 +52,8 @@ for (let i = 0; i < 200 && !(await fetch(`${HOME}/${first}`).then(() => true, ()
 const filled = new Map() // table -> did it ever hold a row?
 const rows = () => {
   const out = {}
-  try {
+  if (plan.mock) for (const [name, table] of Object.entries(mocked())) out[name] = table.rows.map((r) => JSON.stringify(r))
+  else try {
     const db = new DatabaseSync(DB, { readOnly: true })
     for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all())
       if (!['sessions', 'attempts'].includes(name)) out[name] = db.prepare(`SELECT * FROM "${name}"`).all().map((r) => JSON.stringify(r))
@@ -57,13 +66,13 @@ const news = (before, after) => Object.fromEntries(Object.entries(after).map(([t
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const untouched = (before, after) => Object.entries(before).every(([t, r]) => r.every((row) => after[t]?.includes(row)))
 
-const people = { everyone: '', account: '', other: '', admin: '' }
-if (plan.login) {
+if (plan.login && plan.mock) await fetch(`${HOME}/${first}/login`).then((r) => r.text(), () => '')
+else if (plan.login) {
   await fetch(`${HOME}/${first}/login`).then((r) => r.text(), () => '') // makes the tables
   try {
     const db = new DatabaseSync(DB, { timeout: 5000 })
-    for (const who of ['account', 'other', 'admin']) {
-      const { lastInsertRowid } = db.prepare('INSERT INTO accounts (email, password, name, role) VALUES (?, ?, ?, ?)').run(`${who}@trial.example`, `none:${'0'.repeat(128)}`, `Trial ${who}`, who === 'admin' ? 'admin' : 'user')
+    for (const who of ['account', 'other', 'staff', 'admin']) {
+      const { lastInsertRowid } = db.prepare('INSERT INTO accounts (email, password, name, role) VALUES (?, ?, ?, ?)').run(`${who}@trial.example`, `none:${'0'.repeat(128)}`, `Trial ${who}`, who === 'admin' || who === 'staff' ? who : 'user')
       people[who] = randomBytes(32).toString('hex')
       db.prepare('INSERT INTO sessions (token, account_id, ends_at) VALUES (?, ?, ?)').run(createHash('sha256').update(people[who]).digest('hex'), lastInsertRowid, Date.now() + 3_600_000)
     }
@@ -92,14 +101,14 @@ const LOOK = `(() => {
     drawings: [...document.querySelectorAll('main [style*="/pictures/"]')].map((e) => e.getAttribute('style').match(/pictures\\/([\\w-]+?)(?:-colour)?\\.svg/)?.[1]),
     headings: document.querySelectorAll('h1').length,
     tooWide: [...document.querySelectorAll('body *')].filter((e) => shown(e) && !inScroller(e) && (e.getBoundingClientRect().right > wide + 1 || e.getBoundingClientRect().left < -1)).slice(0, 2).map((e) => '<' + e.tagName.toLowerCase() + ' class="' + String(e.getAttribute('class') ?? '').slice(0, 90) + '">'),
-    forms: [...document.querySelectorAll('main form')].filter(shown).map((f, at) => ({ at, method: f.getAttribute('method')?.toLowerCase() ?? 'post', button: (f.querySelector('button:not([type=button]), input[type=submit]')?.innerText ?? '').trim(),
-      unnamed: [...f.querySelectorAll('input:not([type=hidden]):not([type=submit]), select, textarea')].filter((e) => !e.name).length, fields: fields(f).map((e) => e.name),
+    forms: [...document.querySelectorAll('main form, [data-over] form')].filter(shown).map((f, at) => ({ at, method: f.getAttribute('method')?.toLowerCase() ?? 'post', button: (f.querySelector('button:not([type=button]), input[type=submit]')?.innerText ?? '').trim(),
+      unnamed: [...f.querySelectorAll('input:not([type=hidden]):not([type=submit]), select, textarea')].filter((e) => !e.name && e.getAttribute('role') !== 'combobox').length, fields: fields(f).map((e) => e.name),
       nameless: fields(f).filter((e) => !e.labels?.length && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby')).map((e) => e.name) })),
   }
 })()`
 /** Fills one form the way a visitor would; gives back what was typed. */
 const FILL = (at, n) => `(() => {
-  const form = [...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}], n = ${n}, typed = {}
+  const form = [...document.querySelectorAll('main form, [data-over] form')].filter((e) => e.offsetParent !== null)[${at}], n = ${n}, typed = {}
   const day = new Date(Date.now() + 86400000 * (7 * n + 1)); while (day.getDay() !== 2) day.setDate(day.getDate() + 1)
   const iso = new Date(day - day.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
   const put = (e, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, v); for (const k of ['input', 'change', 'blur']) e.dispatchEvent(new Event(k, { bubbles: true })); typed[e.name] = v }
@@ -125,12 +134,12 @@ const FILL = (at, n) => `(() => {
   }
   return typed
 })()`
-const TO_BUTTON = (at) => `[...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}]?.querySelector('button:not([type=button]), input[type=submit]')?.scrollIntoView({ block: 'center', behavior: 'instant' })`
-const SEND = (at) => `(() => { const f = [...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}]; const b = f.querySelector('button:not([type=button]), input[type=submit]'); if (!b) return 'no button'; if (b.disabled) return 'the button is switched off'; if (!f.noValidate && !f.checkValidity()) return 'the browser refuses: ' + [...f.elements].filter((e) => !e.checkValidity?.()).map((e) => e.name + ' (' + e.validationMessage + ')').join(', '); b.click(); return '' })()`
+const TO_BUTTON = (at) => `[...document.querySelectorAll('main form, [data-over] form')].filter((e) => e.offsetParent !== null)[${at}]?.querySelector('button:not([type=button]), input[type=submit]')?.scrollIntoView({ block: 'center', behavior: 'instant' })`
+const SEND = (at) => `(() => { const f = [...document.querySelectorAll('main form, [data-over] form')].filter((e) => e.offsetParent !== null)[${at}]; const b = f.querySelector('button:not([type=button]), input[type=submit]'); if (!b) return 'no button'; if (b.disabled) return 'the button is switched off'; if (!f.noValidate && !f.checkValidity()) return 'the browser refuses: ' + [...f.elements].filter((e) => !e.checkValidity?.()).map((e) => e.name + ' (' + e.validationMessage + ')').join(', '); b.click(); return '' })()`
 
 /** Choices whose round button is hidden and that look the same when they are chosen. */
 const UNMARKED = (at) => `(async () => {
-  const form = [...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}], groups = new Map(), found = []
+  const form = [...document.querySelectorAll('main form, [data-over] form')].filter((e) => e.offsetParent !== null)[${at}], groups = new Map(), found = []
   for (const e of form.querySelectorAll('input[type=radio], input[type=checkbox]')) if (e.name && !e.disabled && e.labels?.length && !groups.has(e.name)) groups.set(e.name, e)
   const rest = () => new Promise((d) => setTimeout(d, 350))
   const look = (e) => [e.labels[0], ...e.labels[0].querySelectorAll('*')].filter((x) => x !== e).map((x) => { const s = getComputedStyle(x); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.color, s.boxShadow, s.outlineStyle + s.outlineColor, s.fontWeight, s.opacity, s.display, s.visibility].join() }).join('|')
@@ -143,15 +152,31 @@ const UNMARKED = (at) => `(async () => {
   }
   return found
 })()`
+/** A choice with a search in it opens a list: the first one that fits is taken. */
+const PICK = (at) => `(async () => {
+  const form = [...document.querySelectorAll('main form, [data-over] form')].filter((e) => e.offsetParent !== null)[${at}]
+  for (const e of form?.querySelectorAll('input[role=combobox]') ?? []) {
+    if (e.value || e.disabled) continue
+    e.focus(); e.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    for (let i = 0; i < 20 && !document.querySelector('[role=option]'); i++) await new Promise((d) => setTimeout(d, 50))
+    document.querySelector('[role=option]')?.click()
+    await new Promise((d) => setTimeout(d, 100))
+  }
+})()`
+/** A form in steps: "next" until the button that sends is there. */
+const NEXT = (at) => `(async () => {
+  const form = [...document.querySelectorAll('main form, [data-over] form')].filter((e) => e.offsetParent !== null)[${at}]
+  for (let i = 0; i < 9 && form?.querySelector('[data-next]'); i++) { form.querySelector('[data-next]').click(); await new Promise((d) => setTimeout(d, 80)) }
+})()`
 /** What the page says after a form was sent, and whether the visitor sees it without scrolling. */
 const SAID = `(() => {
-  const all = [...document.querySelectorAll('main [role=alert], main [role=status], main [aria-live], main output')].filter((e) => e.innerText?.trim() && e.offsetParent !== null)
+  const all = [...document.querySelectorAll('main [role=alert], main [role=status], main [aria-live], main output, [data-over] [role=alert], [data-over] [role=status], [data-over] [data-said]')].filter((e) => e.innerText?.trim() && e.offsetParent !== null)
   const seen = all.filter((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })
   return { text: all.map((e) => e.innerText.trim()).join(' / ').slice(0, 200), seen: seen.length > 0 }
 })()`
 /** The fields that no longer hold what was typed. */
 const LOST = (at, typed) => `(() => {
-  const form = [...document.querySelectorAll('main form')].filter((e) => e.offsetParent !== null)[${at}], typed = ${JSON.stringify(typed)}
+  const form = [...document.querySelectorAll('main form, [data-over] form')].filter((e) => e.offsetParent !== null)[${at}], typed = ${JSON.stringify(typed)}
   if (!form) return []
   return Object.keys(typed).filter((k) => { const e = form.elements[k]; return e && e.type !== 'password' && e.type !== 'checkbox' && e.value !== typed[k] })
 })()`
@@ -203,9 +228,21 @@ function judge(page, path, who) {
   }
   return true
 }
-async function visit(path, who, language = first) {
+/** Forms that wait in a window: every kind of button that opens one is pressed, so that they are tried like the others. */
+const OPEN = `(() => { const kinds = new Map(); for (const b of document.querySelectorAll('main button[aria-haspopup=dialog]')) if (!kinds.has(b.innerText.trim())) kinds.set(b.innerText.trim(), b); for (const b of [...kinds.values()].slice(0, 6)) b.click(); return kinds.size })()`
+const fillIt = async (at, n) => {
+  const typed = await run(FILL(at, n))
+  await run(PICK(at))
+  return typed
+}
+const sendIt = async (at) => {
+  await run(NEXT(at))
+  return await run(SEND(at))
+}
+async function visit(path, who, language = first, open = true) {
   await be(who)
   await go(`${HOME}/${language}${path === '/' ? '' : path}`)
+  if (open && (await run(OPEN))) await wait(250)
   return (await run(LOOK)) ?? { status: 500, text: '', links: [], forms: [], broken: [], tooWide: [], drawings: [], headings: 1, path: '' }
 }
 async function walk() {
@@ -218,7 +255,7 @@ async function walk() {
     let who = next[1] ?? whoOf(path) ?? 'everyone'
     let page = await visit(path, who)
     if (!plan.pages.some((p) => p.path === path) && !whoOf(path) && plan.login)
-      for (const more of ['account', 'admin']) if (page.status === 404 || named(page.path) !== path) page = await visit(path, (who = more))
+      for (const more of ['account', 'staff', 'admin']) if (page.status === 404 || named(page.path) !== path) page = await visit(path, (who = more))
     known.set(path, who)
     if (page.status === 404 || (named(page.path) !== path && !['/login', '/register'].includes(path))) {
       problem(path, page.status === 404 ? `isn't there (404, seen as ${who}), but it is in the plan or something links to it` : `sends ${who} away to ${named(page.path)}`)
@@ -247,8 +284,8 @@ async function forms(path, who) {
     if (tried.size > 25) return
     const where = `${path}, form "${form.button || form.fields[0] || 'without a button'}"`
     if (form.method === 'get') { // a choice before the real form: a day, a search
-      await run(FILL(form.at, ++n))
-      await run(SEND(form.at))
+      await fillIt(form.at, ++n)
+      await sendIt(form.at)
       await settled()
       const then = named(await run('location.pathname')) + (await run('location.search'))
       if (then !== path) await forms(then, who)
@@ -259,11 +296,11 @@ async function forms(path, who) {
     if (login) continue // tried below, with a real account
     // caught first: sent by strangers, then six times at once by the right one
     await visit(path, who)
-    const typed = await run(FILL(form.at, ++n))
+    const typed = await fillIt(form.at, ++n)
     await wait(250)
     caught = null
     catching = true
-    const refused = await run(SEND(form.at))
+    const refused = await sendIt(form.at)
     for (let i = 0; i < 30 && !caught && !refused; i++) await wait(100)
     catching = false
     if (refused || !caught) {
@@ -274,15 +311,18 @@ async function forms(path, who) {
     let before = rows()
     if (who !== 'everyone') {
       await send(request, 'everyone')
-      if (!same(before, rows())) problem(where, 'a stranger who is not logged in can send it and change data. The action itself must begin with await requireAccount() or requireAdmin()')
+      if (!same(before, rows())) problem(where, 'a stranger who is not logged in can send it and change data. The action itself must begin with await requireAccount(), requireStaff() or requireAdmin()')
       else found.tested.push(`${where}: a stranger can't use it`)
       before = rows()
-      if (who === 'admin') {
-        await send(request, 'account')
-        if (!same(before, rows())) problem(where, 'somebody who is no admin can send it and change data. The action must begin with await requireAdmin()')
+      if (who === 'admin' || who === 'staff') {
+        for (const less of who === 'admin' ? ['account', 'staff'] : ['account']) {
+          await send(request, less)
+          if (!same(before, rows())) problem(where, `${less === 'staff' ? 'somebody who only works there' : 'every visitor with an account'} can send it and change data. The action must begin with await ${who === 'admin' ? 'requireAdmin' : 'requireStaff'}()`)
+          before = rows()
+        }
       } else if (Object.values(before).some((r) => r.length) && !form.fields.length) {
         await send(request, 'other')
-        if (!untouched(before, rows())) problem(where, "another person can change or remove somebody else's row with it. The SQL must also ask for account_id = the id of who is logged in")
+        if (!untouched(before, rows())) problem(where, `another person can change or remove somebody else's row with it. The ${plan.mock ? 'function in lib/data' : 'SQL'} must also ask for account_id = the id of who is logged in`)
         else found.tested.push(`${where}: other people can't touch it`)
       }
       before = rows()
@@ -300,11 +340,12 @@ async function forms(path, who) {
     await visit(path, who)
     for (const name of (await run(UNMARKED(form.at))) ?? []) problem(where, `the choice "${name}" doesn't show what is chosen: its round button is hidden, and the label looks the same before and after. Give the label has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent (and no text colour of its own on what is inside)`)
     await visit(path, who)
-    const again = await run(FILL(form.at, ++n))
+    const again = await fillIt(form.at, ++n)
     await wait(250)
+    await run(NEXT(form.at))
     await run(TO_BUTTON(form.at)) // where the visitor is when he clicks
     before = rows()
-    const no = await run(SEND(form.at))
+    const no = await sendIt(form.at)
     for (let i = 0; i < 30 && same(before, rows()) && !no; i++) await wait(100)
     await settled()
     const after = await run(LOOK)
@@ -322,10 +363,10 @@ async function forms(path, who) {
       if (ruleOf(news(before, rows())).length && !no) { // the same once more: refused, and what he typed must still be there
         await visit(path, who)
         before = rows()
-        const third = await run(FILL(form.at, n))
+        const third = await fillIt(form.at, n)
         await wait(250)
         await run(TO_BUTTON(form.at))
-        if (!(await run(SEND(form.at)))) {
+        if (!(await sendIt(form.at))) {
           await wait(500)
           await settled()
           const lost = same(before, rows()) && named(await run('location.pathname')) === named(path) ? await run(LOST(form.at, third)) : []
@@ -346,13 +387,13 @@ if (plan.login) {
   else {
     await be('everyone')
     await go(`${HOME}/${first}/register`)
-    await run(FILL(0, 99))
-    await run(SEND(0))
+    await fillIt(0, 99)
+    await sendIt(0)
     await settled()
     await be('everyone')
     await go(`${HOME}/${first}/login`)
-    await run(FILL(form.at, 99))
-    await run(SEND(form.at))
+    await fillIt(form.at, 99)
+    await sendIt(form.at)
     for (let i = 0; i < 40 && named(await run('location.pathname')) === '/login'; i++) await wait(100)
     if (named(await run('location.pathname')) === '/login') problem('/login', 'somebody who has just registered can not log in')
     else found.tested.push('register, log out and log in again')
@@ -360,20 +401,25 @@ if (plan.login) {
 }
 for (const rule of plan.rules.filter((r) => r.fields.length)) {
   let kept = []
-  try {
+  if (plan.mock) {
+    const table = mocked()[rule.table]
+    kept = table?.once ?? []
+    if (!table) problem('the mocked data', `no page ever uses "${rule.table}", the plan names it`)
+  } else try {
     const db = new DatabaseSync(DB, { readOnly: true })
     kept = db.prepare(`PRAGMA index_list("${rule.table}")`).all().filter((i) => i.unique).map((i) => db.prepare(`PRAGMA index_info("${i.name}")`).all().map((c) => c.name))
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(rule.table)) problem('the database', `there is no table "${rule.table}", the plan names it`)
     db.close()
   } catch {}
-  if (!kept.some((columns) => columns.length && columns.every((c) => rule.fields.includes(c)))) problem('the database', `nothing holds the rule "${rule.say}": the table ${rule.table} needs a UNIQUE index on (${rule.fields.join(', ')})`)
+  if (!kept.some((columns) => columns.length && columns.every((c) => rule.fields.includes(c)))) problem(plan.mock ? 'the mocked data' : 'the database', `nothing holds the rule "${rule.say}": ` + (plan.mock ? `mock('${rule.table}', ...) in lib/data/${rule.table}.ts needs [[${rule.fields.map((f) => `'${f}'`).join(', ')}]] as its last part` : `the table ${rule.table} needs a UNIQUE index on (${rule.fields.join(', ')})`))
   if (!found.tested.some((t) => t.startsWith(rule.say))) found.untested.push(rule.say)
 }
 
 // A table nothing ever fills: then a list to choose from is empty, and the form that needs it never shows. Such a site opens well and is of no use.
 rows()
 const empty = [...filled].filter(([, ever]) => !ever).map(([t]) => t)
-if (empty.length) {
+if (empty.length && plan.mock) problem('the mocked data', `${empty.map((t) => `"${t}"`).join(' and ')} never held a row: put believable first rows into mock(...) in lib/data`)
+else if (empty.length) {
   // The table the others point at (bookings.service_id -> services) is the one to begin with: the rest waits for it.
   let first = ''
   try {
@@ -392,10 +438,10 @@ if (empty.length) {
 // ---- 5 pages that are not for everybody ----
 await walk()
 for (const [path, who] of known) {
-  if (!['account', 'admin'].includes(who)) continue
-  for (const stranger of who === 'admin' ? ['everyone', 'account'] : ['everyone']) {
+  if (!RANK.includes(who) || who === 'everyone') continue
+  for (const stranger of RANK.slice(0, RANK.indexOf(who))) {
     const page = await visit(path, stranger)
-    if (page.status === 200 && named(page.path) === path) problem(path, `is only for ${who === 'admin' ? 'the owner of the site' : 'who is logged in'}, but ${stranger === 'everyone' ? 'a stranger' : 'every account'} can open it`)
+    if (page.status === 200 && named(page.path) === path) problem(path, `is only for ${{ admin: 'the owner of the site', staff: 'who works there', account: 'who is logged in' }[who]}, but ${{ everyone: 'a stranger', account: 'every account', staff: 'somebody who only works there' }[stranger]} can open it`)
   }
   if (who === 'account' && path !== '/account') {
     const mine = (await visit(path, 'account')).text.match(/Trial \d+\b/g) ?? []
@@ -412,7 +458,7 @@ for (const [path, who] of known) {
   shown.add(pattern(path))
   for (const [language, width] of [[first, 1440], [first, 390], ...(plan.languages.includes('ar') ? [['ar', 390], ['ar', 1440]] : [])]) {
     await size(width, width < 600 ? 844 : 900)
-    const page = await visit(path, who, language)
+    const page = await visit(path, who, language, false)
     if (page.status !== 200) continue
     if (page.tooWide.length) problem(path, `is wider than the screen at ${width} px${language === 'ar' ? ' in Arabic' : ''}: ${page.tooWide.join(' ')}`)
     if (language === 'ar' && width > 600) continue // only looked at by code
@@ -423,8 +469,8 @@ for (const [path, who] of known) {
   if (path === '/') { // the menu may not push the page down
     await size(390, 844)
     await visit(path, who)
-    const moved = await run(`(async () => { const m = document.querySelector('main'); const a = m.getBoundingClientRect().top; const b = document.querySelector('header button[aria-expanded]'); if (!b) return 'none'; b.click(); await new Promise((d) => setTimeout(d, 400)); return m.getBoundingClientRect().top - a })()`)
-    if (moved === 'none') problem('the header', 'has no menu button on a phone: use <Menu> of components/site/menu.tsx')
+    const moved = await run(`(async () => { const m = document.querySelector('main'); const a = m.getBoundingClientRect().top; const b = [...document.querySelectorAll('header button[aria-expanded]')].find((e) => e.offsetParent); if (!b) return 'none'; b.click(); await new Promise((d) => setTimeout(d, 400)); return m.getBoundingClientRect().top - a })()`)
+    if (moved === 'none') problem('the header', 'has no menu button on a phone: use <Navbar> or <Menu> of components/site')
     else if (Math.abs(moved ?? 0) > 1) problem('the header', 'the open menu pushes the page down')
   }
 }

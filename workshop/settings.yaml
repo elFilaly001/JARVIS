@@ -6,14 +6,17 @@ table: ~/Models/qwen4/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf      # its lo
 eyes: ~/Models/qwen4/mmproj-Qwen4-35B-A3B-BF16.gguf                     # for pictures (normal memory)
 context: 65536              # how many tokens it can hold at once; also in models.json
 layers_in_ram: 4            # more = room on the card for other programs, but slower
+talks: 2                    # 2 = he answers you while the workshop goes on writing: his answers take 1.2 to 2.1 s instead of 0.6 to 1.2 then, and nothing it wrote is lost. 1 = one after the other
 rest_at: 75                 # degrees at the hottest spot of the graphics card: Qwen4 pauses in the middle of its work ...
 go_on_at: 65                # ... and goes on where it was when the card is this cool. Lower = cooler and slower
 free_after_minutes: 5       # nobody asked for this long: the card is free again. A game frees it at once
-think: false                # true = he reasons before every answer: slower
+think: true                 # true = he reasons before every answer: slower
+think_plan: 800             # so many pieces he may think before each step of a plan (which page, which columns); 0 = he fills it in at once, faster and more often wrong
+think_most: 3000            # so many pieces he may think in one answer of the workshop; then he has to write. An answer holds 8192 for both, and longer thoughts were cut off with nothing written
 memory_gb: 6                # what one job may use of the PC's memory
 disk_gb: 3                  # what it may write in its folder
 programs: 400               # how many programs one job may run at once
-step_minutes: 10            # one step of a job is stopped after this long
+step_minutes: 20            # one step of a job is stopped after this long
 step_turns: 40              # ... or after this many answers of the model
 same_error: 3               # ... or when the same error comes back this often
 rounds: 3                   # how often a job that fails its checks goes back to him

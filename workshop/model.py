@@ -103,7 +103,7 @@ def line():
         raise NoModel(f"missing: {', '.join(missing)}")
     host, port = SETTINGS["address"].split(":")
     return ["nice", "-n", "5", path["program"], "-m", path["file"], "--ple", path["table"], *(["--mmproj", path["eyes"], "--no-mmproj-offload"] if os.path.isfile(path["eyes"]) else []), "--alias", SETTINGS["model"],
-            "--host", host, "--port", port, "-ngl", "99", "-c", str(SETTINGS["context"]), "-ncmoe", str(SETTINGS["layers_in_ram"]), "-np", "1", "--lazy-mode", "on",
+            "--host", host, "--port", port, "-ngl", "99", "-c", str(SETTINGS["context"]), "-ncmoe", str(SETTINGS["layers_in_ram"]), "-np", str(SETTINGS["talks"]), "-kvu", "--lazy-mode", "on",
             # guesses ahead from words that stand there already and only checks them: the same text, 152 instead of 67 pieces a second when he changes a file (64 instead of 68 for a new one)
             "--spec-type", "ngram-mod", "--spec-ngram-mod-n-min", "8", "--spec-ngram-mod-n-max", "24",
             "-b", "512", "--cache-ram", "4096",  # small bites: he can take the model from a job within half a second

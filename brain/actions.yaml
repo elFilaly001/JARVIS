@@ -147,3 +147,9 @@ terminal.reset: [own, "prisma migrate reset: delete all data in the database of 
 #   again = only when he wants a project restarted
 project.restart: [order, "restart a running project: stop it and start it again", project, again]
 window.new: [free, "open one more, new window of an app that may be open already", app, new]
+#   api = only when he speaks of an endpoint, a controller is in front of him, or one was tested just now
+endpoint.test: [order, "test, try or call an endpoint (a route of his own back end), so read or change data through it: the function he has selected, or the one he describes; also once more or with other values", "what he wants, in his own words", api]
+#   flaws = only when he speaks of flaws in his code; flaw = for half an hour after some were found
+flaws.find: [order, "look for flaws (often written \"flows\"), bugs and security holes in the code of a whole project or a part of it; takes minutes", project, flaws]
+flaws.more: [free, "say more about a flaw that was found in his code, or show its line or the list of them: the second one, why it is wrong, how to fix it", "empty", flaw]
+panel.back: [free, "show the panel with the last answer of an endpoint or the flaws again, after it was closed", "empty", panel]

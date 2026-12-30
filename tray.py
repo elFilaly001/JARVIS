@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""The robot in the top bar. It shows what Jarvis is doing, and its menu restarts him, lets him sleep, or shows what was said. Runs with the system's Python: /usr/bin/python3 tray.py"""
+"""The robot in the top bar. It shows what Jarvis is doing, and its menu restarts him, lets him sleep, or shows the last result or what was said. Runs with the system's Python: /usr/bin/python3 tray.py"""
 import fcntl
 import json
 import os
@@ -59,6 +59,11 @@ def restart(_=None):
         subprocess.Popen(["/bin/bash", f"{ROOT}/start.sh"], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def result(_=None):
+    if (now := status())[1]:
+        os.kill(now[1], signal.SIGUSR2)
+
+
 def sleep(minutes):
     subprocess.Popen([f"{ROOT}/.venv/bin/python", "-c", "import sys; from voice import quiet; quiet.sleep(int(sys.argv[1])) if int(sys.argv[1]) else quiet.wake()", str(minutes)], cwd=ROOT)
 
@@ -77,7 +82,7 @@ def main():
     head = Gtk.MenuItem(label="Jarvis")
     head.set_sensitive(False)
     menu.append(head)
-    for label, what in (("Restart Jarvis", restart), ("Sleep 30 minutes", lambda _: sleep(30)), ("Wake up", lambda _: sleep(0)), ("Show what was said", lambda _: subprocess.Popen(["xdg-open", f"{ROOT}/state/talk.txt"])), ("Hide this icon", lambda _: Gtk.main_quit())):
+    for label, what in (("Restart Jarvis", restart), ("Sleep 30 minutes", lambda _: sleep(30)), ("Wake up", lambda _: sleep(0)), ("Show the last result", result), ("Show what was said", lambda _: subprocess.Popen(["xdg-open", f"{ROOT}/state/talk.txt"])), ("Hide this icon", lambda _: Gtk.main_quit())):
         row = Gtk.MenuItem(label=label)
         row.connect("activate", what)
         menu.append(row)

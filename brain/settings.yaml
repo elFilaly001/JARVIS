@@ -1,8 +1,8 @@
 # Everything that can be set about Jarvis's brain.
 examples_shown: 6        # how many of the most similar earlier sentences the model sees with every request
-sure_enough: 0.85         # he acts at once when he is this sure of himself (0 to 1), else he thinks first, about 2 seconds more; so he does with several things in one sentence. 0 = he never thinks first
+sure_enough: 0.85         # he acts at once when he is this sure of himself (0 to 1), else he thinks first, about 2 seconds more; so he does with several things in one sentence, and with "if", "not", "later" or a number in it. 0 = he never thinks first
 ask_below: 0.55           # still less sure than this after a thought: he asks "Do you want me to ...?" instead of guessing. 0 = he never asks for this reason
-talk_kept: 12            # how many lines of the conversation it sees
+talk_kept: 40            # how many lines of the conversation it sees
 rounds: 4                # decide, do, look at the result, decide again: at most this often for one request
 habit_days: 10           # after so many days without it, a habit counts only half. Smaller = he follows a change sooner
 answer_tokens: 350       # the longest spoken answer (a token is about 3/4 of a word)

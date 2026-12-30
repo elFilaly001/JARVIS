@@ -1,0 +1,1 @@
+{"name":"library-back","scripts":{"start:dev":"nest start"},"dependencies":{"@nestjs/core":"12"}}

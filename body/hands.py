@@ -5,11 +5,11 @@ Every action is written to state/actions.log, by name and outcome; what he dicta
 import re
 import time
 
-from . import about, apps, chessgames, chessmove, chessplay, click, clock, day, disk, faults, files, focus, look, memory, music, news, papers, pc, phone, playlists, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
+from . import about, apps, chessgames, chessmove, chessplay, click, clock, day, disk, endpoints, faults, files, flaws, focus, look, memory, music, news, papers, pc, phone, playlists, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
 from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, offers
 from .common import projects as project_folders
 
-_QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look", "routine.keep"}  # what stands in "what" is his own business
+_QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look", "routine.keep", "endpoint.test"}  # what stands in "what" is his own business
 
 
 _READ_IT = re.compile(r"\W*(?:(?:yes|yeah|yep|okay|ok|sure|please|then|and|so|go ahead|well)\W+)*(?:read|look at|look into|check|open) (?:it|that|this|the (?:file|code|controller|service))(?:\W+(?:please|then|sir|jarvis|now|first))*\W*", re.I)
@@ -91,6 +91,16 @@ class Hands:
         return [("chess.move", move)] if (move := chessmove.heard(text)) else []
 
     @staticmethod
+    def artist(said):
+        """The artist from the songs he has heard whose name sounds like this, or ""."""
+        return music.artist(said)
+
+    @staticmethod
+    def timed(what, said):
+        """A reminder with the time out of his own sentence, when the model left it out."""
+        return clock.timed(what, said)
+
+    @staticmethod
     def here():
         """The project of the VS Code window he looks at, or of the only one that is open."""
         return vscode.current()
@@ -100,9 +110,9 @@ class Hands:
         return bool((now := windows.front()) and click._page(now))
 
     @staticmethod
-    def fault():
-        """Did he read an error to him just now?"""
-        return faults.fresh()
+    def busy_with():
+        """What the two are at, whatever words he uses: an error he read just now, a controller in front of him or an endpoint tested a moment ago, flaws that were found."""
+        return ({"fault", "error"} if faults.fresh() else set()) | ({"api"} if endpoints.near() else set()) | ({"flaw", "flaws"} if flaws.fresh() else set())
 
     @staticmethod
     def notes(text):

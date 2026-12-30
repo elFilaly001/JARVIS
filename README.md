@@ -31,7 +31,7 @@ After this step you can type to him, without a microphone.
 **1. The programs**
 
 ```bash
-sudo apt install git curl python3-venv python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 libportaudio2 libvulkan1 mesa-vulkan-drivers bubblewrap playerctl pulseaudio-utils wireplumber alsa-utils poppler-utils stockfish yt-dlp
+sudo apt install git curl python3-venv python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 python3-pyqt5 qtwayland5 layer-shell-qt gir1.2-ayatanaappindicator3-0.1 libportaudio2 libvulkan1 mesa-vulkan-drivers bubblewrap playerctl pulseaudio-utils wireplumber alsa-utils poppler-utils stockfish yt-dlp
 ```
 
 **2. Jarvis.** Keep this folder: he takes every other folder in `~/Documents` for one of your projects.
@@ -158,7 +158,7 @@ Your projects need no setting: every folder in `~/Documents` is one. He calls yo
 
 1. Wait for "Ready when you are, sir."
 2. Say **"Jarvis, open YouTube"**. A small circle glides in at the right of the screen: he hears you.
-3. Go on without his name. He listens for 30 seconds after each answer: "play lofi", "volume 40".
+3. Go on without his name. He listens for 90 seconds after each answer: "play lofi", "volume 40".
 4. Ask about your work: "open the shop project and start it" (shop = a folder in `~/Documents`), "what is this project for?".
 5. Say **"learn my voice"** and repeat five sentences. After that he leaves the television and other people alone.
 6. When he gets it wrong, tell him: **"no, I meant ..."**. He remembers it.
@@ -203,8 +203,10 @@ These are examples, not commands to learn by heart. Say it your own way.
 | What a project is | "what is this project for?", "what is the shop project made with?" |
 | Phone app | "run the android project", "start the emulator", "stop the emulator" |
 | Files | "open the header file", "what's wrong with this file?", "change the title to ...", "undo it" |
+| Your endpoints (NestJS) | select a function in a controller and say "test this endpoint", or "get me all the orders", "try it without a name", "test it again" |
+| Flaws in your code | "look for flaws in the shop project", "check the login code for flaws", then "show me the second one", "how do I fix it?" |
 | Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?" |
-| Building | "make a website for a garage where people can book repairs", "add a prices page to the garage", "how far are you?", "stop building" |
+| Building | "make a website for a garage where people can book repairs", "just the front end, with mocked data", "add a prices page to the garage", "add a navbar", "make the side bar collapse", "add a contact form in a pop-up", "how far are you?", "stop building" |
 | Learning | "learn Docker networking", "learn the packages I use", "what have you learned by yourself?" |
 
 **Free time and your day**
@@ -214,10 +216,12 @@ These are examples, not commands to learn by heart. Say it your own way.
 | Music and videos | "play Tame Impala", "play my liked songs", "add this song to my gym playlist", "take it out of the playlist", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
 | Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "scroll down", "full screen" |
 | Chess.com | "start a chess game", "knight to f3", "e takes d5", "castle", "let's look at my last game" |
-| Time | "timer for ten minutes", "remind me at five to call Sara" |
+| Time | "timer for ten minutes", "remind me at five to call Sara", "remind me on Friday at half past nine to pay the rent", "what day is the fifth of January?", "how many days until March?". He can remind you, but he can't do something else for you later: "shut down in one hour" he refuses |
 | News and your day | "what's the news?", "tell me about the second one", "give me my briefing" |
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
 | Your own short orders | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time" |
+
+A name of an artist needn't be heard perfectly: "Team Team Paula" plays Tame Impala, when Jarvis has heard a song of theirs on this computer before. He then plays one of those songs. An artist he has never heard here, he searches for.
 
 All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 
@@ -231,6 +235,20 @@ All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 - **Clicks.** About 2 seconds in Spotify and YouTube, about 12 where he has to look at the screen. He never presses what costs money, signs in or out, deletes or is an advert. "Resign", "draw" and posting something he asks first.
 - **Chess.** You name the move, he plays it. He never suggests one during a game. When "e4" sounds like "a4" he asks; "echo four" and "alpha four" are always clear.
 - **Your files.** He reads text, PDF and Word in Documents, Downloads and on the Desktop when you ask. Files named password, key or token he leaves alone, and passwords inside others are hidden from the model. He never deletes a file; only the trash, after his question.
+
+## Testing endpoints and finding flaws
+
+**An endpoint.** Your back end must be running. Select its function in the controller (or in the service) and say "test this endpoint", or say what you want from it.
+
+- **Ids he finds himself.** For `/orders/:id` he first asks your own back end for the orders and takes the one you named, or the first that fits. He never makes one up, unless you ask for a wrong one.
+- **Your login comes from Bruno.** Save a request called "Login" in the Bruno collection with the name of the project. He sends it once and keeps the session in memory. The password goes only to your own back end: the model, the window and the log never get it. Bodies you saved there he uses too. Collections are looked for in `~/Documents/bruno` (`bruno:` in `body/settings.yaml`).
+- **What changes something he asks first**, with what he will send. Before he deletes, he names the record. A mail address you didn't name or save becomes one at example.com.
+- **"Test it again"** takes the last one with the same values, until he restarts. "Again, but without the name" works too. What changes something he asks about once more after ten minutes.
+- **A small card** at the bottom right shows the result. Click it for the whole answer; change the body there and press "Send again".
+
+**Flaws.** He reads the code part by part in the background, about 20 seconds a file, and looks at every finding a second time before he tells you. The same card lists them; a click on one opens its line. What didn't change is not read again. He finds many, not all, and can be wrong: in an app without a known flaw he still named three small ones. The red ones are worth your time first. Nothing is changed in your code. When you start a game he waits, and goes on afterwards.
+
+**The card and its panel** never take your keyboard, and go away when you were not in them for 10 seconds (`panel_closes_after` in `body/settings.yaml`). Nothing is lost: say "show the results again", or choose "Show the last result" at the robot in the top bar. It is kept until Jarvis restarts. While the panel is open, his waves run along its bottom instead of in the circle.
 
 ## Building websites
 
@@ -258,6 +276,7 @@ The coding agent (Pi) works in a cage: it sees a copy of one project and nothing
 - **Looks for new versions** once a week, of the packages your projects use. He tells you and learns what changed. He never updates a project.
 - **Learns your habits.** What you often ask helps him when he hears you badly. It fades after about ten days, so he follows you when you change.
 - **Does it without thinking** the third time, when you said the same words twice.
+- **Asks for the full update** once a day, when the computer is on between 5 and 11 in the morning. Nothing starts before your yes, and you type your password. The hour is `update_before` in `body/settings.yaml`; 0 turns it off.
 - **Warns you** when the disk or the memory is nearly full, or when it gets too hot.
 
 ## When something is wrong
@@ -323,7 +342,7 @@ your voice -> voice/listen.py -> jarvis.py -> brain/mind.py -> body/hands.py -> 
 | Folder or file | What is in it |
 |---|---|
 | `jarvis.py`, `start.sh` | the program, and what starts it again after a crash |
-| `tray.py`, `popup.py` | the robot in the top bar, the circle on the screen |
+| `tray.py`, `popup.py`, `panel.py` | the robot in the top bar, the circle on the screen, the card and panel for endpoints and flaws |
 | `voice/` | ears and voice |
 | `brain/` | understanding: what he can do, his examples, the door to the model |
 | `body/` | doing things on this PC, one subject per file |
@@ -357,6 +376,7 @@ He makes them while you use him. All of them are yours to read and change.
 | `skills/`, `repairs.json` | what he learned, and the mistakes he made while building |
 | `learn-plan.json`, `curious.json` | what he learns next, and what he had no answer to |
 | `talk.txt`, `actions.log` | what was said, and what he did |
+| `morning-update` | the day he last asked for the full update by himself |
 
 Some of these appear only when they are first needed.
 

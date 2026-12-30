@@ -27,7 +27,7 @@ if (!wrong.length) {
   for (const table of tables) {
     const one = pointed.find((p) => [p, `${p}s`, `${p}es`, p.replace(/y$/, 'ies')].includes(table))
     if (!one || !columns(table).length || all(`SELECT 1 FROM "${table}" LIMIT 1`).length) continue
-    if (plan.pages.some((p) => p.who === 'admin' && p.does.toLowerCase().includes(one.replaceAll('_', ' ')))) continue // the owner fills it
+    if (plan.pages.some((p) => ['admin', 'staff'].includes(p.who) && [p.does, ...(p.wishes ?? [])].join(' ').toLowerCase().includes(one.replaceAll('_', ' ')))) continue // the owner fills it
     wrong.push(`visitors choose from "${table}", but it is empty: in lib/data/${table}.ts, right after its CREATE TABLE, put the first rows in when there are none`)
   }
 }

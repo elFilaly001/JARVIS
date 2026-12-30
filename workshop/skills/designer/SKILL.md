@@ -78,7 +78,8 @@ Every screen has ONE most important button. An error stands beside its field and
 ## design.md: what the coder builds from
 For EVERY page of the plan a heading `## /path`. Under `## /` each part gets a heading `###` with its name from above and nothing else, the first screen first. Under `## /login` the first heading `###` is the name of its layout. On the other pages the headings are free.
 Under it: where it stands on a wide screen (12 columns), what changes on a phone, which text is big, with sizes. Say what is NOT there.
-Then `## Everywhere`: header, footer, buttons, fields, how an error, a success, an empty list and the current choice look.
+Name the ready part in backticks where a page uses one, and what is special about it HERE: which fields, in steps or not, a window or a page of its own. A ready part is a tool, not a layout.
+Then `## Everywhere`: header (which kind of `navbar`, or a bar of its own), footer, buttons, fields, how an error, a success, an empty list and the current choice look.
 
 ## The purpose decides (`kind` in plan.json)
 - `company`: high class and calm. One strong main colour (deep blue, dark green, dark red, black), square corners (`"0"`, measured), straight lines, much space, `public-sans` or `schibsted-grotesk` for titles. Nothing playful.

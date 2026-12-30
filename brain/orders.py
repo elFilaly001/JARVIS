@@ -18,6 +18,10 @@ _ROMAN = {"ii": "2", "iii": "3", "iv": "4", "two": "2", "three": "3", "four": "4
 _ONE = {"backend": r"back ?end", "frontend": r"front ?end", "database": r"data ?base", "databases": r"data ?bases", "playlist": r"play ?list", "playlists": r"play ?lists", "reset": r"re ?set"}  # one word or two: his ears write both
 
 
+_WHERE = {"in", "on", "with", "from", "at", "about", "of", "like", "no", "not", "except"}  # "in VS Code" is where, not what
+_EVERYDAY = {"time", "code", "files", "terminal", "chest", "door", "maps", "cs"}  # names that are words too
+
+
 def _words(part):
     return "|".join(_ONE.get(w, re.escape(w)) for w in part.split("|"))
 
@@ -50,15 +54,26 @@ def verb(word):
     return word
 
 
+def _begun(text):
+    """"O open CS2, please" took 13.7 s, because he had begun the first word twice (30 December)."""
+    return re.sub(r"^(\w{1,3}) (?=\1\w)", "", text.strip())
+
+
 def short(text):
     """What is left of a sentence without the words that change nothing."""
-    text = f" {plain(text)} "
+    text = f" {_begun(plain(text))} "
     for pattern, real in _HEARD:
         text = pattern.sub(real, text)
     for word in LINES["left_out"]:
         text = re.sub(rf" (?:{word} )+", " ", text)
-    first, _, rest = text.strip().partition(" ")
+    first, _, rest = _begun(text).partition(" ")
     return f"{verb(first)} {rest}".strip()
+
+
+def begins(text):
+    """Does this sentence begin like one of the instant orders? "Open the taxi project." """
+    first = short(text).split()[:1]
+    return bool(first) and first[0] in _FIRST and not text.rstrip().endswith("?")
 
 
 def games_called(names, other):
@@ -106,6 +121,20 @@ class Orders:
             return called.get(said)
         best = difflib.get_close_matches(said, [n for n in called if abs(len(n.split()) - len(said.split())) < (kind != "focus") + 1], 1, 0.85)
         return called[best[0]] if best else None
+
+    def named(self, text, kind):
+        """The real names of this kind that stand in his sentence, word for word."""
+        said, kinds = f" {plain(text)} ", ("app", "project") if kind == "app or window" else (kind,)
+        return {real for k in kinds for called, real in self._called(k).items() if f" {called} " in said}
+
+    def left_out(self, text, whats, about="", thought=False):
+        """A name in his sentence that stands in none of the steps, or "". about = what these actions do: an app or a site that is named there is not missing. thought = also the names that are words too: "Quit uh the door" was VS Code and not Dor."""
+        said, has, about = f" {plain(text)} ", " ".join(plain(w) for w in whats), f" {plain(about.replace('.', ' '))} "
+        for kind in ("app", "site", "project", "music"):
+            for called, real in self._called(kind).items():
+                if (thought and kind == "project" and called != "time" or called not in _EVERYDAY) and (m := re.search(rf" (?:(\w+) )?(?:the |my )?{re.escape(called)} ", said)) and m[1] not in _WHERE and plain(real) not in has and called not in has and not (kind in ("app", "site") and f" {called} " in about):
+                    return real
+        return ""
 
     def at_once(self, text):
         said = plain(text)

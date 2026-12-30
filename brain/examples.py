@@ -58,10 +58,14 @@ class Examples:
         marks = [(sum(n * b[k] * self.rare.get(k, 1) ** 2 for k, n in bag.items() if k in b) / size / long, i) for i, (b, long) in enumerate(zip(self.bags, self.long)) if plain(self.rows[i]["say"]) not in never]
         return [self.rows[i] for mark, i in sorted(marks, reverse=True)[:most] if mark > 0.05][::-1]
 
+    def same(self, text, never=()):
+        """[the row of nearly this sentence], or []."""
+        rows = self.like(text, 1, never)
+        return rows if rows and difflib.SequenceMatcher(None, plain(text), plain(rows[0]["say"])).ratio() > 0.8 else []
+
     def knows(self, text, action, never=()):
         """Has he said nearly this before, and was this action right then?"""
-        rows = self.like(text, 1, never)
-        return bool(rows) and difflib.SequenceMatcher(None, plain(text), plain(rows[0]["say"])).ratio() > 0.8 and any(s.split()[0] == action for s in rows[0]["right"])
+        return any(s.split()[0] == action for r in self.same(text, never) for s in r["right"])
 
     def add(self, say, right, before=""):
         """A correction becomes an example. The same sentence again takes the place of the old one."""

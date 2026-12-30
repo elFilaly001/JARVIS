@@ -17,7 +17,7 @@ import time
 
 from workshop import model
 
-BEHIND = {"learn", "build", "alone"}  # the names of the threads that step aside
+BEHIND = {"learn", "build", "alone", "flaws"}  # the names of the threads that step aside
 _free, _lock, _lines, _reading = threading.Event(), threading.Lock(), set(), threading.RLock()
 _free.set()
 spent = {"loading": 0.0, "model": 0.0}  # seconds of the sentence he is busy with, for the log
@@ -69,8 +69,8 @@ def _asked(messages, tell, more):
             pass
     model.ready(tell=tell)
     loaded = time.time()
-    body = {"model": model.SETTINGS["model"], "messages": messages, "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}, **more}
-    line, wire = http.client.HTTPConnection(model.SETTINGS["address"], timeout=600 if behind else 120), None
+    body = {"model": model.SETTINGS["model"], "messages": messages, "cache_prompt": True, "id_slot": int(behind and model.SETTINGS["talks"] > 1), "chat_template_kwargs": {"enable_thinking": False}, **more}
+    line, wire = http.client.HTTPConnection(model.SETTINGS["address"], timeout=600 if behind or more.get("max_tokens", 0) > 2000 else 120), None
     try:
         line.connect()
         wire = line.sock  # http.client forgets it as soon as the answer comes
@@ -97,12 +97,20 @@ def _asked(messages, tell, more):
         line.close()
 
 
-def form(messages, schema, tokens=500, tell=lambda what: None, certain=False):
-    """certain = also "sure": 0 to 1, how certain he was of what decides."""
+def form(messages, schema, tokens=500, tell=lambda what: None, certain=False, think=0):
+    """certain = also "sure": 0 to 1, how certain he was of what decides. think = so many pieces he may think before he fills it in: for what has to be right and may take a while."""
+    longer = False
     while True:
         try:
-            with _asked(messages, tell, {"temperature": 0, "max_tokens": tokens, "logprobs": certain, "response_format": {"type": "json_schema", "json_schema": {"name": "form", "schema": schema}}}) as answer:
+            thinks = {"chat_template_kwargs": {"enable_thinking": True}, "thinking_budget_tokens": think, "reasoning_budget_message": "\nI have thought enough. Now the form.\n"} if think else {}
+            with _asked(messages, tell, {"temperature": 0, "max_tokens": tokens + think, "logprobs": certain, **thinks, "response_format": {"type": "json_schema", "json_schema": {"name": "form", "schema": schema}}}) as answer:
                 got = json.loads(answer.read())["choices"][0]
+                if think and not got["message"].get("content"):  # he only thought
+                    think = 0
+                    continue
+                if got.get("finish_reason") == "length" and not longer:  # cut off in the middle: that is no form, and once it was "Something went wrong in my head"
+                    tokens, longer = tokens * 3, True
+                    continue
                 return json.loads(got["message"]["content"]) | ({"sure": sure((got.get("logprobs") or {}).get("content") or [])} if certain else {})
         except Cut:
             continue

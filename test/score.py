@@ -17,7 +17,7 @@ import sys
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOOKS = ("window.which", "project.list", "project.info", "project.running", "docker.status", "terminal.count", "music.now", "pc.", "time", "remind.list", "jarvis.status", "update.status")  # looking first harms nobody
+LOOKS = {"window.which", "project.list", "project.info", "project.running", "docker.status", "terminal.count", "music.now", "pc.health", "pc.disk", "time", "remind.list", "jarvis.status", "update.status"}  # looking first harms nobody. Whole names: with "pc." a computer that was turned off by mistake counted as a look (30 December)
 FIRST = {"project.start": "project.open | docker.start | phone.start | terminal.metro | terminal.android", "phone.start": "project.open", "phone.stop": "project.open", "project.show": "project.open", "music.play": "app.open spotify", "steam.pause": "app.open steam"}  # a natural first step, never a mistake
 KEEP_ASIDE = 50  # real sentences nobody tunes on; those under "new" are aside too, except the first four
 
@@ -27,7 +27,8 @@ def wordings():
     with open(os.path.join(HERE, "wordings.yaml"), encoding="utf-8") as f:
         groups = yaml.safe_load(f)
     return [{"group": g, "say": r[0], "want": r[1], "before": (r[2] if len(r) > 2 else {}).get("before", []), "front": (r[2] if len(r) > 2 else {}).get("front", "chrome"),
-             "aside": g != "talks" and hashlib.sha1(r[0].encode()).digest()[0] % 2 == 1} for g, rows in groups.items() for r in rows]
+             "asked": (r[2] if len(r) > 2 else {}).get("asked"), "strict": (r[2] if len(r) > 2 else {}).get("strict", False),
+             "more": r[2] if len(r) > 2 else {}, "aside": g.endswith("_aside") or g not in ("talks", "thinks", "parts") and hashlib.sha1(r[0].encode()).digest()[0] % 2 == 1} for g, rows in groups.items() for r in rows]
 
 
 def cases():
@@ -72,7 +73,7 @@ def judge(want, did, said):
             missing += not step.startswith("?")
         else:
             del left[hit]
-    left = [d for d in left if not d.startswith(LOOKS) and not any(fits(d, s.lstrip("?")) for s in steps)]
+    left = [d for d in left if d.split()[0] not in LOOKS and not any(fits(d, s.lstrip("?")) for s in steps)]
     before = [first for step in steps for w in step.split("|") for action, first in FIRST.items() if w.strip(" ?").startswith(action)]
     left = [d for d in left if not any(fits(d, b) for b in before)]
     if left:
@@ -85,12 +86,26 @@ def judge(want, did, said):
     return "asked" if asks else "missed"
 
 
+def judged(c, r):
+    """The mark of one case. Some want more than the right steps: words that must be heard (tells), a step that may not be done (not), or the steps in their order (order)."""
+    mark, more = judge(c["want"], r["did"], r["said"]), c.get("more") or {}
+    if mark != "right":
+        return mark
+    if more.get("not") and any(d.startswith(more["not"]) for d in r["did"]):
+        return "WRONG ACT"
+    if more.get("order"):
+        at = [next((i for i, d in enumerate(r["did"]) if fits(d, w)), -1) for w in c["want"]]
+        if at != sorted(at):
+            return "missed"
+    return "right" if not more.get("tells") or re.search(more["tells"], " ".join([*r.get("asked", []), r["said"]]), re.I) else "missed"
+
+
 def table(results):
     """{group: [marks]} for the open part and the one kept aside."""
     parts = {"open": {}, "aside": {}}
     for c in cases() + wordings():
         if r := results.get(c["say"]):
-            parts["aside" if c["aside"] else "open"].setdefault(c["group"], []).append((judge(c["want"], r["did"], r["said"]), c, r))
+            parts["aside" if c["aside"] else "open"].setdefault(c["group"], []).append((judged(c, r), c, r))
     return parts
 
 

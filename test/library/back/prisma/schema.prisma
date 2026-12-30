@@ -1,0 +1,11 @@
+enum BookKind {
+  NOVEL
+  SCIENCE
+  CHILDREN
+}
+
+model Book {
+  id    String   @id @default(uuid())
+  title String
+  kind  BookKind
+}

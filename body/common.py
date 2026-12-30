@@ -6,6 +6,7 @@
     later("...")                 something to say when he is free: a timer, a build that is finished
     later("Shall I ...?", yes)   the same with a question: yes() is done after his yes, now or later ("yes, bring it over")
 """
+import difflib
 import json
 import os
 import re
@@ -140,6 +141,21 @@ def until(test, seconds, every=0.1):
 
 
 # ---- words ----
+def _bones(name):
+    """The consonants of a name, those that sound alike as one: "Team Team Paula", "Teim Man Pala" and "Tame Impala" are nearly the same then."""
+    name = re.sub(r"tch|ch|sh", "t", re.sub(r"\W+", "", name.lower())).replace("ph", "f")
+    return (name[:1] + re.sub(r"[aeiouyhw]", "", name[1:])).translate(str.maketrans("mbckqgzdv", "npkkkkstf"))
+
+
+def same_sound(said, name):
+    """Can what he said be this name? 0 = no, else how near it is, up to 2. A short name has few sounds, so its letters must fit better: "Stromae" is not "Stormy"."""
+    a, b, letters = _bones(said), _bones(name), [re.sub(r"\W+", "", n.lower()) for n in (said, name)]
+    alike = lambda x, y: difflib.SequenceMatcher(None, x, y).ratio()
+    if not a or not b or (sound := alike(a, b)) < 0.9 or (spelled := alike(*letters)) < (0.6 if len(b) > 4 else 0.8):
+        return 0
+    return sound + spelled
+
+
 def flat(text):
     """"VS Code" -> "vscode": how names are compared."""
     return re.sub(r"[^a-z0-9]", "", str(text).lower())
@@ -154,9 +170,16 @@ _NUMBER = {w: n for n, words in enumerate(("zero", "one first a an", "two second
            for w in words.split()}
 
 
+_TEENS = {w: str(n) for n, w in enumerate("eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 11)}
+_TENS = {w: n * 10 for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+
+
 def number(text, default=None):
-    """The first number in a text: "3", "the third", "tab 3" -> 3. "last" -> -1."""
-    for word in re.findall(r"\d+|[a-z]+", str(text).lower()):
+    """The first number in a text: "3", "the third", "tab 3" -> 3, "fifty-five" -> 55, "a hundred" -> 100. "last" -> -1."""
+    text = re.sub(rf"\b(?:({'|'.join(_NUMBER)})[\s-]+)hundred\b", lambda m: str(_NUMBER[m[1]] * 100), str(text).lower())
+    text = re.sub(rf"\b({'|'.join(_TENS)})(?:[\s-]+({'|'.join(w for w, n in _NUMBER.items() if 0 < n < 10 and len(w) > 2)}))?\b", lambda m: str(_TENS[m[1]] + _NUMBER.get(m[2], 0)), text)  # until 30 December "fifty five" was 5
+    text = re.sub(rf"\b(?:{'|'.join(_TEENS)})\b", lambda m: _TEENS[m[0]], text)
+    for word in re.findall(r"\d+(?:st|nd|rd|th)|\d+|[a-z]+", text):
         if word.isdigit() or word in _NUMBER and word not in ("a", "an"):
             return int(word) if word.isdigit() else _NUMBER[word]
         if word == "last":

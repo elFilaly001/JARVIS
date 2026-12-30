@@ -114,8 +114,23 @@ class Escape(unittest.TestCase):
 
 class Hold(unittest.TestCase):
     def test_jarvis_goes_first(self):
-        """The answer being written is dropped at once, and asked again when Jarvis is done."""
-        came, slow = [], threading.Event()
+        """A question the model only reads is dropped at once, and asked again when Jarvis is done."""
+        got, count = self.while_held(writing=False)
+        self.assertIn('"n":2', got)
+        self.assertEqual(count["dropped"], 1)
+
+    def test_what_is_being_written_goes_on(self):
+        """29 December: he talked while texts were written, and each time they began anew."""
+        got, count = self.while_held(writing=True)
+        self.assertIn('"n":1', got)
+        self.assertIn("[DONE]", got)
+        self.assertEqual(count["dropped"], 0)
+
+    def test_the_end_of_a_job_cuts_everything(self):
+        self.while_held(writing=True, close=True)
+
+    def while_held(self, writing, close=False):
+        came, slow, go_on = [], threading.Event(), threading.Event()
 
         def ollama(server):
             while True:
@@ -128,8 +143,14 @@ class Hold(unittest.TestCase):
                     asked += line.recv(65536)
                 came.append(time.time())
                 if len(came) == 1:
-                    line.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\ndata: {\"n\":1}\n\n")
-                    line.recv(1)  # in the middle of the answer, until it is cut
+                    if writing:
+                        line.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\ndata: {\"n\":1}\n\n")
+                        if not close:
+                            go_on.wait(5)
+                            line.sendall(b"data: [DONE]\n\n")
+                            line.close()
+                            continue
+                    line.recv(1)  # until it is cut
                     slow.set()
                     line.close()
                 else:
@@ -143,15 +164,22 @@ class Hold(unittest.TestCase):
             asking.start()
             time.sleep(0.5)
             self.assertFalse(slow.is_set())
-            gate.hold()
-            self.assertTrue(slow.wait(1))
-            time.sleep(0.5)
-            self.assertEqual(len(came), 1)
-            gate.release()
-            asking.join(5)
-            self.assertIn('"n":2', got[0])
-            self.assertEqual(gate.count["dropped"], 1)
-            gate.close()
+            try:
+                if close:
+                    gate.close()
+                    self.assertTrue(slow.wait(1))
+                    return None
+                gate.hold()
+                self.assertEqual(slow.wait(1), not writing)
+                go_on.set()
+                time.sleep(0.5)
+                self.assertEqual(len(came), 1)
+                gate.release()
+                asking.join(5)
+                return got[0], dict(gate.count)
+            finally:
+                if not gate.closed:
+                    gate.close()
 
 
 class Copy(unittest.TestCase):

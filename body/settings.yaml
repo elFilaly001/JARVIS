@@ -52,6 +52,7 @@ update_system:
 update_full:             # "fully update the system": also what needs new packages, like a new kernel. --no-remove: it stops rather than take a program away
   - pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update && apt-get -y --no-remove -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade"
   - flatpak update -y --noninteractive
+update_before: 11         # is the computer on between 5 and this hour, he asks once that day whether to fully update it. 0 = he never asks by himself
 update_app:
   claude: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/claude-desktop.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade claude-desktop"]
   chrome: [pkexec env DEBIAN_FRONTEND=noninteractive sh -c "apt-get update -o Dir::Etc::sourcelist=sources.list.d/google-chrome.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 && apt-get install -y --only-upgrade google-chrome-stable"]
@@ -64,3 +65,7 @@ update_themselves: [steam, discord]
 chess: {names: [sno7i001], engine: /usr/games/stockfish, seconds: 0.12}   # his name on Chess.com, and the program that knows chess
 
 learn_songs: true           # remember title and address of the songs Spotify plays, so "play Helicopter" can open them. Only in state/songs.json
+
+panel_closes_after: 10      # seconds: the card or the panel with an answer or flaws goes away when the mouse and the keyboard were not in it for so long. "Show the results again" brings it back
+
+bruno: ~/Documents/bruno    # where Bruno keeps your collections. The one with the name of a project gives him its saved Login and the bodies you saved

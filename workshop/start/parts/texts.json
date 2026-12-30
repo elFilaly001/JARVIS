@@ -1,1 +1,22 @@
-{ "nothing": "Nothing here yet", "search": "Search", "found": "{count, plural, one {# result} other {# results}}", "back": "Back", "next": "Next", "today": "Today", "page": "Page {page} of {pages}" }
+{
+  "nothing": "Nothing here yet",
+  "search": "Search",
+  "found": "{count, plural, one {# result} other {# results}}",
+  "back": "Back",
+  "next": "Next",
+  "today": "Today",
+  "page": "Page {page} of {pages}",
+  "save": "Save",
+  "close": "Close",
+  "pages": "pages",
+  "clear": "Clear",
+  "missing": "This is needed",
+  "wrong": "This doesn't look right",
+  "show": "Show the password",
+  "hide": "Hide the password",
+  "smaller": "Make the menu smaller",
+  "wider": "Make the menu wider",
+  "trail": "Where you are",
+  "home": "Home",
+  "loading": "Loading"
+}

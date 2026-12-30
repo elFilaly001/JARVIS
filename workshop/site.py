@@ -1,6 +1,6 @@
 """What code decides about a new site: its plan, its look, its texts in other languages, and whether the files keep to the rules. The writer, designer and coder do the rest.
 
-    plan(said, answers, tell)       what is asked for, as a form: name, pages, things, rules, and what he must be asked
+    plan(said, tell)                what is asked for, as a form: name, pages, things, rules, and what he must be asked
     set_up(plan, folder)            the fixed base with its packages; Refused says why not
     brief_problem / design_problem / code_problem (folder, ...)    "" or what is wrong, in words for the one who made it
     dress(folder)                   app/globals.css and app/fonts.ts from design.json
@@ -15,10 +15,10 @@ import re
 import shutil
 import subprocess
 
-from body.common import STATE, read, read_json, write_json
+from body.common import STATE, log, read, read_json, write_json
 from brain import llm
 
-from . import photos
+from . import mock, photos
 from .cage import SETTINGS
 from .job import Refused
 from .logo import chroma
@@ -29,50 +29,280 @@ NAMES = {"en": "English", "fr": "French", "ar": "Arabic"}
 FONTS = {"public-sans": "100 900", "schibsted-grotesk": "400 900", "bricolage-grotesque": "200 800", "big-shoulders-display": "100 900", "anton": "400"}  # the weights in each file
 KINDS = ["company", "shop", "place", "personal", "tool"]
 _TEXT = {"type": "string", "maxLength": 200}
-_FORM = {"type": "object", "additionalProperties": False, "required": ["name", "kind", "business", "login", "pages", "things", "rules", "parts", "languages", "ask", "say"], "properties": {
-    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,38}$"}, "kind": {"enum": KINDS}, "business": _TEXT, "login": {"type": "boolean"},
-    "pages": {"type": "array", "minItems": 1, "maxItems": 9, "items": {"type": "object", "additionalProperties": False, "required": ["path", "does", "who"], "properties": {
-        "path": {"type": "string", "pattern": "^/([a-z][a-z0-9-]*(/([a-z][a-z0-9-]*|\\[id\\]))*)?$"}, "does": _TEXT, "who": {"enum": ["everyone", "account", "admin"]}}}},
-    "things": {"type": "array", "maxItems": 5, "items": {"type": "object", "additionalProperties": False, "required": ["table", "fields"], "properties": {
-        "table": {"type": "string", "pattern": "^[a-z][a-z_]{1,30}$"}, "fields": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string", "pattern": "^[a-z][a-z_]{0,30}$"}}}}},
-    "rules": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["say", "table", "once"], "properties": {
-        "say": _TEXT, "table": {"type": "string", "maxLength": 30}, "once": {"type": "array", "maxItems": 4, "items": {"type": "string", "pattern": "^[a-z][a-z_]{0,30}$"}}}}},
-    "parts": {"type": "array", "maxItems": 4, "items": {"enum": list(SETTINGS["packages"])}},
-    "languages": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"enum": list(NAMES)}},
-    "ask": {"type": "array", "maxItems": 2, "items": _TEXT}, "say": {"type": "string", "maxLength": 330}}}
+_PATH = {"type": "string", "pattern": "^/([a-z][a-z0-9-]*(/([a-z][a-z0-9-]*|\\[id\\]))*)?$"}
+_NAME = {"type": "string", "pattern": "^[a-z][a-z_]{1,30}$"}
+RANK = ["everyone", "account", "staff", "admin"]  # who may do more: visitors, visitors with an account, who works there, the owner
+
+
+def _object(**fields):
+    """An object that has exactly these fields: what stands in it can't be left out."""
+    return {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
+
+
+def _list(most, item, least=0):
+    return {"type": "array", "minItems": least, "maxItems": most, "items": item}
+
+
+def _each(what, count):
+    """One answer to each of the numbers 1 to count, none forgotten and none twice."""
+    return _object(**{str(n): what for n in range(1, count + 1)})
+
+
+def _form(wishes, rules):
+    return _object(name={"type": "string", "pattern": "^[a-z][a-z0-9-]{1,38}$"}, kind={"enum": KINDS}, business=_TEXT, mock={"type": "boolean"}, login={"type": "boolean"},
+                   things=_list(12, _object(table=_NAME, fields=_list(14, {"type": "string", "pattern": "^[a-z][a-z_]{0,30}$"}, 1))), places=_each(_PATH, wishes),
+                   pages=_list(20, _object(path=_PATH, does=_TEXT, who={"enum": RANK}, uses=_list(6, _NAME)), 1), rules=_each({"type": "string", "maxLength": 30}, rules),
+                   parts=_list(5, _object(page={"type": "string", "maxLength": 60}, shows={"type": "string", "maxLength": 100}, part={"enum": list(SETTINGS["packages"])})),
+                   languages=_list(3, {"enum": list(NAMES)}, 1), ask=_list(2, _TEXT), say={"type": "string", "maxLength": 330})
+
+
+HELD = {"what is saved": "data", "who may see or open it": "rights", "accounts, passwords and emails": "login"}  # {what a rule is about, as he is asked: where it is held}
+_WISHES = _object(wishes=_list(80, _object(line={"type": "integer", "minimum": 0}, who={"type": "string", "maxLength": 30}, wish={"type": "string", "maxLength": 160}, about={"type": "string", "maxLength": 20}, way={"enum": ["looks", "changes"]}, needs={"enum": RANK})),
+                  rules=_list(40, _object(line={"type": "integer", "minimum": 0}, rule=_TEXT, within={"enum": ["not that kind", "ever", "every day", "every hour", "while it is open", "days that overlap"]}, held={"enum": list(HELD)})))
+_READ = """A man wants a website and says what it is. Before anything is planned, you write down everything he asks for, so that nothing gets lost. The lines of what he said have numbers.
+wishes = one for each thing somebody can do or see on a page. line = the number of the line it comes from. who = the person as he calls them, there or in the heading above it (a tenant, a cook, the headmaster), never a general word like "staff" or "admin"; only when he names nobody, visitor or owner. wish = what this person can do or see there, in his words, with every detail he gave. about = the one thing it is about, in one word, the same word every time ("cars", "invoices", "opening hours"). way = looks (he only sees, reads, compares or downloads it) or changes (he adds, sends, moves, marks or deletes something). needs = everyone (without logging in; also who finds his own thing again with a code or on the same phone), account (a visitor, customer, patient or student with an account of his own), staff (somebody who works there for another: an employee, a doctor, a teacher) or admin (who runs it all: the owner, the boss, the director). The owner can do everything staff can, that goes without saying: never a wish of its own.
+Go through it from the first line to the last. One sentence often holds several wishes: "add them, change them and delete them" is one wish when it is about the same thing, but another thing is another wish.
+Only what he asked for or what plainly belongs to it. When he said little, the list is short.
+rules = what must always be true, every one he gave (line = where it stands), and what goes without saying (line 0): when a time, a room or a thing can be booked, reserved or taken, the same one is never given to two people (say which: the time, the car on that day).
+within = does the rule say that something may be there only once, or that two are never the same, and for how long? "one a day", "again every day", "of today" = every day; a time that is booked, or one at a time = every hour; "one open order", "only one active ..." = while it is open (a second one is fine when the first is over; this comes first, also when a day is named); something taken from one day to another day = days that overlap; two are never the same, whenever = ever. not that kind = every other rule: an order, a limit, what is never changed or deleted, who may do what, two people who press at the same moment.
+held = what the rule is about: what is saved (how often, how many, in which order, what may be changed or deleted), who may see or open it, or accounts, passwords and emails.
+In neither list: looks, languages, mocked data, and how it is built."""
 _PLAN = """You plan a website with the man who wants it. Fill in the form. It is built with Next.js and a small database.
 name = the folder: lower case with dashes, from the name he gave, else from the business ("garage").
 kind = company (a firm, office, agency, bank, clinic, factory, lawyer: it sells trust), shop (sells things), place (people go there: a restaurant, a garage, a hotel), personal (one person), tool (people work with it).
 business = what it is for, in one sentence, with everything he said about it.
+mock = true only when he says that he wants just the front end, mocked or made-up data, or no database. Then things and rules are filled in as always: they say what the mocked data looks like. Else false.
 login = true only when visitors need an account of their own, or the owner must see or change data on the site. A booking or an order without an account is fine when he did not ask for accounts; then the owner still needs login to see them.
-pages = what this business needs and nothing more: the home page "/", then usually 2 to 5 others. With login: "/login" and "/register" (everyone). The page where the owner sees what came in: who = admin. What belongs to one visitor: who = account.
-things = what is kept, each a table (plural) with its columns. id is always there, leave it out. A row that belongs to a visitor has account_id. Never passwords, card numbers or payments. The accounts are there already: leave them out.
-rules = what must always be true, in his words or because it goes without saying (a time can't be booked twice). once = the columns that may be there only once TOGETHER, exactly as named in things; empty when it is another kind of rule.
-parts = only what is really needed from the list.
+things = what is kept, each a table (plural) with its columns: everything his wishes save, change or show later. id is always there, leave it out. A row that belongs to a visitor has account_id. Never passwords, card numbers or payments. The accounts are there already: leave them out.
+places = for every wish, by its number, the page where it is done. What one person does with one thing stands together on one page; two different things to look after are two pages. All figures and lists that somebody only looks at to know how it goes are one page. What needs an account never stands on a page for everyone, what staff does never on a page for visitors, and what only the owner may do never on a page for staff.
+pages = the pages you named in places, and the home page "/": nothing more. Usually that is 3 to 6, more when he asks for much. With login also "/login" and "/register" (everyone). who = everyone, account (what belongs to one visitor with an account: a patient, a customer), staff (who works there: they share what they see) or admin (where the owner sees what came in and looks after things). does = what it is for, in one sentence. uses = the tables it shows or changes.
+rules = for every rule, by its number, the table it is about, or "" when it is about none.
+parts = ready parts, only where a page shows something that needs one: page = its path, shows = what of his it shows there, part = charts (numbers over time or compared), tables (many rows to search and sort), calendar (days with things in them), day picker (he chooses a day), gallery (many photos to slide through). Most sites need none or one.
 languages = en, fr and ar, unless he says otherwise. The first one is the main one.
 ask = only what you can't work out and what would make it a different site (does he want visitors to have accounts?). Usually nothing. Never ask for facts like the address or prices: they become gaps he fills in.
 say = the plan for his ear, one or two short sentences: which pages, and the most important rule. No technical words, no list of files."""
 
 
-def plan(said, tell=lambda what: None, more=""):
-    got = llm.form([{"role": "system", "content": _PLAN}, {"role": "user", "content": f'He said: "{said}"' + (f"\n\n{more}" if more else "")}], _FORM, 1800, tell)
-    tables = {t["table"]: set(t["fields"]) | {"id"} for t in got["things"]}
-    for rule in got["rules"]:  # a rule about a column that isn't there can't be tried
-        rule["once"] = [f for f in rule["once"] if f in tables.get(rule["table"], ())]
-    if "/" not in [p["path"] for p in got["pages"]]:
-        got["pages"].insert(0, {"path": "/", "does": "The first page", "who": "everyone"})
+def _lines(said):
+    """What he said in lines short enough to point at."""
+    return [part for line in said.splitlines() if line.strip() for part in ([line.strip()] if len(line) < 300 else re.split(r"(?<=[.;!?])\s+", line.strip()))]
+
+
+def _thing(word):
+    """"The lines", "line" and "Lines" are one thing."""
+    return re.sub(r"(?<=[^s])s$", "", re.sub(r"^(?:the|his|her|their) ", "", word.strip().lower()))
+
+
+CROWD = 3  # so many different things to change on one page of the owner are too many; what he only looks at is one page, whatever it is about
+
+
+def wrong_in(got, wishes, rules):
+    """What a plan can't keep, for him to put right. Code counts, he decides."""
+    found, pages = [], {p["path"]: p for p in got["pages"]}
+    tell = lambda n: f"{n}. {wishes[n - 1]['who']}: {wishes[n - 1]['wish']}"  # noqa: E731
+    there = {}
+    for n, path in ((int(n), path) for n, path in got["places"].items()):
+        there.setdefault(path, []).append(n)
+    for path in [p for p in there if p not in pages]:
+        found.append(f"There is no page {path} for: {'; '.join(map(tell, there[path]))}")
+    for path, page in pages.items():
+        its, open_ = there.get(path, []), path in ("/login", "/register")
+        if not its and path not in ("/", "/login", "/register"):
+            found.append(f"The page {path} has none of his wishes: leave it out, or put the ones there that it is for")
+        if mine := [n for n in its if not open_ and RANK.index(wishes[n - 1]["needs"]) > RANK.index(page["who"])]:
+            found.append(f"The page {path} is for {page['who']}, so people could do there what isn't theirs: {'; '.join(map(tell, mine))}. That needs a page for {max((wishes[n - 1]['needs'] for n in mine), key=RANK.index)}")
+        if shut := [n for n in its if not open_ and RANK.index(wishes[n - 1]["needs"]) < RANK.index(page["who"])]:
+            found.append(f"The page {path} is only for {page['who']}, so who it is for can't get there: {'; '.join(map(tell, shut))}")
+        if page["who"] == "admin" and len(things := list(dict.fromkeys(_thing(wishes[n - 1]["about"]) for n in its if wishes[n - 1]["way"] == "changes"))) >= CROWD:
+            found.append(f"The page {path} looks after {len(things)} different things ({', '.join(things)}): each a page of its own")
+        if gone := [t for t in page["uses"] if t not in [x["table"] for x in got["things"]] and t != "accounts"]:
+            found.append(f"The page {path} uses {', '.join(gone)}, and there is no such table: add it to things, or use the one that is there")
+    spread = {}
+    for path, its in there.items():
+        for n in its if pages.get(path, {}).get("who") == "admin" else ():
+            if wishes[n - 1]["way"] == "changes":  # "which cars earn the most" belongs to the figures, not to the cars he adds
+                spread.setdefault(_thing(wishes[n - 1]["about"]), {}).setdefault(path, n)
+    for thing, at in spread.items():
+        if len(at) > 1:
+            found.append(f"The owner looks after one thing ({thing}) on {len(at)} pages: {', '.join(at)}. Put it together on one page")
+    looks = [path for path, its in there.items() if pages.get(path, {}).get("who") == "admin" and all(wishes[n - 1]["way"] == "looks" for n in its)]
+    if len(looks) > 1:  # three pages with one figure each (the school, 29 December)
+        found.append(f"On {', '.join(looks)} the owner only looks at something. Put that together on one page, or where he looks after the same thing")
+    used = {t for p in got["pages"] for t in p["uses"]}
+    found += [f"No page uses the table {t['table']}: say which page shows or changes it, or leave it out" for t in got["things"] if t["table"] not in used]
+    found += [f"The rule \"{r['rule']}\" is about data, and no table is named for it" for n, r in enumerate(rules, 1) if r["within"] != "not that kind" and got["things"] and got["rules"][str(n)] not in [t["table"] for t in got["things"]]]
+    return found
+
+
+_ONCE = """Tables of a website, and rules that say that something may be there only once. For every rule think of two rows of its table that can't both be there because of this rule, and write them down short (pair). Some rules are here by mistake, no two rows break them: an order, a limit, what is never changed or deleted, who may do what. Then pair is "none" and every column any. Else go through the columns:
+same = the rule is broken only when this column is the same in both rows. any = the rule is broken whatever stands in this column.
+A person is known by an id or an email, never by a name. What says how a row is doing (status) or when it was written down (created_at) is any.
+Example, shelves(warehouse_id, code, label, made_at), "two shelves of a warehouse never have the same code": pair "warehouse 1 code A7 top, warehouse 1 code A7 low"; warehouse_id same (another warehouse may have an A7 too), code same, label any, made_at any."""
+_DAY, _HOUR = r"(?:^|_)(?:day|date)(?:_|$)", r"(?:^|_)(?:hour|slot|time)$|^start"
+
+
+def _lock(got, rules, tell):
+    """Which rules the database itself can hold, and by which columns. A question of its own (29 December): beside the pages he named "line and status", and then only one guest could have waited.
+    Asked for a list of columns he forgot one now and then (a room with one lesson a day), asked yes or no he changed his mind: so he says it of every column, and code knows what a day and an hour need."""
+    tables = {t["table"]: t["fields"] for t in got["things"]}
+    for rule in got["rules"]:
+        rule["once"] = []
+    # What a lock can't do: end with the first row, or see that two spans overlap ("one active ticket a day" he calls a rule of every day, three times out of three). Those the coder tests
+    pairs = [(r, x["within"], [f for f in tables[r["table"]] if not f.endswith("_at")]) for r, x in zip(got["rules"], rules)
+             if x["within"] in ("ever", "every day", "every hour") and r["table"] in tables and not re.search(r"\b(?:active|open)\b", r["say"], re.I)]
+    if not pairs:
+        return
+    for _, within, fields in pairs:
+        fields += [new for new, known, when in (("day", _DAY, ("every day", "every hour")), ("hour", _HOUR, ("every hour",))) if within in when and not any(re.search(known, f) for f in fields)]
+    form = _object(**{str(n): _object(pair={"type": "string", "maxLength": 160}, **{f: {"enum": ["same", "any"]} for f in fields}) for n, (_, _, fields) in enumerate(pairs, 1)})
+    told = "\n".join(f"{n}. {r['table']}({', '.join(fields)}): {r['say']}{f' (counts anew {w})' if w != 'ever' else ''}" for n, (r, w, fields) in enumerate(pairs, 1))
+    for (rule, within, fields), one in zip(pairs, llm.form([{"role": "system", "content": _ONCE}, {"role": "user", "content": told}], form, 5000, tell, think=SETTINGS["think_plan"]).values()):
+        once = [f for f in fields if one[f] == "same"]
+        if not once or one["pair"].strip(" .").lower() in ("", "none"):
+            continue
+        for known in [_DAY] * (within != "ever") + [_HOUR] * (within == "every hour"):  # "every hour" without the hour would be one a day
+            once += [f for f in fields if re.search(known, f) and f not in once][:not any(re.search(known, f) for f in once)]
+        if within == "every hour":  # it begins at the same time: that is enough, whenever it ends
+            once = [f for f in once if not re.search(r"^end_|_end$", f)]
+        # No lock is better than a wrong one: a name or a phone doesn't say who somebody is, a status changes, a span has an end, and only a day and an hour say nothing about what
+        if not any(re.search(r"name$|phone|^is_|status|state$|^end_|_end$|_to$|_until$", f) for f in once) and (within != "every day" or len(once) > 1):
+            rule["once"] = once
+    locks = [(r["table"], set(r["once"])) for r in got["rules"]]
+    for rule in got["rules"]:
+        if any(table == rule["table"] and rule["once"] and set(rule["once"]) < other for table, other in locks):  # "a number once in a line" beside "once in a line and a day": the first would end it all on the second day
+            rule["once"] = []
+        elif rule["once"]:
+            tables[rule["table"]] += [f for f in rule["once"] if f not in tables[rule["table"]]]
+
+
+def _read(said, tell):
+    """Everything he asked for: (wishes, rules). A line of his that nothing was written down for is shown to him once more."""
+    lines = _lines(said)
+    told = "He said:\n" + "\n".join(f"{n}| {line}" for n, line in enumerate(lines, 1))
+    talk = [{"role": "system", "content": _READ}, {"role": "user", "content": told}]
+    got = llm.form(talk, _WISHES, 9000, tell)
+    seen = {x["line"] for x in (*got["wishes"], *got["rules"])}
+    left = [n for n, line in enumerate(lines, 1) if n not in seen and not line.startswith("#") and len(line.split()) > 3]
+    asks = ["You wrote down nothing for these lines:\n" + "\n".join(f"{n}| {lines[n - 1]}" for n in left) + "\nIs there a wish or a rule in them that is in neither list yet? Most such lines hold none."] if left else []
+    if not any(w["needs"] in ("staff", "admin") for w in got["wishes"]):  # a barber's site where nobody could see the bookings
+        left.append(0)
+        asks.append("Nobody but visitors does anything on this site. Does a visitor book, order or send something there? Then the owner must be able to see it: write that down as his wish (line 0, needs admin). When visitors only read, there is nothing to add.")
+    if asks:
+        more = llm.form([*talk, {"role": "assistant", "content": json.dumps(got, ensure_ascii=False)}, {"role": "user", "content": "\n\n".join(asks) + "\n\nWrite down only what is missing, else both lists stay empty."}], _WISHES, 3000, tell)
+        for kind, word in (("wishes", "wish"), ("rules", "rule")):
+            have = {x[word].lower() for x in got[kind]}
+            got[kind] = got[kind] + [x for x in more[kind] if x["line"] in left and x[word].lower() not in have]
+    # what is there only once is about what is saved, whatever he called it
+    return got["wishes"], [r | {"held": HELD[r["held"]] if r["within"] == "not that kind" else "data"} for r in got["rules"]]
+
+
+def plan(said, tell=lambda what: None):
+    """First he writes down all that was asked, then he plans, then his plan is held against his list (user, 29 December: "try to fix his thinking on the weak spots", then "fix any flow in the planning").
+    Nothing is copied by hand: each wish gets a page and each rule a table by its number, so none can be left out."""
+    wishes, rules = _read(said, tell)
+    form = _form(len(wishes), len(rules))
+    talk = [{"role": "system", "content": _PLAN}, {"role": "user", "content": f'He said: "{said}"\n\nHis wishes, as you wrote them down:\n' + "\n".join(f"{n}. {w['who']}: {w['wish']} ({w['about']}; for {w['needs']})" for n, w in enumerate(wishes, 1))
+                                                   + "\n\nWhat must always be true:\n" + "\n".join(f"{n}. {r['rule']}" for n, r in enumerate(rules, 1))}]
+    tries = []
+    for _ in range(3):
+        more = [{"role": "assistant", "content": json.dumps(tries[-1][1], ensure_ascii=False)}, {"role": "user", "content": "You held your plan against his wishes. This is not right yet:\n\n" + "\n".join(f"- {w}" for w in tries[-1][0]) + "\n\nFill in the whole form again. What was right stays as it is."}] if tries else []
+        got = _tidy(llm.form([*talk, *more], form, 7000, tell, think=SETTINGS["think_plan"]), wishes)
+        tries.append((wrong_in(got, wishes, rules), got))
+        if not tries[-1][0] or len(tries) > 1 and tries[-1][0] == tries[-2][0]:  # said twice and still so: he means it
+            break
+    left, got = min(reversed(tries), key=lambda t: len(t[0]))  # a correction can make it worse: the best one counts
+    if left:
+        log(f"PLAN {got['name']}: {' / '.join(left)}"[:900])
+    _settle(got, wishes, rules)
+    _lock(got, rules, tell)
     if got["login"] or any(p["who"] != "everyone" for p in got["pages"]):
         got["login"] = True
-        got["pages"] += [{"path": p, "does": d, "who": "everyone"} for p, d in (("/login", "Log in"), ("/register", "Make an account")) if p not in [x["path"] for x in got["pages"]]]
-    got["languages"] = list(dict.fromkeys(got["languages"]))
+        got["pages"] += [{"path": p, "does": d, "who": "everyone", "uses": [], "wishes": []} for p, d in (("/login", "Log in"), ("/register", "Make an account")) if p not in [x["path"] for x in got["pages"]]]
     return got
 
 
+def _tidy(got, wishes):
+    """A page or a table that stands there twice is one. Wishes on pages he forgot go to the one page he named for nothing: "/director/groups" beside an empty "/director/dashboard"."""
+    pages, things = {}, {}
+    for p in got["pages"]:
+        one = pages.setdefault(p["path"], p)
+        one["uses"] = list(dict.fromkeys([*one["uses"], *p["uses"]]))
+    for t in got["things"]:
+        one = things.setdefault(t["table"], t)
+        one["fields"] = [f for f in dict.fromkeys([*one["fields"], *t["fields"]]) if f != "id"]
+    pages.setdefault("/", {"path": "/", "does": "The first page", "who": "everyone", "uses": []})
+    empty = [path for path in pages if path not in ("/", "/login", "/register") and path not in got["places"].values()]
+    for n, path in got["places"].items():
+        if len(empty) == 1 and path not in pages and wishes[int(n) - 1]["needs"] == pages[empty[0]]["who"]:
+            got["places"][n] = empty[0]
+    return got | {"pages": sorted(pages.values(), key=lambda p: p["path"] != "/"), "things": list(things.values()), "languages": list(dict.fromkeys(got["languages"]))}
+
+
+def _settle(got, wishes, rules):
+    """His answers by number become the plan the workshop reads. What he left open is settled so that nothing gets lost and nobody gets in where he may not."""
+    pages = {p["path"]: p | {"wishes": []} for p in got["pages"]}
+    for n, wish in enumerate(wishes, 1):
+        path = got["places"][str(n)]
+        if wish["needs"] in ("staff", "admin") and path not in ("/login", "/register") and RANK.index(pages.get(path, {"who": "admin"})["who"]) < RANK.index(wish["needs"]):
+            path = f"/{wish['needs']}"
+        page = pages.setdefault(path, {"path": path, "does": wish["wish"], "who": "everyone" if path in ("/login", "/register") else wish["needs"], "uses": [], "wishes": []})
+        page["wishes"].append(f"{wish['who']}: {wish['wish']}")
+    got["pages"] = [p for path, p in pages.items() if p["wishes"] or path in ("/", "/login", "/register")]
+    tables = [t["table"] for t in got["things"]]
+    got["rules"] = [{"say": r["rule"], "table": table if (table := got["rules"][str(n)]) in tables else "", "held": r["held"]} for n, r in enumerate(rules, 1)]
+    got["parts"] = list(dict.fromkeys(p["part"] for p in got["parts"] if p["page"] in pages))
+    del got["places"]
+
+
 # ---- the fixed base ----
+READY = f"{HERE}/start/parts"
+KIT = {**dict.fromkeys(("navbar", "workspace", "tabs", "trail", "pager", "form", "form-dialog", "modal", "finder", "manage-list", "action-menu", "numbers", "progress", "questions", "toast", "hint", "empty", "loading"), ""),
+       "chart": "charts", "data-table": "tables", "calendar": "calendar", "gallery": "gallery"}  # {ready part: the package it needs, one of settings.yaml}
+
+
+def behind(name):
+    """A ready part and all files of components/site it is built from: {path in the project: its source}."""
+    found, todo = {}, [name]
+    while todo:
+        one = todo.pop()
+        rel = f"components/site/{one}.tsx"
+        if source := next((p for p in (f"{READY}/{one}.tsx", f"{START}/{rel}") if rel not in found and os.path.exists(p)), ""):
+            found[rel] = source
+            todo += re.findall(r"from '@/components/site/([\w-]+)'", read(source))
+    return found
+
+
+def kit(folder, whole=True):
+    """The ready parts of this site, for whoever plans or writes: what each is for, and with `whole` how it is called. He chooses, or takes none (user, 29 December: "in the brain")."""
+    rows, plan = [], read(f"{folder}/design.md") if whole else ""  # what the design names is shown whole, the rest with a line: all of them whole would fill every order
+    for name in KIT:
+        text = read(f"{folder}/components/site/{name}.tsx")
+        whole = bool(re.search(rf"(?<![\w/-]){name}(?![\w-])", plan))
+        if about := re.search(r"/\*\* Fixed: (.*?)\*/", text, re.S):
+            types = "\n".join(re.findall(r"^export type [^\n]+", text, re.M))
+            rows.append(f"- {name}: {' '.join(about[1].split()) if whole else about[1].split('. ')[0].strip()}" + (f"\n{types}" if whole and types else ""))
+    if not rows:
+        return ""
+    return "READY PARTS in components/site/, tested, in the colours and corners of this site, with search, errors, keyboard and phone done. Look first whether one does what is needed: calling it takes a few lines, writing it anew takes long and brings mistakes. " \
+           + ("Where only one line stands, its first lines in the file say how it is called. " if plan else "") + "Which one, where, with what in it and what stands around it is yours to decide; take none where the design wants something of its own.\n" + "\n".join(rows) + "\n\n"
+
+
+def unused(folder):
+    """The ready parts nobody calls: they don't go into his project."""
+    texts = {}
+    for base, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in ("node_modules", ".next", ".trial")]
+        texts.update({os.path.relpath(os.path.join(base, n), folder): read(os.path.join(base, n)) for n in names if n.endswith((".tsx", ".ts"))})
+    gone = set()
+    while more := {r for name in KIT if (r := f"components/site/{name}.tsx") in texts and r not in gone and not any(f"site/{name}'" in t or f'site/{name}"' in t for o, t in texts.items() if o != r and o not in gone)}:
+        gone |= more  # a list that nobody calls no longer needs its window
+    return gone
+
+
 def fixed():
     """The files nobody but Jarvis changes."""
     yours = {"components/site/header.tsx", "components/site/footer.tsx", "messages/en.json", "app/[locale]/page.tsx", "app/[locale]/not-found.tsx"}
-    return [r for r in (os.path.relpath(os.path.join(b, n), START) for b, _, names in os.walk(START) for n in names) if r not in yours and not r.startswith("messages/")]
+    return [r for r in (os.path.relpath(os.path.join(b, n), START) for b, _, names in os.walk(START) for n in names) if r not in yours and not r.startswith("messages/")] + ["lib/mock.ts", *(f"components/site/{name}.tsx" for name in KIT)]
 
 
 def install(folder):
@@ -100,6 +330,13 @@ def set_up(asked, folder):
             os.remove(f"{folder}/{rel}")
         for language in NAMES:
             _json(f"{folder}/messages/{language}.json", {k: v for k, v in read_json(f"{folder}/messages/{language}.json", {}).items() if k != "account"})
+    english = read_json(f"{folder}/messages/en.json", {})
+    for name, needs in KIT.items():
+        if not needs or needs in asked["parts"]:
+            shutil.copyfile(f"{READY}/{name}.tsx", f"{folder}/components/site/{name}.tsx")
+    _json(f"{folder}/messages/en.json", {**english, "parts": read_json(f"{READY}/texts.json", {})})
+    if asked.get("mock"):
+        mock.set_up(folder, asked["login"])
     for language in set(NAMES) - set(languages) - {"en"}:
         os.remove(f"{folder}/messages/{language}.json")
     _json(f"{folder}/{MARKS}", {k: _mark(t) for k, t in _texts(read_json(f"{START}/messages/en.json", {})).items()})  # these are translated already
@@ -133,6 +370,22 @@ def invented(text, known):
     return next((f'{what} nobody told you: "{m[0]}"' for what, rx in _FACTS if (m := re.search(rx, text, re.I)) and m[0].lower() not in known), "")
 
 
+def _too_deep(messages):
+    """29 December: he put a group into a group, and the check of the next step fell over instead of telling him."""
+    bad = next((g for g, rows in messages.items() if not isinstance(rows, dict) or not all(isinstance(t, str) for t in rows.values())), None)
+    return f'messages/en.json, "{bad}": only two levels, a group with texts in it. Make what lies deeper a group of its own, and change the t(...) that call it' if bad is not None else ""
+
+
+def keep_texts(folder):
+    """The texts of the ready parts belong to code: whoever writes messages/en.json anew and forgets them gets them back, that is no round of his. First of the checks, never a complaint."""
+    texts = read_json(f"{folder}/messages/en.json", {})
+    if texts:  # one that can't be read is said by the next check
+        own, now = texts.get("parts"), read_json(f"{READY}/texts.json", {})
+        if own != (whole := {**now, **own} if isinstance(own, dict) else now):
+            _json(f"{folder}/messages/en.json", {**texts, "parts": whole})
+    return ""
+
+
 def brief_problem(folder, said):
     """Is the brief whole, are the texts in order, and is no fact made up?"""
     asked, brief = read_json(f"{folder}/plan.json", {}), read(f"{folder}/brief.md")
@@ -145,18 +398,19 @@ def brief_problem(folder, said):
             messages = json.load(f)
     except (OSError, ValueError) as problem:
         return f"messages/en.json can't be read: {problem}"
-    if bad := next((g for g, rows in messages.items() if not isinstance(rows, dict) or not all(isinstance(t, str) for t in rows.values())), None):
-        return f'messages/en.json, "{bad}": only two levels, a group with texts in it'
+    if bad := _too_deep(messages):
+        return bad
     before = read_json(f"{START}/messages/en.json", {})
-    if gone := [k for k in _texts({g: before[g] for g in (["site", "account"] if asked.get("login") else ["site"])}) if k not in _texts(messages)]:
+    before["parts"] = read_json(f"{READY}/texts.json", {})
+    if gone := [k for k in _texts({g: before[g] for g in (["site", "parts", "account"] if asked.get("login") else ["site", "parts"])}) if k not in _texts(messages)]:
         return f"the text {gone[0]} was taken out of messages/en.json, it is needed: put it back"
     if messages["site"]["name"] == "New site" or not messages["site"]["description"]:
         return "site.name and site.description in messages/en.json are not written yet"
-    if len(messages) < len([p for p in asked["pages"] if p["path"] not in ("/login", "/register")]) + 1:
+    if len(messages) < len([p for p in asked["pages"] if p["path"] not in ("/login", "/register")]) + 2:
         return "messages/en.json has too few groups: every page of plan.json needs its texts"
     known = said.lower() + json.dumps(asked).lower()
     for key, text in _texts(messages).items():
-        if key.startswith("account.") or key.startswith("site.") and key not in ("site.name", "site.description"):
+        if key.startswith(("account.", "parts.")) or key.startswith("site.") and key not in ("site.name", "site.description"):
             continue
         if made_up := invented(text, known):
             return f"{key} in messages/en.json holds {made_up}. Write a gap in square brackets, and a line under Open in brief.md"
@@ -436,8 +690,11 @@ def code_problem(folder, only=None):
                 if len(re.findall(r"rounded-box", near)) >= 3:
                     found.append(f"{rel}: three equal boxes in a row. Make the parts different from each other")
                     break
-    if asked := read(f"{folder}/plan.json"):  # only while the site is being made: later he fills in his real ones
-        found = [f"messages/en.json, {key}: holds {what}. Write a gap in [square brackets]" for key, text in _texts(read_json(f"{folder}/messages/en.json", {})).items() if not key.startswith("account.") and (what := invented(text, asked.lower()))] + found
+    messages = read_json(f"{folder}/messages/en.json", {})
+    if deep := _too_deep(messages):
+        found.insert(0, deep)
+    elif asked := read(f"{folder}/plan.json"):  # only while the site is being made: later he fills in his real ones
+        found = [f"messages/en.json, {key}: holds {what}. Write a gap in [square brackets]" for key, text in _texts(messages).items() if not key.startswith("account.") and (what := invented(text, asked.lower()))] + found
     return "\n".join(found[:8])
 
 
