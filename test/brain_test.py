@@ -27,6 +27,7 @@ from new import Hands  # noqa: E402
 
 common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in his real actions.log
 clock._FILE = os.path.join(common.STATE, "reminders.json")  # nor in his real reminders
+llm.FIRST = os.path.join(common.STATE, "first")  # nor may a test take away the sign that he is answering
 
 
 class Brain(unittest.TestCase):
@@ -1341,6 +1342,23 @@ class Brain(unittest.TestCase):
             self.assertIsNone(chessplay._start_button(None))
         for text in ("Bilan", "Game Review", "Revanche", "Essai gratuit", "Play a bot", "Analyse"):
             self.assertFalse(chessplay.STARTS.match(text), text)
+
+    def test_a_test_steps_aside_in_the_middle(self):
+        """On 30 December "open chess" took 32 seconds behind a test."""
+        class Wire:
+            closed = 0
+
+            def shutdown(self, how):
+                self.closed += 1
+        for his, asked in ((False, True), (False, False)):
+            wire, over, gone = Wire(), threading.Event(), threading.Event()
+            with unittest.mock.patch.object(llm, "elsewhere", lambda asked=asked: asked):
+                him = threading.Thread(target=llm._leaves, args=(wire, over, gone))
+                him.start()
+                time.sleep(0.25)
+                over.set()
+                him.join(2)
+            self.assertEqual((wire.closed, gone.is_set()), (int(asked), asked))
 
     def test_a_job_in_another_program_steps_aside(self):
         import subprocess

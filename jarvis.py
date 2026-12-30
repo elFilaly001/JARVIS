@@ -509,6 +509,7 @@ def main():
     parser.add_argument("--text", action="store_true", help="type instead of talking")
     typing = parser.parse_args().text
     own_name()
+    llm.HIS = True
     lock = None if typing else only_one()  # noqa: F841
     him = Jarvis(typing)
     log(f"STARTED {'typed' if typing else 'with voice'}")

@@ -23,6 +23,8 @@ _free.set()
 spent = {"loading": 0.0, "model": 0.0}  # seconds of the sentence he is busy with, for the log
 FIRST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state", "first")  # stands there while he answers: another program with a job (a test) steps aside too
 
+HIS, PLACE = False, 1  # HIS = this program is Jarvis himself (jarvis.py says so). Any other one, a test, takes the second place of the model and steps aside in the middle of an answer: on 30 December "open chess" took 32 seconds behind one. PLACE = 0 takes his own, twice as quick: only while nobody talks to him
+
 
 class Cut(Exception):
     """The background had to step aside in the middle of an answer."""
@@ -58,7 +60,7 @@ def elsewhere():
 @contextlib.contextmanager
 def _asked(messages, tell, more):
     """The open answer of the server."""
-    behind = threading.current_thread().name in BEHIND
+    behind, over, gone = threading.current_thread().name in BEHIND, threading.Event(), threading.Event()
     if behind:
         _free.wait()
     while _free.is_set() and elsewhere():  # this is a test or a job in a program of its own, and he is asked something
@@ -69,7 +71,7 @@ def _asked(messages, tell, more):
             pass
     model.ready(tell=tell)
     loaded = time.time()
-    body = {"model": model.SETTINGS["model"], "messages": messages, "cache_prompt": True, "id_slot": int(behind and model.SETTINGS["talks"] > 1), "chat_template_kwargs": {"enable_thinking": False}, **more}
+    body = {"model": model.SETTINGS["model"], "messages": messages, "cache_prompt": True, "id_slot": int((behind or not HIS and PLACE) and model.SETTINGS["talks"] > 1), "chat_template_kwargs": {"enable_thinking": False}, **more}
     line, wire = http.client.HTTPConnection(model.SETTINGS["address"], timeout=600 if behind or more.get("max_tokens", 0) > 2000 else 120), None
     try:
         line.connect()
@@ -79,6 +81,8 @@ def _asked(messages, tell, more):
                 _lines.add(wire)
             if not _free.is_set():
                 raise Cut
+        if not HIS:
+            threading.Thread(target=_leaves, args=(wire, over, gone), daemon=True).start()
         line.request("POST", "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         answer = line.getresponse()
         if not behind:
@@ -87,14 +91,27 @@ def _asked(messages, tell, more):
         if answer.status != 200:
             raise RuntimeError(f"the model said {answer.status}: {answer.read(300).decode('utf-8', 'replace')}")
         yield answer
+        if gone.is_set():
+            raise Cut
     except (OSError, http.client.HTTPException, ValueError) as problem:
-        if behind and not _free.is_set():
+        if behind and not _free.is_set() or gone.is_set():
             raise Cut from problem
         raise
     finally:
+        over.set()
         with _lock:
             _lines.discard(wire)
         line.close()
+
+
+def _leaves(wire, over, gone):
+    """Beside a question of another program: he is asked something, so it ends here and comes again afterwards."""
+    while not over.wait(0.1):
+        if elsewhere():
+            gone.set()
+            with contextlib.suppress(OSError):
+                wire.shutdown(2)
+            return
 
 
 def form(messages, schema, tokens=500, tell=lambda what: None, certain=False, think=0):
@@ -163,6 +180,18 @@ def read(system, closed=lambda: False):
 
 
 def words(messages, tokens=350, tell=lambda what: None):
+    if HIS:
+        yield from _pieces(messages, tokens, tell)
+        return
+    while True:  # a test needs no words while they are written: whole, or once more
+        try:
+            yield from list(_pieces(messages, tokens, tell))
+            return
+        except Cut:
+            continue
+
+
+def _pieces(messages, tokens, tell):
     with _asked(messages, tell, {"temperature": 0.6, "max_tokens": tokens, "stream": True}) as answer:
         for line in answer:
             if line.startswith(b"data: {") and (got := json.loads(line[6:]).get("choices")) and (piece := got[0]["delta"].get("content")):
