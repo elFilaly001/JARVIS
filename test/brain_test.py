@@ -408,6 +408,21 @@ class Brain(unittest.TestCase):
             with unittest.mock.patch.object(game, "PROC", proc), unittest.mock.patch.object(game, "_gamemode_active", lambda: False):
                 self.assertEqual(game.game_running(), right)
 
+    def test_one_small_game_may_run_beside_him(self):
+        """Found by a second reader, 1 January 2027: with Stardew open, a big game beside it wasn't seen, and "730" stands in the number of another game too. A pretend /proc, read in this order."""
+        from workshop import game, model
+        small, reaper, big, other = ("StardewValley", "x", "SteamAppId=413150\0"), ("reaper", "reaper\0SteamLaunch\0AppId=413150\0--\0", ""), ("cs2", "x", "SteamAppId=730\0"), ("other", "x", "SteamAppId=2273001\0")
+        for beside, there, right in (("413150", [small], None), ("413150", [small, big], "steam app 730 (cs2)"), ("413150", [big, small], "steam app 730 (cs2)"), ("413150", [reaper, small], None), ("730", [other], "steam app 2273001 (other)"), ("", [small], "steam app 413150 (StardewValley)"), (413150, [small], None)):
+            proc = tempfile.mkdtemp()
+            for n, one in enumerate(there):
+                os.makedirs(f"{proc}/{n}")
+                for file, text in zip(("comm", "cmdline", "environ"), one):
+                    with open(f"{proc}/{n}/{file}", "w", encoding="utf-8") as f:
+                        f.write(text)
+            in_order = unittest.mock.Mock(wraps=os, listdir=lambda at, there=there: [str(n) for n in range(len(there))])
+            with unittest.mock.patch.multiple(game, PROC=proc, os=in_order, _gamemode_active=lambda: False), unittest.mock.patch.dict(model.SETTINGS, beside_game=beside):
+                self.assertEqual(model._in_the_way(), right, (beside, there))
+
     def test_opened_and_open_are_one_order(self):
         """His accent: "opened the garage project" and "open the garage project" were learned one by one."""
         from brain import known
@@ -969,6 +984,11 @@ class Brain(unittest.TestCase):
         left = list(lines)
         return unittest.mock.patch.object(mind.llm, "words", lambda *a, **k: (w for w in [left.pop(0)]))
 
+    @staticmethod
+    def _thought(**more):
+        """What he understands of a sentence about a matter, and what he decides then: two forms."""
+        return [{"means": "", "goal": "keep bees", "him": [], "owner": False, "level": "", "find": [], "ask": ""} | more, dict.fromkeys(("answers", "idea", "advice", "because", "step", "warn", "means", "ask"), "") | {"uses": [], "sums": []}]
+
     def test_what_he_looks_at_and_reads_before_he_advises(self):
         """1 January 2027, all found by reading the code (user: "u are running in loops read the code and fix the potential flaws")."""
         from brain import research
@@ -1116,15 +1136,56 @@ class Brain(unittest.TestCase):
         self.assertEqual((len(went), os.listdir(os.path.dirname(path))), (6, ["kept.json"]))
 
     def test_an_answer_that_breaks_off_is_not_silence(self):
+        """The first version said one line and wrote down another, and what he had said stood in the log (1 January 2027)."""
         import jarvis  # noqa: PLC0415
         def half():
             yield "First this."
             raise KeyError("gone")
-        one = jarvis.Jarvis.__new__(jarvis.Jarvis)
-        one.voice, one.hushed, one.silent, one._keep = None, False, True, lambda *_: None
-        with unittest.mock.patch.object(jarvis, "log") as log, contextlib.redirect_stdout(io.StringIO()):
+        one, spoken = jarvis.Jarvis.__new__(jarvis.Jarvis), []
+        one.voice, one.hushed, one.silent, one._keep = True, False, True, lambda *_: None
+        one._aloud = lambda lines: spoken.extend([lines] if isinstance(lines, str) else lines)
+        with unittest.mock.patch.object(jarvis, "log") as log, unittest.mock.patch.object(common, "_pick", PICK), contextlib.redirect_stdout(io.StringIO()):  # the real choice: never the same line twice in a row
             said = one.speak(half())
         self.assertTrue(said.startswith("First this. ") and said[12:] in common.MANNER["lines"]["broke_off"] and "KeyError" in log.call_args[0][0], said)
+        self.assertEqual(" ".join(spoken), said)
+        self.assertNotIn("First", log.call_args[0][0])
+
+    def test_stop_ends_the_search_too(self):
+        """Found by a second reader, 1 January 2027: after "Jarvis, stop" the thread of the voice searched and thought on, while he was listening again."""
+        import jarvis  # noqa: PLC0415
+        page = "Who keeps bees has to report every hive within 14 days. " * 20
+        out, rest = self._searches({"https://bees.gov/a": ("Hives", page)}), []
+        one = jarvis.Jarvis.__new__(jarvis.Jarvis)
+        one.voice, one.hushed, one.silent, one._keep, one.mind = True, False, True, lambda *_: None, self.him
+
+        def aloud(lines):
+            for said in lines:
+                if "I'm reading" in said:  # here he says it. What is left is still read by the voice
+                    one.hushed = True
+                    return rest.append(lines)
+        one._aloud, self.him.speak = aloud, one.speak
+        find = {"ask": "What must be reported?", "where": "internet", "words": "bee rules", "language": "en"}
+        fact = {"page": 0, "words": "has to report every hive within 14 days", "says": "Every hive must be reported within 14 days.", "also": []}
+        understood, decided = self._thought(find=[find])
+        self.forms = [understood, {"pages": [0]}, {"facts": [fact], "against": "", "open": "what it costs", "look_for": "price of a hive", "language": "en", "links": []}, decided, {"sentences": [{"n": 0, "note": 0, "part": "", "instead": ""}]}]
+        with self._answers("Report the hive."), contextlib.redirect_stdout(io.StringIO()):
+            self.him.matter.begin(self.him, "I want bees")
+            self.assertEqual((len(rest), [*rest[0]], out), (1, [], ["bee rules"]))
+
+    def test_an_answer_to_his_other_question_is_not_for_the_matter(self):
+        """Found by a second reader, 1 January 2027: the name for a website, which he had just asked for, went to the talk about bees from before."""
+        self._searches({})
+        matter, went = self.him.matter, []
+        matter.said, matter.at, matter.question = ["He: bees", "You: How big is the garden?"], time.time(), True
+        self.hands.cant = {"build.site": "What shall I call the new one?"}
+        self.forms = [self._thought(elsewhere="order", apart="a website for a bakery")[0]]
+        self.order(("build.site", "a bakery"))
+        self.assertIn("What shall I call", self.him.hear("could you build me a website for a bakery"))
+        self.hands.cant = {}
+        self.order(("build.site", "a bakery called Golden Crust"))
+        with unittest.mock.patch.object(matter, "go_on", lambda mind, text: went.append(text) or "Nice honey."):
+            self.him.hear("Golden Crust")
+        self.assertEqual((went, self.hands.did), ([], [("build.site", "a bakery called Golden Crust")]))
 
     def test_a_search_is_asked_once(self):
         """Every question less is one less that somebody hears. And an engine that says no gets its rest."""
@@ -1214,6 +1275,63 @@ class Brain(unittest.TestCase):
         self.assertEqual(hear("No, thanks."), "Okay, I'll leave it.")
         self.answer = "NestJS gives a server its order. A class says what it needs, which means"
         self.assertEqual(wish.begin({"said": "x", "thing": "nestjs", "code": False, "himself": True, "study": False, "ways": []}), "NestJS gives a server its order.")  # his answer was full, and he broke off in the middle of a sentence
+
+    @staticmethod
+    def _wants(thing, **more):
+        """What wish.py finds behind a wish to learn."""
+        return {"meant": "", "thing": thing, "code": False, "himself": True, "study": False, "wide": False, "ways": []} | more
+
+    def test_the_way_he_chose_goes_along(self):
+        """Found by a second reader, 1 January 2027: whichever way he took, the search knew only "Teach me something new"."""
+        self._searches({})
+        hear, went = self._wish(), []
+        self.order(("self.guide", "something new"))
+        self.forms.append(self._wants("", wide=True, ways=self.ways))
+        self.assertIn("way 1, way 2 or way 3?", hear("Teach me something new."))
+        with unittest.mock.patch.object(self.him.matter, "begin", lambda mind, text, *_: went.append(text) or "Well."):
+            hear("I don't know.")
+        self.assertEqual(went, ["Teach me something new: way 1"])
+
+    def test_a_no_inside_a_matter_he_began_by_learning(self):
+        """Found by a second reader, 1 January 2027: "No." to "Do you have a garden?" got "Okay, I'll leave it", as a no to all of it."""
+        self._searches({})
+        hear, went = self._wish(), []
+        self.order(("self.guide", "beekeeping"))
+        self.forms += [self._wants("beekeeping"), *self._thought()]
+        with self._answers("One hive is enough. Do you have a garden?"):
+            self.assertEqual(hear("I want to learn beekeeping."), "One hive is enough. Do you have a garden?")
+        with unittest.mock.patch.object(self.him.matter, "go_on", lambda mind, text: went.append(text) or "Then a roof will do."):
+            self.assertEqual((hear("No."), went), ("Then a roof will do.", ["No."]))
+
+    def test_both_halves_are_spoken_beside_a_wish_to_learn(self):
+        """Found by a second reader, 1 January 2027: a matter speaks by itself, and what else he had done for the same sentence was only written down."""
+        self._searches({})
+        hear, told = self._wish(), []
+        self.him.speak = lambda lines: " ".join(told.append(x) or x for x in lines)
+        self.enterContext(unittest.mock.patch.dict(common.DO, {"pc.disk": lambda what: "11 gigabytes are left."}))
+        guide, disk = ("self.guide", "electronics"), ("pc.disk", "")
+        for text, steps, asks, other in (("How full is my disk and where do I start with electronics?", (disk, guide), {}, "11 gigabytes are left."), ("Where do I start with electronics, and how full is my disk?", (guide, disk), {}, "11 gigabytes are left."),
+                                         ("Where do I start with electronics, and what is a closure?", (guide,), {"asks": "what is a closure"}, "A closure remembers.")):
+            self.him.forget_talk()
+            told.clear()
+            self.order(*steps, **asks)
+            self.forms += [self._wants("electronics"), *self._thought()]
+            with self._answers(*["A closure remembers."] * bool(asks), "Buy a small kit."):
+                said = hear(text)
+            self.assertEqual((" ".join(told), said.count(other), said.count("Buy a small kit.")), (said, 1, 1), text)
+
+    def test_advice_to_learn_asks_before_it_goes_out(self):
+        """Found by a second reader, 1 January 2027: after "My queries are always slow" he would have read the docs of Postgres on GitHub without his question, and said it twice."""
+        from workshop import learn
+        hear, went = self._wish(), []
+        self.enterContext(unittest.mock.patch.dict(mind.SETTINGS, sure_enough=0.85))
+        self.enterContext(unittest.mock.patch.object(learn, "_go", lambda row: went.append(row) or "I'll study it."))
+        for yes, started, says in ((False, 0, common.MANNER["lines"]["left"][0]), (True, 1, "I'll study it.")):
+            self.yes, self.asked[:] = yes, []
+            self.forms = [{"meant": "", "kind": "talk", "steps": []}, {"behind": "", "look": "", "do": "self.learn", "what": "postgres indexes", "now": False, "say": "Learn how Postgres uses an index."}, self._wants("postgres indexes", code=True, himself=False, study=True)]
+            with self._answers("ADVISE"):
+                said = hear("My queries are always slow.")
+            self.assertEqual((["on GitHub?" in q for q in self.asked], len(went), said), ([True], started, says))
 
     def test_who_of_the_two_wants_to_learn_it(self):
         """30 December: "can you learn about hardwares and how they work, and where do I start learning them?" got a search on GitHub and a website he had made up."""
@@ -3685,6 +3803,16 @@ class ActingTest(unittest.TestCase):
             common.later("Should I go on?", lambda: done.append("yes"), lambda: done.append("no"))
             him.tell_news()
             self.assertEqual((done, len(common.offers), self.went), (did, kept, goes), answer)
+
+    def test_a_late_yes_is_for_the_last_question(self):
+        """Found by a second reader, 1 January 2027: "Should I look why?" got no answer, and the yes a little later went to the talk about bees."""
+        from brain import research
+        him = self._him("")
+        him.mind.matter = matter = research.Matter()
+        matter.said, matter.at, matter.question = ["He: bees", "You: How big is the garden?"], time.time(), True
+        common.later("The back end of Dor is down. Should I look why?", lambda: "")
+        him.tell_news()
+        self.assertEqual((len(common.offers), matter.near(), matter.fresh()), (1, False, True))  # the notes stay
 
     def test_news_waits_for_the_end_of_a_game(self):
         him, playing = self._him(False), []

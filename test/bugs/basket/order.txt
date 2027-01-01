@@ -1,0 +1,1 @@
+When the shop has been open for a while the totals are too high, and customers see extras in their basket that they never chose. After we restart the server it is right again, for a while. Find the cause in src/ and repair it.

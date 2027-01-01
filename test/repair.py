@@ -1,5 +1,7 @@
 """Pi repairs small bugs in a copy.   python3 test/repair.py [slots|prices|mails] [--times 3] [--skills typescript] [--show]
 
+login, basket, months and stock are reports in words (order.txt): no test fails there, he has to find out himself what goes wrong.
+
 A repair counts when the project's own tests, the compiler and MORE tests that Pi never saw all pass. The project itself must stay as it was.
 """
 import argparse
@@ -20,10 +22,12 @@ def once(name, skills, show):
     job = Job(project)
     try:
         job.packages()
-        if not check(job, CHECKS):
+        report = os.path.join(project, "order.txt")
+        order = (open(report, encoding="utf-8").read() + "\nDon't change the tests that are there; new ones may come beside them. `node --test` and `tsc --noEmit` must pass at the end. Say in one sentence what was wrong." if os.path.exists(report) else ORDER)
+        if not check(job, CHECKS) and not os.path.exists(report):
             raise SystemExit(f"{name} has no bug to repair")
         tests = [rel for rel in job.before if rel.startswith("test/")]
-        done = work(job, skills[0] if skills else "", ORDER, CHECKS, keep=[*tests, "package.json", "tsconfig.json"], skills=skills, tell=(lambda what: print("   ", what.replace("\n", " ")[:150])) if show else lambda what: None)
+        done = work(job, skills[0] if skills else "", order, CHECKS, keep=[*tests, "package.json", "tsconfig.json"], skills=skills, repair=os.path.exists(report), tell=(lambda what: print("   ", what.replace("\n", " ")[:150])) if show else lambda what: None)
         changes = job.changes()
         job.place("test/hidden.test.ts", os.path.join(HERE, "bugs", "hidden", f"{name}.test.ts"))
         hidden = not check(job, CHECKS) if done.well else False
@@ -38,7 +42,7 @@ def once(name, skills, show):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("names", nargs="*", default=["slots", "prices", "mails"])
+    a.add_argument("names", nargs="*", default=["slots", "prices", "mails", "login", "basket", "months", "stock"])
     a.add_argument("--times", type=int, default=1)
     a.add_argument("--skills", default="")
     a.add_argument("--show", action="store_true")

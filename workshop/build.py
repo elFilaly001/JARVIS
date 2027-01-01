@@ -13,7 +13,6 @@ import re
 import secrets
 import shutil
 import subprocess
-import threading
 import time
 
 from body import files, flaws, projects

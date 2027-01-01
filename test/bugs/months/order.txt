@@ -1,0 +1,1 @@
+The overview of the months is wrong for some customers: a subscription that began on the 31st jumps over a month, and what was paid on the 1st stands in the month before. On my own computer it looks right. Find the cause in src/ and repair it.

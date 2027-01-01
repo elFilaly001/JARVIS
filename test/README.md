@@ -2,7 +2,7 @@
 
 Which one to run after which change. "Model" = it needs Qwen4 on the graphics card, so close your games first.
 
-**All at once:** `run.py` runs every test that needs no model beside each other, `run.py model` all those below that ask Qwen4, cut into pieces, four at a time; `run.py model open unclear` only the named ones. Switch Jarvis off for that: while he runs, the pieces go one after the other. What each one said stands in `test/results/run/`.
+**All at once:** `run.py` runs every test that needs no model beside each other, `run.py model` those that ask Qwen4 about sentences and plans (`new.py`, `together.py`, `unclear.py`, `wishes.py`, `plans.py`), cut into pieces, four at a time; `run.py model open unclear` only the named ones. Switch Jarvis off for that: while he runs, the pieces go one after the other. What each one said stands in `test/results/run/`.
 
 | Test | What it checks | Model | Takes |
 |---|---|---|---|
@@ -15,13 +15,15 @@ Which one to run after which change. "Model" = it needs Qwen4 on the graphics ca
 | `together.py` | thinking and planning as one: does the planner get his own words for just this, all of them and nothing else, and in the right order? The plan is pretended. `changes` = real plans for a change in two made-up projects, `sites` = whole plans for new sites, out of a talk. `aside` = the ones kept aside, `show` = also what is right. The cases stand in `together.yaml` | yes | 5 minutes each |
 | `unclear.py` | does he recommend something when nobody tells him what to do? `aside` = the ones kept aside. After a change in `brain/advise.py` or `manner.yaml` | yes | 3 minutes |
 | `wishes.py` | does he help somebody who wants to learn something and can't say what? The real guide, nothing is studied. After a change in `workshop/wish.py` | yes | 2 minutes |
+| `talk.py` | a whole conversation with a copy of him, as somebody else: `open NAME`, `say NAME "..."`, `end NAME`. Real internet, real looks at this computer; what would change something is only written down. The talk stands in `test/results/talks`. Never tell him what to do there, or you test yourself. After a change in `brain/research.py`, `workshop/web.py` or the page `workshop/skills/researching`, and after `matter.py` | yes | about a minute a sentence, at most two |
+| `matter.py held`, `matter.py stays` | two small parts of finding something out, without the internet. `held`: does he notice before he speaks that a sentence isn't so, and leave the right ones alone (40 sentences)? `stays`: does he take every answer for one, however short, and let go at an order, another question or a goodbye (36)? They stand in `matter.yaml`; never put anything of the talks you judge by in there. After a change to `UNDERSTAND`, `HOLD` or `_held` in `brain/research.py`. 1 January: 0 of 16 wrong ones missed, 1 to 3 of 24 right ones touched, depending on how they are grouped; 36 of 36. Not run again since the reviews of that day | yes | 1 minute, 3 minutes |
 | `endpoints.py` | does he call the endpoint that is meant, with real ids? A made-up library plays the back end. After a change in `body/endpoints.py`, `bruno.py` or `api_routes.cjs`. A number = only that case, `--show` = every call | yes | 3 minutes |
 | `flaws.py planted`, `flaws.py clean` | how many planted flaws he finds in a made-up gym app, and what he makes up in the clean one. After a change in `body/flaws.py`. `back/` or `front/` = only that half, `--all` = every thought | yes | 3 to 4 minutes a half |
 | `model_test.py` | Qwen4 comes and goes by itself | yes | 40 seconds |
 | `limits_test.py` | the limits of one step of Pi | yes | |
 | `plans.py` | four made-up orders planned, nothing built (`dor` = also the long one, when its file is there): is every wish on a page, may only those in who should, is a rule held by the right columns. It says in words what is wrong. `once` and `once_aside` = does he know what there is only one of (a court at an hour, not a cake)? `school rental` = only those, `show` = the whole plan, `locks` = only 33 rules with known columns. After a change to `site.plan` | yes | 5 minutes, `locks` 3 minutes |
 | `big.py` | texts and design of a made-up library with nine pages, with a question to him every 20 seconds; `quiet` = without the questions; `/admin` = then also the data, the frame and that page, and which ready parts he took by himself. Counts rounds, cut-off answers and your waiting | yes | 10 minutes |
-| `repair.py` | Pi repairs three small bugs. `--show` lets you watch | yes | a minute and a half |
+| `repair.py` | Pi repairs seven small bugs: in `slots`, `prices` and `mails` a test fails; `login`, `basket`, `months` and `stock` are only reported in words, and he has to find out himself what goes wrong. `--times 3` = three times each, `--show` lets you watch. After a change in `workshop/work.py` | yes | the first three a minute and a half, all seven not timed |
 | `skills.py` | does a skill help? The same job with and without it | yes | |
 | `heat.py` | how warm the graphics card gets | yes | a minute |
 

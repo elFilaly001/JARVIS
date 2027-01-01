@@ -1,7 +1,7 @@
 # JARVIS
 
 A voice assistant for your Linux PC. You say "Jarvis, ..." and he opens apps, plays music, runs your projects, answers questions and builds websites.
-He thinks with Qwen4 on your own graphics card. No cloud AI: what you say, your files and your code stay on your PC.
+He thinks with Qwen4 on your own graphics card. No cloud AI: what you say, your files and your code stay on your PC. Only when he looks something up do [a few search words](#good-to-know) go out.
 
 > **Before you install him:** he was made for one person on one PC, with Pop!_OS and an AMD card. The download addresses were checked on 28 December 2026, but nobody has gone through all the steps on a fresh PC yet. He understands and speaks English only.
 
@@ -31,7 +31,7 @@ After this step you can type to him, without a microphone.
 **1. The programs**
 
 ```bash
-sudo apt install git curl python3-venv python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 python3-pyqt5 qtwayland5 layer-shell-qt gir1.2-ayatanaappindicator3-0.1 libportaudio2 libvulkan1 mesa-vulkan-drivers bubblewrap playerctl pulseaudio-utils wireplumber alsa-utils poppler-utils stockfish yt-dlp
+sudo apt install git curl python3-venv python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 python3-pyqt5 qtwayland5 layer-shell-qt gir1.2-ayatanaappindicator3-0.1 libportaudio2 libvulkan1 mesa-vulkan-drivers vulkan-tools bubblewrap playerctl pulseaudio-utils wireplumber alsa-utils poppler-utils stockfish yt-dlp
 ```
 
 **2. Jarvis.** Keep this folder: he takes every other folder in `~/Documents` for one of your projects.
@@ -220,6 +220,13 @@ Just say how it is. He picks one thing, tells you why, and a "yes" does it. "No,
 | "what should I work on now?" | the project with the most unfinished files |
 | "it doesn't work", "it's so slow today" | he looks first (the error in your terminal, what the computer is busy with), then says what he would do |
 
+**When you have to find something out first**
+
+Tell him what you are after, however unclear: "I'd like to keep bees but I know nothing about it". He says that he looks it up, searches the internet, and names whose pages he reads. Then he recommends one thing, tells you who says so and how sure that is, and asks the one thing only you can know. When he has to search, an answer takes about a minute, sometimes longer.
+
+- Answer as you like: "both", "it depends", "no idea", a worry, a question back. For four minutes whatever you say counts as an answer, and for 15 minutes he can still come back to it. An order in between doesn't end it. While music plays, say his name first.
+- What he finds counts only when the words really stand on the page. It can still be wrong or old, so check what costs you money. He keeps his notes for 45 days in `state/research`, with the address of each page.
+
 **Free time and your day**
 
 | About | For example |
@@ -238,7 +245,8 @@ All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 
 ## Good to know
 
-- **When he asks.** What you order clearly he does at once. He asks "Should I ...?" when it can't be undone, needs the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts. You can also take a part ("only the first one") or ask for something else ("no, open Chrome").
+- **The internet.** The model runs only on your PC. When he has to find something out he searches by himself (DuckDuckGo; Mwmbl and Wikipedia when it doesn't answer) and opens up to six pages at a time. What goes out: a few search words, without your name, your mail address, the names of your projects, code or files; no account, no cookies. What it is about does stand in them, also a place you name, and a project that is called like an ordinary word. Wikidata is asked who is behind the sites he found. The sites do see your internet address, as with every visit. `search_web: false` in [brain/settings.yaml](brain/settings.yaml) turns it off.
+- **When he asks.** What you order clearly he does at once. He asks "Should I ...?" when it can't be undone, wants to learn from the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts. You can also take a part ("only the first one") or ask for something else ("no, open Chrome").
 - **Games and calls.** His microphone is closed and Qwen4 leaves the graphics card until you are done.
 - **How fast**, measured on the PC he was made on. "Open" or "close" and a name takes about a second. Half of what he has to think about comes within 1.8 seconds. After five quiet minutes Qwen4 leaves the card, and the next question waits 8 to 15 seconds for it.
 - **Heat.** Qwen4 pauses when the card reaches 75 degrees and goes on at 65.
@@ -323,6 +331,9 @@ After a change say "restart yourself". If the new code doesn't load, he keeps th
 | another word for a name ("code" = VS Code) | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |
 | what he does at once, without thinking ("skip", "open Spotify") | [brain/orders.yaml](brain/orders.yaml). Its first lines say how a line is read |
 | he thinks too long, or too little | `sure_enough:` in [brain/settings.yaml](brain/settings.yaml) |
+| how he finds something out: what he looks for, whom he believes, how he tells you | [workshop/skills/researching/SKILL.md](workshop/skills/researching/SKILL.md), one page. Keep its headings |
+| he shall not search the internet | `search_web:` in [brain/settings.yaml](brain/settings.yaml) |
+| a small game he may think beside | `beside_game:` in [workshop/settings.yaml](workshop/settings.yaml), its number in Steam. His microphone stays closed while you play |
 | a new project | nothing: every folder in Documents is one |
 | a database he may start and stop | `docker:` in [body/settings.yaml](body/settings.yaml) |
 | when he learns, heat, limits of a job | [workshop/settings.yaml](workshop/settings.yaml) |
@@ -339,7 +350,7 @@ Every line in these files has a note.
 cd ~/Documents/JARVIS && .venv/bin/python test/brain_test.py
 ```
 
-On a new PC with the empty `docs.db`, 3 of its 96 tests fail: they look for pages in the docs.
+On a new PC with the empty `docs.db`, some of its 257 tests fail: they look for pages in the docs.
 
 Which test belongs to which change, and how well he understands (173 of 181 sentences of the person he was made for): [test/README.md](test/README.md). The rules for who changes the code, a person or an AI: [CLAUDE.md](CLAUDE.md).
 

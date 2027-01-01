@@ -1,0 +1,1 @@
+Some customers make an account and can never log in after it: "wrong email or password", every time, although they are sure of both. Most customers have no trouble. Find the cause in src/ and repair it.

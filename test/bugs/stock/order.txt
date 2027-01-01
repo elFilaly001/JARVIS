@@ -1,0 +1,1 @@
+On busy days we sell more than we have: yesterday three people bought the last two tickets. When I try it alone it is always right. Find the cause in src/ and repair it.
