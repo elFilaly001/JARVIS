@@ -10,7 +10,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - Never read, print or log `.env*`, keys or passwords. No payments. No shell line made from what a model or a voice said.
 - Git on this PC only, no remote. Commit your own files by name.
 - "It works" is said only of what was run.
-- **Fixing the same issue more than two times in a row? STOP.** Read the whole file it is in and fix every potential issue there in one go, then test once (user, 1 January 2027). No third small change, no further round of trials.
+- **Fixing a SINGLE issue more than 2 times in a row? STOP, read the whole file and fix all potential issues** (user, 1 January 2027). It needn't be the same issue: one fix, then another one, then another one is already the loop. Then test once, no further round of trials.
 - **A test is a situation from real life, not a score** (user, 1 January 2027: "i DO not care about scores make sure the test is about a real life situation"): somebody wants something, says it the way people do (unclear, half a sentence, a change of mind), and you look at what he then says and does. Never change him to get a number up, and report what went right and wrong in the situation, not the number.
 - Under 8,000 lines in all (not kept: over it since 27 December, about 18,000 of Python without the tests on 1 January), one subject per file, settings in one file with a comment on each line.
 
