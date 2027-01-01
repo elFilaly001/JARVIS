@@ -68,7 +68,7 @@ def ready(seconds=120, tell=lambda what: None, closed=lambda: False):
                                 sys.executable, "-m", "workshop.model", "serve"], capture_output=True)  # two at once: the second is refused, and waits with us
         elif time.time() - began > seconds or not _runs():
             raise NoModel(f"Qwen4 did not start: journalctl --user -u {UNIT} says why")
-        time.sleep(0.2)
+        time.sleep(0.2 if began else 2)  # a game runs: looking through all programs five times a second would take from it
 
 
 def stop():

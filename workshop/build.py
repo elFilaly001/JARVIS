@@ -75,8 +75,13 @@ def progress():
 def stop(_=""):
     if "flaws" in busy and "build" not in busy:
         return flaws.stop()
-    if not any(n in busy for n in ("build", "learn")):
-        raise No("I'm not building anything, sir.")
+    learning = any(n in busy for n in ("learn", "alone"))
+    if not learning and "build" not in busy:
+        raise No("I'm not building or learning anything, sir.")
+    if learning and ("build" not in busy or re.search(r"\b(?:learn|study)", files.heard["text"], re.I)):  # until 1 January what he learned by himself could not be stopped at all
+        from . import alone  # noqa: PLC0415  (it needs this file first)
+        alone.enough()
+        return "I'll stop there, sir."
     _now["stopped"] = True
     if _now["step"]:
         _now["step"].stop()
