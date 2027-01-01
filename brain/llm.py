@@ -2,6 +2,7 @@
 
     form(messages, schema)   the answer as a filled-in form (a dict): it can only hold what the schema allows
     words(messages)          the answer in pieces, as they are written
+    patient(messages, schema)  a form for work that takes minutes: a game in the middle of it costs only time
     read(system)             starts the model and lets it know this beginning, so that the next question needs only its own end
     he_first()               while he waits for an answer: what the background asked is cut off, and asked again afterwards
 """
@@ -21,6 +22,7 @@ BEHIND = {"learn", "build", "alone", "flaws"}  # the names of the threads that s
 _free, _lock, _lines, _reading = threading.Event(), threading.Lock(), set(), threading.RLock()
 _free.set()
 spent = {"loading": 0.0, "model": 0.0}  # seconds of the sentence he is busy with, for the log
+waited = {"seconds": 0.0}  # how long patient() stood still for a game: those are no minutes of learning
 FIRST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state", "first")  # stands there while he answers: another program with a job (a test) steps aside too
 
 HIS, PLACE = False, 1  # HIS = this program is Jarvis himself (jarvis.py says so). Any other one, a test, takes the second place of the model and steps aside in the middle of an answer: on 30 December "open chess" took 32 seconds behind one. PLACE = 0 takes his own, twice as quick: only while nobody talks to him
@@ -143,6 +145,20 @@ def _whole(got, schema):
         return got
     ends = re.match(r".*[.!?](?=\s)", got)
     return ends[0] if ends and len(ends[0]) > len(got) / 2 else got.rpartition(" ")[0].rstrip(" ,;:-(") or got
+
+
+def patient(messages, schema, tokens=500):
+    """form() for work that takes minutes. A game takes the model away in the middle of an answer: asked again, it waits until the game is over. Until 1 January 2027 a whole round of learning was lost each time."""
+    for left in (2, 1, 0):
+        began = time.time()
+        try:
+            return form(messages, schema, tokens)
+        except (OSError, http.client.HTTPException, RuntimeError):
+            if not left:
+                raise
+            time.sleep(3)  # it is still leaving
+        finally:
+            waited["seconds"] += max(0, time.time() - began - 120)  # no answer takes two minutes: the rest was waiting
 
 
 def sure(pieces):

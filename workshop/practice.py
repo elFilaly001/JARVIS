@@ -17,7 +17,7 @@ from body.common import STATE, projects, read, read_json, write, write_json
 from brain import llm
 
 SKILLS = f"{STATE}/skills"
-MOST, LONGEST, TOLD = 40, 900, 420  # lessons of one subject; letters of one piece of code, and of one question
+MOST, LONGEST, TOLD = 200, 900, 420  # lessons of one subject (only those that fit are ever shown, and a page is read once: what falls out is gone); letters of one piece of code, and of one question
 _SMALL = set("a an the in on of to for and or is are how do i with my after when what from it be by use using can you want need your that this so without into each one only not has have which where make add new file code page write show".split())
 
 _JOBS = """You make practical exercises from pages of the official docs, for somebody who writes code every day. Only what stands on the pages.
@@ -70,6 +70,8 @@ def _chosen(code):
         names |= {w for part in group for w in re.findall(r"[\w$]+", re.sub(r":\s*\w+", "", part))}  # (consumer: MiddlewareConsumer): the type is not his
     for group in re.findall(r"import\s+([^;'\"]+?)\s+from\s+['\"][.@~]/", code):  # from a file of the example
         names |= set(re.findall(r"[\w$]+", group))
+    for group in re.findall(r"(?:const|let|var)\s*{([^}]*)}\s*=\s*(?:await\s+)?(?:props\.)?(?:params|searchParams|props|body)\b", code):  # {userId} = await params: a name of his page, not of Next.js
+        names |= set(re.findall(r"[\w$]+", group))
     return names
 
 
@@ -90,9 +92,14 @@ def fair(job, text, made=()):
     return bool(job["must"]) and not any(_WHY.search(a) for a in job["asks"]) and all(len(a) < TOLD - 5 and len(a.split()) > 5 for a in job["asks"]) and copied(job["code"], text) and whole(job["code"])
 
 
+def _sql(code):
+    """SQL doesn't know capitals, and FULL OUTER JOIN is FULL JOIN: until 1 January he was told that he had it wrong."""
+    return re.sub(r"\b(?:inner|outer)\s+(?=join\b)", "", code.lower())
+
+
 def right(job, answer):
-    same = str.lower if _SQL.match(job["code"]) else str  # SQL doesn't know capitals
-    return all(same(bare(m)) in same(bare(answer)) for m in job["must"])
+    same = _sql if _SQL.match(job["code"]) else str
+    return all(bare(same(m)) in bare(same(answer)) for m in job["must"])
 
 
 def _jobs(what, pages, stop):
@@ -100,7 +107,7 @@ def _jobs(what, pages, stop):
     for source, page in pages:
         stop()
         try:
-            found += llm.form([{"role": "system", "content": _JOBS}, {"role": "user", "content": f"Subject: {what}\n\n=== {source} ===\n{page}"}], _JOB_FORM, 3500)["jobs"]
+            found += llm.patient([{"role": "system", "content": _JOBS}, {"role": "user", "content": f"Subject: {what}\n\n=== {source} ===\n{page}"}], _JOB_FORM, 3500)["jobs"]
         except ValueError:  # longer than it may be: this page gives nothing
             continue
     seen, good = set(), []
@@ -115,7 +122,7 @@ def _solve(what, ask, lessons=()):
     """The code he types for a job, with nothing to choose from."""
     notes = "\n\nYour notes from the official docs:\n" + told(lessons) if lessons else ""
     try:
-        return llm.form([{"role": "system", "content": f"You write code with {what}{'' if re.search(r"\d", what) else ", the newest version"}. Give only the code that does the job, as short as possible, with its imports; for a job in the terminal only the command. No explanation.{notes}"}, {"role": "user", "content": ask}],
+        return llm.patient([{"role": "system", "content": f"You write code with {what}{'' if re.search(r"\d", what) else ", the newest version"}. Give only the code that does the job, as short as possible, with its imports; for a job in the terminal only the command. No explanation.{notes}"}, {"role": "user", "content": ask}],
                         {"type": "object", "additionalProperties": False, "required": ["code"], "properties": {"code": {"type": "string", "maxLength": 1400}}}, 600)["code"]
     except ValueError:
         return ""
@@ -136,7 +143,8 @@ def told(lessons):
 
 
 def study(what, pages, stop=lambda: None, tell=lambda line: None):
-    """(lessons worth keeping, {"jobs", "gaps", "before", "after"}). No gap, or no better with the lessons: no lessons."""
+    """(lessons worth keeping, {"jobs", "gaps", "before", "after", "lost"}). Each lesson is judged by itself: it stays when it helped with its own job and spoils nothing he can do already.
+    Until 1 January 2027 one rule was for all of them together: on 29 and 30 December 6 lessons of React Native and at least 5 of Mongoose 9.13 that had helped were thrown away because of a few other jobs, and a single gap was never learned at all (Zod, next-intl). Their pages counted as read."""
     jobs = _jobs(what, pages, stop)
     gaps, known = [], []
     for job in jobs:
@@ -146,23 +154,26 @@ def study(what, pages, stop=lambda: None, tell=lambda line: None):
             known.append(job)
         elif not right(job, _solve(what, job["asks"][1])):
             gaps.append(job)
-    score, helped = {"jobs": len(jobs), "gaps": len(gaps), "before": 0, "after": 0}, []
-    if not gaps:
-        return [], score
-    for job in gaps:
+    score, helped = {"jobs": len(jobs), "gaps": len(gaps), "before": 0, "after": 0, "lost": 0}, []
+    for n, job in enumerate(gaps):
         stop()
-        plain, noted = (right(job, _solve(what, job["asks"][2], notes)) for notes in ((), gaps[:12]))
+        notes = gaps[:12] if n < 12 else [*gaps[:11], job]  # its own lesson must be among them: of 20 gaps the last 8 were tried without
+        plain, noted = (right(job, _solve(what, job["asks"][2], x)) for x in ((), notes))
         score["before"] += plain
         score["after"] += noted
         if noted and not plain:
             helped.append(job)
         tell(f"{'helped' if noted and not plain else 'knew it' if plain else 'no help'}: {job['asks'][2]} -> {job['must']}")
-    lost = 0
-    for job in known[:6]:  # the lessons must not spoil what he can do
+    if len(helped) == 1:  # one right answer may be luck: then it must help with the two other ways to ask as well
         stop()
-        lost += right(job, _solve(what, job["asks"][2])) and not right(job, _solve(what, job["asks"][2], gaps[:12]))
-    score["lost"] = lost
-    return (helped if len(helped) >= 2 and score["after"] - score["before"] >= 2 and lost < 2 else []), score
+        helped = helped if all(right(helped[0], _solve(what, ask, helped)) for ask in helped[0]["asks"][:2]) else []
+    for job in known[:6]:  # the lessons must not spoil what he can do. He gets them as at work: only those that seem to fit
+        stop()
+        if (notes := _best(helped, job["asks"][2])) and right(job, _solve(what, job["asks"][2])) and not right(job, _solve(what, job["asks"][2], notes)):
+            score["lost"] += 1
+            helped = [x for x in helped if x not in notes]
+            tell(f"spoiled: {job['asks'][2]} -> {len(notes)} lessons taken out")
+    return helped, score
 
 
 def keep(name, what, new):
@@ -178,14 +189,18 @@ def _words(text):
     return {w[:6] for w in re.findall(r"[a-z]{3,}", text.lower())} - _SMALL
 
 
-def fitting(names, text, most=3, have=None):
-    """The lessons of these subjects that fit best, as text; "" when none does. Seldom words count more than those many lessons have. have = {subject: version} of the project they are for."""
-    rows = [x for n in names for x in read_json(f"{SKILLS}/{n}/lessons.json", []) if _right_version(x, (have or {}).get(n))]
+def _best(rows, text, most=3):
+    """The lessons that fit a text best, [] when none does. Seldom words count more than those many lessons have."""
     each, asked = [_words(" ".join([*x["asks"], *x["must"], x["trap"]])) for x in rows], _words(text)
     often = Counter(w for words in each for w in words)
     points = [(sum(1 / often[w] ** 0.5 for w in words & asked) if len(words & asked) > 1 else 0, n) for n, words in enumerate(each)]
     best = max(points, default=(0, 0))[0]
-    return told([rows[n] for p, n in sorted(points, key=lambda x: (-x[0], x[1]))[:most] if p and p > best * 0.6])  # one that fits half as well only distracts
+    return [rows[n] for p, n in sorted(points, key=lambda x: (-x[0], x[1]))[:most] if p and p > best * 0.6]  # one that fits half as well only distracts
+
+
+def fitting(names, text, most=3, have=None):
+    """The lessons of these subjects that fit best, as text; "" when none does. have = {subject: version} of the project they are for."""
+    return told(_best([x for n in names for x in read_json(f"{SKILLS}/{n}/lessons.json", []) if _right_version(x, (have or {}).get(n))], text, most))
 
 
 def used(package):

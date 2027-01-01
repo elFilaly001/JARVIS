@@ -24,6 +24,8 @@ _EMPTY = set("shall i do does want to s t m d ll really way need not good fine o
 _ORDERS = set("open close start run play stop skip pause resume switch go search turn set show make restart update learn add remove delete build create change install click put take".split())
 ALL = re.compile(r"^\W*(?:(?:yes|yeah|okay|please)\W+)*(?:both|all|everything)(?: of (?:them|it|that))?(?:\W+(?:please|sir))*\W*$", re.I)  # to two things in one question
 NONE = re.compile(r"^\W*(?:neither|none)(?: of (?:them|it|that))?(?:\W+(?:please|sir))*\W*$", re.I)
+LEAVES = re.compile(r"\b(?:(?:do not|don['’]?t) (?:really |even )?(?:know|care|mind)|no idea|not sure|no clue|you (?:can |may |should )?(?:choose|pick|decide)|your (?:choice|call)|surprise me|whatever|up to you|(?:does not|doesn['’]?t) matter|any of (?:them|those|these)|anything)\b", re.I)
+_LEFT = set("i am m ve have is it s what which one of them that honestly really just still yet exactly looking for want to learn know don t or and then so well uh um hm the best first thing me you yourself myself sure not no idea clue sir jarvis please anything whatever".split())  # adds nothing to "I don't know"
 _PRAISE = r"(?:(?:that|it|this|she|he|everything|all)(?:['’]?s| is| was| looks)? )?(?:(?:so|very|really|pretty|all) )?(?:good|great|nice|cool|perfect|fine|awesome|amazing|excellent)|(?:good|nice|great) (?:job|work|one)|well done"  # "She's good." was "that's good"
 NOTHING = re.compile(rf"^\W*(?:(?:{_PRAISE}|uh+|um+|uhm|hm+|er+|ah+|oh+|so|well|okay|ok|alright|all right|right|i see)\b\W*){{1,3}}$", re.I)  # said to himself, or only "I heard you": nothing to do and nothing to answer
 
@@ -36,6 +38,11 @@ def plain(text, question=""):
         return "yes"
     alone = set(re.findall(r"\w+", YES.sub(" ", text).lower())) <= _FILLER | {"thanks", "thank"}
     return "yes" if YES.search(text) and alone or NOD.match(text) or ALL.match(text) else ""
+
+
+def leaves(text):
+    """Does he leave the choice to Jarvis? "I don't know", "you choose", "I don't know what I'm looking for". Not "I don't know, something with code": that is an answer."""
+    return bool(LEAVES.search(text)) and set(re.findall(r"[a-z]+", LEAVES.sub(" ", text).lower())) <= _LEFT
 
 
 def after(text, near=False):

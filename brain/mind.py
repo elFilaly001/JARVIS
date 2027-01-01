@@ -283,6 +283,9 @@ ASKS = """
 # Only when he speaks of a site, a page or a form: "when a course is full nobody can sign up" is a rule of the site he wants, and he took it for a condition of his own (30 December)
 MAKES = """
 - Something he wants built (a site, a page, a form, a change in a project) is ONE step, however long he talks about it. What people can do there and what they may not ("when it is full nobody can book", "unless the teacher agrees", "until an hour before", "the owner adds rooms") describes what he wants built: it is no step of its own, no condition for you and not "later". Its "what" is only a short name for it, with the project: who builds it hears his own words. Another order beside it ("... and pause the music") is a step of its own. What he wants repaired or different in a project he names is build.add; file.edit is only for the file that is open in front of him."""
+# Only when both are heard: "I want to learn how to build a site, where do I start?" is no order to build one (1 January, when the learning came into this brain)
+MAKES_OR_LEARNS = """
+- He may want to LEARN how such a thing is made, not have it built: "how do I learn to make a site" is self.guide. Only what he wants built for him is a step that builds."""
 WHICH = """
 - "The first one", "the last one", "the other one": go through THE CONVERSATION from the top and count what HE named there, the oldest is the first. Write its name in "it" before you choose."""
 # "Did you already open the taxi project?" opened it (30 December)
@@ -297,7 +300,8 @@ _QUESTION = re.compile(r"\?|\b(?:what|what's|why|how|who|who's|where|which|when|
 _TWISTED = re.compile(r"\b(?:if|in case|unless|when|whenever|once|until|till|after|before|except|but|else|otherwise|instead|later|one day|some ?day|tonight|tomorrow|twice|times|don'?t|not|never mind|i mean)\b|\w\W+no\b"
                       r"|\b(?:in|at|for) (?:an? |half (?:an? )?|the )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|hour|minute|morning|evening|noon|midnight)\b", re.I)
 _WHICH = re.compile(r"\b(?:first|second|third|last|other) one\b", re.I)  # "close the first one": he took the last one, and was 100% sure of it (30 December)
-BOUND = {"there", "fault", "flaw", "reset"}  # what belongs to a window or to what was just said, and what deletes: of these he hears only then, also while he thinks
+BOUND = {"there", "fault", "flaw", "reset", "wish"}  # what belongs to a window or to what was just said, and what deletes: of these he hears only then, also while he thinks
+LEARNS = ("self.learn", "self.guide")  # both can ask him back what he would like to learn
 LATER = {"timer.set", "remind.set", "routine.keep"}  # what is done now for another moment
 BUILDS = {"build.site", "build.add", "build.form", "build.crud"}  # what gets a plan first
 LATE = BUILDS | {"build.backend"}  # asked and done at their turn, behind what is quick
@@ -439,11 +443,11 @@ SPOKEN = {  # how an order sounds in a question, where its description in action
     "docker.start": "start Docker for {}", "docker.stop": "stop the containers of {}", "docker.restart": "restart Docker for {}", "phone.start": "run the phone app of {}", "game.start": "start {}", "game.download": "download {}", "steam.resume": "go on with the downloads in Steam", "steam.page": "show {} in Steam", "news.detail": "tell you more about the headline {}",
     "chess.review": "go through your last chess game", "chess.scan": "look for what goes wrong most often in your chess games", "chess.move": "play {}", "pc.disk": "say what takes the space on the disk", "pc.sleep": "put the computer to sleep", "pc.restart": "restart the computer", "pc.shutdown": "turn the computer off", "update.app": "update {}", "update.full": "update the whole system fully",
     "timer.set": "set a timer for {}", "remind.set": "remind you: {}", "remind.cancel": "take away the reminder {}", "calc": "work out {}", "screen.look": "look at the window in front", "screen.click": "click on {}", "screen.scroll": "scroll {}", "memory.keep": "remember this: {}", "memory.forget": "forget {}", "memory.taste": "remember your taste: {}",
-    "self.learn": "study {}", "self.learned": "say what I learned", "self.update": "look if what I learned is out of date", "self.status": "say what I am doing", "self.sleep": "stop listening for a while", "self.restart": "restart myself", "self.voice": "change my voice: {}", "self.accept": "do what I offered", "self.myvoice": "learn your voice",
+    "self.learn": "study {}", "self.guide": "help you find out what you would like to learn", "self.learned": "say what I learned", "self.update": "look if what I learned is out of date", "self.status": "say what I am doing", "self.sleep": "stop listening for a while", "self.restart": "restart myself", "self.voice": "change my voice: {}", "self.accept": "do what I offered", "self.myvoice": "learn your voice",
     "build.stop": "stop what I am building", "build.show": "show the lines that would change", "build.site": "make a new website: {}", "build.backend": "make a back end: {}", "build.crud": "write the back end code for {}", "build.form": "add a form: {}", "build.add": "add {}",
     "routine.keep": "keep the short order {}", "routine.forget": "forget the short order {}", "focus.on": "turn focus mode on", "focus.is": "say whether focus mode is on", "focus.off": "turn focus mode off", "endpoint.test": "test {}", "flaws.find": "look for flaws in {}", "flaws.more": "say more about the flaw", "panel.back": "show the last results again"}
 _NO_NAME = {"current": "the window in front", "music.play": "the music", "file.read": "the open file", "tab.close": "", "endpoint.test": "the endpoint", "screen.click": "it"}  # what stands there when he named nothing
-ALSO = {"terminal.error": "check problem backend frontend", "self.learn": "teach yourself", "pc.health": "vram", "music.play": "start", "volume": "loud quiet hear", "music.louder": "volume up hear", "music.quieter": "volume down loud"}  # other words for an order; not in actions.yaml, because that is part of the prompt
+ALSO = {"terminal.error": "check problem backend frontend", "self.learn": "teach yourself", "self.guide": "start study teach better idea choose", "pc.health": "vram", "music.play": "start", "volume": "loud quiet hear", "music.louder": "volume up hear", "music.quieter": "volume down loud"}  # other words for an order; not in actions.yaml, because that is part of the prompt
 SAID = {"screen.click": re.compile(r"\b(?:(?:click|press|hit|tap|push|choose|select|pick|open)\w*|play|watch|start|put on)\b", re.I), "screen.scroll": re.compile(r"\b(?:scroll\w*|down|up|top|bottom|further)\b", re.I),
         "chess.move": re.compile(r"\b[a-h]\W?(?:[1-8]|one|two|three|four|five|six|seven|eight)\b|\bcastl", re.I)}
 ONLY = {a.split(".")[1] for a in ACTIONS if "." in a and sum(bool(re.search(rf"\b{a.split('.')[1]}\b", f"{b} {row[1]}".lower())) for b, row in ACTIONS.items()) == 1}  # words that name one order and no other: studio, not start
@@ -498,7 +502,7 @@ class Mind:
         return self._unsaid(text, there) & self._unsaid(" ".join([*self.said[-3:], text]), there) - taught
 
     def _unsaid(self, text, there):
-        asked = {a for a, _ in self.open[0]} if self.open else set()  # what he was asked about he may choose from
+        asked = {a for a, _ in self.open[0]} if self.open else {self.missed[0]} if self.missed else set()  # what he was asked about he may choose from, and what he was asked back for he may answer
         now = self.orders.hears_of(text) | there
         return {a for a, row in ACTIONS.items() if len(row) > 3 and row[3] not in now and a not in asked}
 
@@ -605,6 +609,8 @@ class Mind:
                         continue
             well, words = question if isinstance(question, tuple) else self.hands.do(action, what)
             done.append((action, what, words))
+            if well and action in LEARNS:
+                self._lacks(action, what, words)  # "From there it goes to a, b or c. Which one next, sir?"
             if not well:
                 self._lacks(action, what, words)
                 missed[step] = True
@@ -674,6 +680,23 @@ class Mind:
             mine[1].update(about)
             mine[3].update(names)
         return out
+
+    def _leaves_it(self, text):
+        """He was asked what he would like to learn, and the whole answer is "I don't know", "you choose", "yes" or "no": the first three mean that Jarvis chooses. "yes", "no" or ""."""
+        if not self.missed or self.missed[0] not in LEARNS or self.open or self.strict:
+            return ""
+        return "yes" if spoken.leaves(text) else spoken.plain(text)
+
+    def _wishes(self, text, got):
+        """He would like to learn something and can't say what, or asks where to begin (user, 1 January: "when i do not know what im looking for"). "What would you like me to learn?" was the answer, and that he had just said he doesn't know;
+        and to "can you learn about hardwares, and where do I start?" a search on GitHub, and a website that doesn't exist. The guide finds it out with him."""
+        if "wish" not in self.orders.hears_of(text):
+            return
+        if got["kind"] in ("unclear", "question", "talk", "cannot") and not got["steps"] or got["steps"] and all(s["do"] == "self.learned" for s in got["steps"]):
+            got.update(kind="order", steps=[{"do": "self.guide", "what": text}], wrong=False, look=False, asks="", sure=1)
+        for step in got["steps"]:
+            if step["do"] == "self.learn":
+                step["do"] = "self.guide"
 
     def _other(self, text):
         """"Not Dor, just the other one", when he was asked about two things: the model took any project for "the other one"."""
@@ -766,6 +789,11 @@ class Mind:
         elif open_ and (left := self._other(text)):
             self.agreed = open_[2] & {left}
             self.did = [left] if self._run([left], done) else []
+        elif said := self._leaves_it(text):
+            if said == "yes":
+                self.did = [self.missed[:2]] if self._run([self.missed[:2]], done) else []
+            else:
+                answer = "Very well, sir."
         elif steps := self.hands.direct(text):  # "knight to f3": the clock is running
             self._run(steps, done)
         elif long := self.hands.routine(text) or self.hands.routine(orders.short(text)):  # "movie time": he hears the sentence that stands behind it
@@ -815,7 +843,7 @@ class Mind:
             more = bool(_TWISTED.search(text) or _MANY.search(text))
             form["properties"]["kind"]["enum"] = [*FORM["properties"]["kind"]["enum"], "cannot"]
             several = bool((_JOINED.search(text) or _parts(text)) and (apart or _QUESTION.search(text)))
-            messages[1]["content"] += THINK + DID * bool(_DID.search(text)) + WHICH * bool(_WHICH.search(text)) + TWISTS * more + ASKS * several + IFS * bool(_IF.search(text)) + MAKES * bool(_MAKES.search(text))
+            messages[1]["content"] += THINK + DID * bool(_DID.search(text)) + WHICH * bool(_WHICH.search(text)) + TWISTS * more + ASKS * several + IFS * bool(_IF.search(text)) + (MAKES + MAKES_OR_LEARNS * ("wish" in self.orders.hears_of(text))) * bool(_MAKES.search(text))
             if several:  # before the steps: else the question has become one of them already
                 form["properties"] = {k: v for name, row in form["properties"].items() for k, v in (([("asks", {"type": "string", "maxLength": 200})] if name == "steps" else []) + [(name, row)])}
                 form["required"] = ["meant", "kind", "asks", "steps"]
@@ -889,6 +917,8 @@ class Mind:
             if not done:  # once he thinks about a sentence he does so to its end: "if ..." is only decided after the look
                 why = "" if not may else "he noticed it while answering" if noticed else why or "his first answer can't be used" * bool(problem) or (twisted(text) if not self.strict and not given else "")  # then the quick answer would only be thrown away
             got = self.form = self._decide(text, done, problem, hidden, why, looks=looks and not done, apart=apart)
+            if not done and not self.strict and not self.open:
+                self._wishes(whole, got)  # before he doubts it: a second look finds no more than that nothing was named
             if may and not why and not done and (why := doubt(got, whole, self.strict, self.hands.here(), " ".join(self.said[-6:]), given, self._left(text, got["steps"]), self._passed(text, got))):
                 got = self.form = self._decide(text, done, problem, hidden, why)
             for step in got["steps"]:
@@ -937,6 +967,8 @@ class Mind:
                 got["kind"] = "noise"
             if got["kind"] == "noise" and not done:
                 return ""
+            if not done and not self.strict and not self.open:
+                self._wishes(whole, got)
             if got["kind"] == "cannot" and got["steps"]:
                 got["kind"] = "order"  # "skip this song and turn on bluetooth": what he can do he does
             if got["kind"] == "cannot":
@@ -970,6 +1002,8 @@ class Mind:
             if not steps:
                 break
             self.asks = "" if self.strict else got.get("asks", "").strip() or self.asks
+            if self.asks and any(a in LEARNS for a, _ in steps) and "wish" in self.orders.hears_of(f"{self.asks} learn"):
+                self.asks = ""  # "... and where do I start?": that is what the guide tells him
             answers = bool(self.missed) and any(a == self.missed[0] for a, _ in steps) or bool(self.thread) and {a for a, _ in steps} & BUILDS  # his answer needn't sound like the order
             if given and re.match(r"\W*(?:no|nope|nah|not)\b", text, re.I) and any(x not in given for x in steps):  # "no, learn React instead": of the old ones only what he names
                 steps = [x for x in steps if x not in (self.open[2] or given) or sounds_like(*x, text)]

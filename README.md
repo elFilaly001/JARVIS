@@ -207,7 +207,7 @@ These are examples, not commands to learn by heart. Say it your own way.
 | Flaws in your code | "look for flaws in the shop project", "check the login code for flaws", then "show me the second one", "how do I fix it?" |
 | Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?" |
 | Building | "make a website for a garage where people can book repairs", "just the front end, with mocked data", "add a prices page to the garage", "add a navbar", "make the side bar collapse", "add a contact form in a pop-up", "how far are you?", "stop building" |
-| Learning | "learn Docker networking", "learn the packages I use", "what have you learned by yourself?" |
+| Learning | "learn Docker networking", "learn the packages I use", "what did you learn about NestJS?", "stop learning". When you don't know what you are looking for: "I want to learn something new but I don't know what", "where do I start with electronics?" He names two or three ways, and "I don't know" lets him choose |
 
 **Free time and your day**
 
@@ -272,7 +272,7 @@ The coding agent (Pi) works in a cage: it sees a copy of one project and nothing
 
 ## What he does by himself
 
-- **Learns**, 30 to 60 minutes a day, after 20 quiet minutes. He sets himself jobs and types the code; what he gets wrong twice becomes a lesson, if he can do it afterwards. He reads the docs in `knowledge/docs.db`; for the internet he asks first.
+- **Learns**, 30 to 60 minutes a day, after 20 quiet minutes. He sets himself jobs and types the code; what he gets wrong twice becomes a lesson, if he can do it afterwards. He reads the docs in `knowledge/docs.db`; for the internet he asks first. What you ask him to learn comes first, a second subject waits for the first, and after "stop learning" he begins nothing by himself for the rest of the day.
 - **Looks for new versions** once a week, of the packages your projects use. He tells you and learns what changed. He never updates a project.
 - **Learns your habits.** What you often ask helps him when he hears you badly. It fades after about ten days, so he follows you when you change.
 - **Does it without thinking** the third time, when you said the same words twice.

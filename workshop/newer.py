@@ -82,10 +82,14 @@ def check(get=None):
         if number(newest)[:2] > number(have)[:2] and re.fullmatch(r"\d+\.\d+\.\d+", newest):  # 16.5.3 after 16.5.1 only repairs things: nothing to learn
             found.append((name in alone._USED, number(newest)[0] > number(have)[0], package.used, name, have, newest))
     write_json(FILE, {"at": time.time(), "libs": libs})
-    plan = read_json(alone.PLAN, [])
-    waiting = {r["update"][0] for r in plan if r.get("update")}
-    new = [f for f in sorted(found, reverse=True) if f[3] not in waiting][:MOST]
-    write_json(alone.PLAN, [*({"learn": subject(name), "update": [name, have, newest], "online": True} for *_, name, have, newest in new), *plan])  # news first
+
+    def with_news(plan):
+        """What he ordered himself stays in front, then the news, then the rest."""
+        waiting = {r["update"][0] for r in plan if r.get("update")}
+        new = [f for f in sorted(found, reverse=True) if f[3] not in waiting][:MOST]
+        his = [r for r in plan if r.get("asked")]
+        return [*his, *({"learn": subject(name), "update": [name, have, newest], "online": True} for *_, name, have, newest in new), *(r for r in plan if r not in his)]
+    alone._plan(with_news)
     log(f"VERSIONS looked at {len(libs)}, newer: {', '.join(f'{n} {h} -> {v}' for *_, n, h, v in found)}")
     if not found:
         return "What your projects use is up to date, sir."

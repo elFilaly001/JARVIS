@@ -218,6 +218,7 @@ class Brain(unittest.TestCase):
         from workshop import learn
         self.hands.question = lambda action, what: learn.ask_learn(what)
         self.enterContext(unittest.mock.patch.object(learn.packages, "installed", dict))
+        self.enterContext(unittest.mock.patch.object(learn.wish, "find", lambda what: {"thing": what, "code": True, "study": True, "himself": False}))  # he would ask the model what Zod is
         self.order(("self.learn", "Zod"), ("self.learn", "zod"))  # no docs of it here: only then the internet is asked for, once
         self.him.hear("teach yourself Zod, zod")
         self.assertEqual((len(self.asked), self.hands.did), (1, [("self.learn", "Zod")]))
@@ -898,18 +899,102 @@ class Brain(unittest.TestCase):
             if isinstance(said := says.pop(0), Exception):
                 raise said
             return said
-        with unittest.mock.patch.object(learn, "study", study), unittest.mock.patch.object(alone, "next_subject", lambda: ""), unittest.mock.patch.object(alone, "_offer", lambda: "offer"):
+        with unittest.mock.patch.object(learn, "study", study), unittest.mock.patch.object(alone, "next_subject", lambda: ""), unittest.mock.patch.object(alone, "_offer", lambda: None), unittest.mock.patch.dict(files.heard, text=""):
             self.assertIsNone(alone.study())
             self.assertIn("learned 6 things", alone.news())
             self.assertIn("zod, and 1 more in my plan", alone.learned())
             self.assertEqual([alone.study() for _ in range(4)], [None] * 4)
             self.assertEqual(did, [("prisma", "cli", False), ("zod", "", True), ("axios", "", False), ("zod", "", True), ("zod", "", True)])
-            self.assertEqual((alone.read_json(alone.PLAN, [1]), alone.study()), ([], "offer"))  # three times is enough
+            self.assertEqual((alone.read_json(alone.PLAN, [1]), alone.study()), ([], None))  # three times is enough
+            self.assertIn("tried three times to learn zod", alone.news())  # and he says so
             alone.write_json(alone.FILE, {"today": [time.strftime("%Y-%m-%d"), 1200, 5]})
             alone._timed()
             self.assertEqual(alone._today()[:2], [time.strftime("%Y-%m-%d"), 1200])  # his minutes of today go on after a restart
             alone.write_json(alone.FILE, {"today": ["2026-01-01", 3000, 5]})
             self.assertEqual(alone._today()[1:], [0, 5])
+
+    def _wish(self):
+        """Jarvis with the real learning behind him, and a model that answers what stands in self.forms and self.answer."""
+        from body import hands
+        from workshop import learn, wish
+        for where, name, new in ((wish.packages, "everything", dict), (learn.packages, "installed", dict), (wish.alone, "lately", list), (learn, "subjects", lambda: {"prisma", "docker"})):
+            self.enterContext(unittest.mock.patch.object(where, name, new))
+        self.enterContext(unittest.mock.patch.dict(files.heard, text=""))
+        for kept in (wish._open, wish._found):
+            kept.clear()
+            self.addCleanup(kept.clear)
+        self.hands.question = lambda action, what: hands.Hands.question(None, action, what)
+        self.hands.do = lambda action, what: self.hands.did.append((action, what)) or (True, common.DO[action](what))
+        self.answer = "A processor does one small order after the other. There are good tutorials about it. Open the system monitor and watch it work."
+        self.ways = [{"say": f"way {n}", "learn": f"thing {n}"} for n in (1, 2, 3)]
+
+        def hear(text):
+            files.heard["text"] = text
+            return self.him.hear(text)
+        return hear
+
+    def test_he_finds_out_what_he_wants_to_learn(self):
+        """1 January 2027 (user: "when i do not know what im looking for soo there will be no clear request on what i really want")."""
+        hear = self._wish()
+        self.forms = [{"meant": "", "kind": "unclear", "steps": [], "ask": "What would you like me to learn?"},
+                      {"meant": "", "thing": "", "code": False, "himself": True, "study": False, "wide": True, "ways": self.ways}]
+        said = hear("I want to learn something new but I don't know what")
+        self.assertIn("way 1, way 2 or way 3? Or shall I choose?", said)
+        said = hear("I don't know.")  # no form is left: asking the model would fail
+        self.assertTrue(said.startswith("A processor does one small order"), said)
+        self.assertNotIn("tutorials", said)  # a place he can't know
+        self.assertTrue(said.endswith("From there it goes to way 2 or way 3. Which one next, sir?"), said)
+        self.assertEqual(hear("No, thanks."), "Very well, sir.")
+
+    def test_who_of_the_two_wants_to_learn_it(self):
+        """30 December: "can you learn about hardwares and how they work, and where do I start learning them?" got a search on GitHub and a website he had made up."""
+        hear = self._wish()
+        self.order(("self.learn", "hardware and how they work"), asks="where do I start learning them")
+        self.forms.append({"meant": "", "thing": "hardware", "code": False, "himself": True, "study": True, "wide": True, "ways": self.ways})
+        said = hear("can you learn about hardwares and how they work, please? And where do I start learning them, please?")
+        self.assertTrue(said.startswith("I have no docs to study that from, sir"), said)
+        self.assertEqual((said.count("small order"), self.asked, [a for a, _ in self.hands.did]), (1, [], ["self.guide"]))
+
+    def test_learning_to_build_is_no_order_to_build(self):
+        """The hint for what he wants built, and the one for learning it, when both are heard."""
+        seen = []
+        self.enterContext(unittest.mock.patch.object(llm, "form", lambda messages, *a, **k: seen.append(messages[1]["content"]) or {"meant": "", "kind": "noise", "steps": []}))
+        for text, both in (("I want to learn how to build a site, where do I start?", True), ("build me a site for a bakery", False)):
+            self.him._decide(text, [], "", self.him._hidden(text), "unsure")
+            self.assertEqual((mind.MAKES in seen[-1], mind.MAKES_OR_LEARNS in seen[-1]), (True, both), text)
+
+    def test_when_a_wish_is_unclear(self):
+        from voice import name
+        from workshop import learn
+        for text, right in (("I don't know.", True), ("you choose", True), ("I don't know what I'm looking for, sir", True), ("whatever you want", True), ("I don't know, something with code", False), ("the second one", False), ("I don't know what a processor is", False)):
+            self.assertEqual(name.leaves(text), right, text)
+        for right, texts in ((True, ("I want to learn something new but I don't know what", "teach me something", "what should I learn next?", "I need to get better at backend stuff, where do I start?", "help me find out what I need to learn")),
+                             (False, ("learn Docker", "what have you learned by yourself?", "what will you study next?", "anything new you learned today?", "did you learn anything?", "stop learning", "learn my voice"))):
+            for text in texts:
+                self.assertEqual("wish" in self.him.orders.hears_of(text), right, text)
+        with unittest.mock.patch.object(learn.packages, "installed", dict):
+            for said, right in (("react and how it works", ("react", "react", "", None)), ("nextjs version sixteen caching", ("nextjs-caching", "nextjs", "caching", 16)), ("react 19", ("react", "react", "", 19)), ("something new", ("", "", "", None))):
+                self.assertEqual(learn._subject(said), right, said)
+            self.assertEqual((learn._several("tailwind and prisma"), learn._several("react and how it works")), (["tailwind", "prisma"], []))
+
+    def test_a_second_subject_waits_and_a_stop_is_a_stop(self):
+        from workshop import alone, build, learn
+        at = tempfile.mkdtemp()
+        for name in ("PLAN", "FILE"):
+            self.enterContext(unittest.mock.patch.object(alone, name, f"{at}/{name}.json"))
+        self.addCleanup(learn._stop.update, now=False)
+        alone.write_json(alone.PLAN, [{"learn": "docker"}])
+        for subject in ("zod", "axios"):
+            alone.first({"learn": subject, "about": ""})
+        self.assertEqual([row and row["learn"] for row in (alone.next_asked(), alone.next_asked(), alone.next_asked())], ["zod", "axios", None])
+        alone.finished({"learn": "zod"})
+        self.assertEqual([r["learn"] for r in alone.read_json(alone.PLAN, [])], ["axios", "docker"])
+        for row in (["prisma", 6], ["zod", 1], ["prisma", 2]):
+            alone._tell(row)
+        self.assertEqual((alone.news(), alone.news()), ("While you were away I learned 8 things about prisma and 1 about zod.", ""))
+        with unittest.mock.patch.dict(common.busy, {"alone": "learning docker by myself"}, clear=True), unittest.mock.patch.dict(files.heard, text="stop learning"):
+            self.assertEqual(build.stop(), "I'll stop there, sir.")
+        self.assertEqual((learn._stop["now"], alone._kept()["enough"]), (True, time.strftime("%Y-%m-%d")))
 
     def _newer(self):
         from workshop import alone, newer, packages, practice
@@ -1345,6 +1430,23 @@ class Brain(unittest.TestCase):
             self.assertIsNone(chessplay._start_button(None))
         for text in ("Bilan", "Game Review", "Revanche", "Essai gratuit", "Play a bot", "Analyse"):
             self.assertFalse(chessplay.STARTS.match(text), text)
+
+    def test_a_test_steps_aside_in_the_middle(self):
+        """On 30 December "open chess" took 32 seconds behind a test."""
+        class Wire:
+            closed = 0
+
+            def shutdown(self, how):
+                self.closed += 1
+        for his, asked in ((False, True), (False, False)):
+            wire, over, gone = Wire(), threading.Event(), threading.Event()
+            with unittest.mock.patch.object(llm, "elsewhere", lambda asked=asked: asked):
+                him = threading.Thread(target=llm._leaves, args=(wire, over, gone))
+                him.start()
+                time.sleep(0.25)
+                over.set()
+                him.join(2)
+            self.assertEqual((wire.closed, gone.is_set()), (int(asked), asked))
 
     def test_a_job_in_another_program_steps_aside(self):
         import subprocess
@@ -3206,23 +3308,6 @@ class ChainTest(unittest.TestCase):
         self.assertIn("1| Build her a site, please.", seen[0])
         self.assertNotIn("2|", seen[0])
         self.assertIn("My aunt has a hotel", seen[0])
-
-    def test_a_test_steps_aside_in_the_middle(self):
-        """On 30 December "open chess" took 32 seconds behind a test."""
-        class Wire:
-            closed = 0
-
-            def shutdown(self, how):
-                self.closed += 1
-        for his, asked in ((False, True), (False, False)):
-            wire, over, gone = Wire(), threading.Event(), threading.Event()
-            with unittest.mock.patch.object(llm, "elsewhere", lambda asked=asked: asked):
-                him = threading.Thread(target=llm._leaves, args=(wire, over, gone))
-                him.start()
-                time.sleep(0.25)
-                over.set()
-                him.join(2)
-            self.assertEqual((wire.closed, gone.is_set()), (int(asked), asked))
 
 
 class PopupTest(unittest.TestCase):

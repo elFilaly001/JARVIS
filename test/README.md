@@ -33,6 +33,7 @@ cd ~/Documents/JARVIS && .venv/bin/python test/brain_test.py
 - `talks` in `test/wordings.yaml`: 26 conversations and orders for several things at once, most of them real ones that went wrong on 29 December. Never examples: they show whether he thinks well.
 - `thinks` in `test/wordings.yaml`: 95 sentences for the weak spots of his thinking (30 December): something for later, "two songs", "if ..." (half of them with a condition that is not true), "not that one", an answer to a question, an order he is seldom told of. `thinks_aside`: 53 more of the same kinds, only the numbers.
 - `parts` in `test/wordings.yaml`: 61 sentences with more than one thing in them (30 December): a question beside an order, one step that fails, a no to one of them, "before", "three times", "this one", and what no action does. Here also what he SAYS counts, and the order he does it in. `parts_aside`: 54 more, only the numbers.
+- The five tests behind `_wish` in `brain_test.py` (what he wants to learn when he can't say it, learning to build, a second subject, a stop) were written on 1 January 2027 and have not run yet.
 - The hands in these tests are pretended: they take every "what". Whether the real action can read it is tested in `brain_test.py` (hours, days, numbers, sums). Until 30 December every reminder with an hour was "right" here and failed for real.
 - `test/score.py`: judges any Jarvis. 50 real and 20 new sentences are kept aside: it shows only their numbers.
 - `test/new.py`: lets him answer them. Nothing is run for real.
