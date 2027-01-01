@@ -55,6 +55,11 @@ class Hands:
         order = [WINDOWS[self.front]] + [t for w, t in WINDOWS.items() if w not in (self.front, "taxi", *THERE, *CODE)]
         return (f"In front: {order[0]}\nAlso open: {'; '.join(order[1:])}\nMusic: Draganov - Lonely Days (paused)\nLast done: " + ("; ".join(self.recent[-4:]) or "nothing yet"))
 
+    def has(self):
+        return ("WHAT HE HAS\nGames, and when he last played them: Stardew Valley, today; Red Dead Redemption 2, yesterday; Counter-Strike 2, 3 days ago; Assassin's Creed Syndicate, 31 days ago; Hollow Knight, 33 days ago; Dragon Ball FighterZ, never or not known\n"
+                "Artists he hears most: Draganov, 13 songs, last today; Drake, 11 songs, last 2 days ago; Travis Scott, 10 songs, last yesterday; Tame Impala, 4 songs, last 6 days ago\n"
+                "His projects: Dor, last commit yesterday (add the mailer service), 6 files changed since; Taxi, last commit 12 days ago (fix the map on Android); AJFL-Portfolio, last commit 16 days ago (add French translations), 13 files changed since; 3totem, last commit 4 months ago (slugs of articles)")
+
     def answered(self, question, answer):
         pass
 
@@ -116,7 +121,7 @@ def neutral(action, what):
 def main():
     words = sys.argv[1:]
     part = next((a for a in words if a in ("open", "aside", "practice", "check", "thinks", "thinks_aside", "parts", "parts_aside")), "open")
-    turn, of = next((map(int, a.split("/")) for a in words if re.fullmatch(r"\d/\d", a)), (1, 1))
+    turn, of = next((map(int, a.split("/")) for a in words if re.fullmatch(r"\d+/\d+", a)), (1, 1))
     groups = [part] if part.startswith(("thinks", "parts")) else [a for a in words if a not in (part, "fresh") and "/" not in a]
     mine = score.wordings() if part not in ("open", "aside") else score.cases()
     every = [c for c in mine if c["aside"] == (part.endswith("aside") or part == "check") and (c["group"] == part if part.startswith(("thinks", "parts")) else not c["group"].startswith(("thinks", "parts")))]

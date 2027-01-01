@@ -17,11 +17,14 @@ sys.path[:0] = [os.path.dirname(HERE), HERE]
 import kept  # noqa: E402
 from body import clock  # noqa: E402
 from brain import mind  # noqa: E402
-from new import Hands, neutral  # noqa: E402
+from new import SAYS, Hands, neutral  # noqa: E402
 from score import LOOKS  # noqa: E402
 
 MOST = 55
 FREE = LOOKS | {"terminal.error", "screen.look", "file.read", "file.explain", "project.about", "flaws.more", "error.more", "steam.status", "self.status", "self.learned", "news.list", "chess.review", "folder.list", "day.brief"}  # it tells him something and changes nothing
+
+
+SAYS["screen.look"] = "VS Code shows mailer.ts of Dor. In the terminal below stands: Error: Cannot find module 'nodemailer'."
 
 
 class Habits:

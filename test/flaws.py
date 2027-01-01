@@ -13,8 +13,10 @@ import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
-from body import endpoints, files, flaws  # noqa: E402
+from body import common, endpoints, files, flaws  # noqa: E402
 from endpoints import typescript  # noqa: E402  (test/endpoints.py)
+
+common.STATE = tempfile.mkdtemp(prefix="jarvis-test-")  # not into his real log
 
 B, C, A = "back/src/bookings/bookings", "back/src/classes/classes", "back/src/auth/auth"
 # (what is wrong, file, the right text, the wrong one, a word the finding may stand at when it isn't that line)

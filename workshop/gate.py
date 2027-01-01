@@ -40,7 +40,7 @@ def clean(raw, model, think):
         raise Refused("not a chat request") from exc
     kept["max_tokens"] = min(int(asked.get("max_tokens") or asked.get("max_completion_tokens") or 8192), 16384)
     limit = {"thinking_budget_tokens": min(qwen.SETTINGS["think_most"], kept["max_tokens"] // 2), "reasoning_budget_message": ENOUGH} if think else {}
-    return {**kept, **limit, "model": model, "id_slot": qwen.SETTINGS["talks"] - 1, "stream": True, "stream_options": {"include_usage": True}, "chat_template_kwargs": {"enable_thinking": bool(think)}}
+    return {**kept, **limit, "model": model, "id_slot": int(os.environ.get("PLACE", qwen.SETTINGS["talks"] - 1)), "stream": True, "stream_options": {"include_usage": True}, "chat_template_kwargs": {"enable_thinking": bool(think)}}
 
 
 class Gate(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):

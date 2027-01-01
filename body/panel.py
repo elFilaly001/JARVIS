@@ -6,7 +6,6 @@
     @wants("again")      what a button in it does here: the function gets the line the window wrote
 """
 import json
-import os
 import select
 import subprocess
 import threading

@@ -21,6 +21,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE)]
 from body import clipboard, common, endpoints, files, panel, projects, vscode  # noqa: E402
 
+common.STATE = tempfile.mkdtemp(prefix="jarvis-test-")  # not into his real log
+
 MAIL, WORD = "librarian@library.test", "made-up-pass-1"  # only for this made-up library
 
 

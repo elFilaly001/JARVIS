@@ -239,6 +239,12 @@ def size(n):
     return f"{n / 10 ** 6:.0f} megabytes"
 
 
+def ago(at):
+    """"today", "yesterday", "5 days ago": by the calendar, for the model and for his ears."""
+    days = round((time.mktime(time.strptime(time.strftime("%Y-%m-%d"), "%Y-%m-%d")) - time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(at)), "%Y-%m-%d"))) / 86400)
+    return "today" if days < 1 else "yesterday" if days == 1 else f"{days} days ago" if days < 60 else f"{days // 30} months ago"
+
+
 def projects():
     """{name: folder} of his projects: every folder directly in Documents that isn't left out."""
     root = os.path.expanduser(NAMES["projects"])

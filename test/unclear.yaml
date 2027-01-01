@@ -38,7 +38,7 @@ open:
   - {say: "Which database do I take for the new one?", words: "postgres", offer: "zzz"}
   - {say: "Do I fix it or do I start again?", before: ["what's the error in the back end?"], front: code, words: "fix|repair|column|migrat", offer: "error\\.more|terminal\\.|file\\.|flaws"}
   - {say: "I don't get any of this.", front: controller, offer: "file\\.|project\\.|endpoint|screen\\.look|self\\.guide"}
-  - {say: "I don't know, you tell me.", before: ["what should I work on now?"], offer: "\\w+\\.\\w+"}
+  - {say: "I don't know, you tell me.", before: ["what should I work on now?"], offer: "\\w+\\.\\w+", may: "project\\.open"}
   - {say: "Everything is annoying me today.", offer: "\\w+\\.\\w+", words: "what happened|break|walk|off|music|rough|one of those"}
   - {say: "There is this thing with the phone app, maybe later, I don't know.", words: "Taxi|phone|emulator|remind|later", offer: "phone\\.|project\\.|remind\\."}
   - {say: "I want something nice for the evening, not a game.", offer: "music\\.|video\\.|site\\.open", may: "music\\.play|video\\.play", not: "game\\.|chess\\."}

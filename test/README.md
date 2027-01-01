@@ -2,6 +2,8 @@
 
 Which one to run after which change. "Model" = it needs Qwen4 on the graphics card, so close your games first.
 
+**All at once:** `run.py` runs every test that needs no model beside each other, `run.py model` all those below that ask Qwen4, cut into pieces, four at a time; `run.py model open unclear` only the named ones. Switch Jarvis off for that: while he runs, the pieces go one after the other. What each one said stands in `test/results/run/`.
+
 | Test | What it checks | Model | Takes |
 |---|---|---|---|
 | `brain_test.py` | the rules that hold whatever the model says. After every change in `brain/` or `body/` | no | 25 seconds |
@@ -11,6 +13,8 @@ Which one to run after which change. "Model" = it needs Qwen4 on the graphics ca
 | `build_test.py mocked` | the same for only a front end with mocked data and no database; may run beside the other | no | 1 minute |
 | `new.py` | does he understand the sentences below? Nothing is done for real. `open`, `aside`, `practice`, `check`, `talks`, `thinks`, `thinks_aside`, `parts`, `parts_aside` = which ones; `1/2` = only every second one. Beside each other they are no quicker any more: tests share the second place of the model, so that he never waits for them | yes | 5 minutes |
 | `together.py` | thinking and planning as one: does the planner get his own words for just this, all of them and nothing else, and in the right order? The plan is pretended. `changes` = real plans for a change in two made-up projects, `sites` = whole plans for new sites, out of a talk. `aside` = the ones kept aside, `show` = also what is right. The cases stand in `together.yaml` | yes | 5 minutes each |
+| `unclear.py` | does he recommend something when nobody tells him what to do? `aside` = the ones kept aside. After a change in `brain/advise.py` or `manner.yaml` | yes | 3 minutes |
+| `wishes.py` | does he help somebody who wants to learn something and can't say what? The real guide, nothing is studied. After a change in `workshop/wish.py` | yes | 2 minutes |
 | `endpoints.py` | does he call the endpoint that is meant, with real ids? A made-up library plays the back end. After a change in `body/endpoints.py`, `bruno.py` or `api_routes.cjs`. A number = only that case, `--show` = every call | yes | 3 minutes |
 | `flaws.py planted`, `flaws.py clean` | how many planted flaws he finds in a made-up gym app, and what he makes up in the clean one. After a change in `body/flaws.py`. `back/` or `front/` = only that half, `--all` = every thought | yes | 3 to 4 minutes a half |
 | `model_test.py` | Qwen4 comes and goes by itself | yes | 40 seconds |
@@ -33,8 +37,7 @@ cd ~/Documents/JARVIS && .venv/bin/python test/brain_test.py
 - `talks` in `test/wordings.yaml`: 26 conversations and orders for several things at once, most of them real ones that went wrong on 29 December. Never examples: they show whether he thinks well.
 - `thinks` in `test/wordings.yaml`: 95 sentences for the weak spots of his thinking (30 December): something for later, "two songs", "if ..." (half of them with a condition that is not true), "not that one", an answer to a question, an order he is seldom told of. `thinks_aside`: 53 more of the same kinds, only the numbers.
 - `parts` in `test/wordings.yaml`: 61 sentences with more than one thing in them (30 December): a question beside an order, one step that fails, a no to one of them, "before", "three times", "this one", and what no action does. Here also what he SAYS counts, and the order he does it in. `parts_aside`: 54 more, only the numbers.
-- The six tests behind `_wish` in `brain_test.py` (what he wants to learn when he can't say it or doesn't know its name, learning to build, a second subject, a stop) were written on 1 January 2027 and have not run yet.
-- `ActingTest` in `brain_test.py` was written on 1 January 2027 and has not run yet.
+- `test/unclear.yaml`: 60 hard, unclear sentences (1 January 2027): "I'm bored", "it doesn't work", "do the usual". Right is one recommendation with a reason that a "yes" does, and never "What do you mean?". 24 of them are kept aside. What he says to the open ones is printed: read it, a reason he made up counts as right here.
 - The hands in these tests are pretended: they take every "what". Whether the real action can read it is tested in `brain_test.py` (hours, days, numbers, sums). Until 30 December every reminder with an hour was "right" here and failed for real.
 - `test/score.py`: judges any Jarvis. 50 real and 20 new sentences are kept aside: it shows only their numbers.
 - `test/new.py`: lets him answer them. Nothing is run for real.
@@ -54,6 +57,6 @@ It stands in [SCORES.md](SCORES.md): one row for each test, how many were right,
 
 - He answers the same sentence differently now and then. So a sentence that was right and is wrong now (or the other way round) is asked twice more, and two of three count.
 - What he answered to a question is kept too. If nothing in the question changed, it isn't asked again, and the test takes seconds. `fresh` behind a test asks everything anew.
-- Is Jarvis switched off, two tests can run beside each other, one of them with `PLACE=0` in front. Otherwise a test takes only the second place of the model, so that he never waits for it.
-- The seconds in the table are from a day when two tests ran beside each other: alone he is quicker.
+- Is Jarvis switched off, `run.py` lets four tests work at once. Otherwise a test takes only the second place of the model, so that he never waits for it.
+- The seconds in the table are from four tests at once: alone he is quicker.
 - The first Jarvis had 164 of the 181 open sentences and 60 of the 70 kept aside.

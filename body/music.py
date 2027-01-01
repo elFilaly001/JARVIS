@@ -275,6 +275,15 @@ def note():
                 write_json(SONGS, dict(sorted(songs.items(), key=lambda r: r[1]["at"])[-3000:]))
 
 
+def heard(most=10):
+    """[(artist, how many songs of theirs he has heard here, when the last one was)]: those he hears most."""
+    by = {}
+    for song in read_json(SONGS, {}).values():
+        n, at = by.get(song["artist"], (0, 0))
+        by[song["artist"]] = n + 1, max(at, song["at"])
+    return sorted(((a, n, at) for a, (n, at) in by.items() if a), key=lambda r: -r[1])[:most]
+
+
 def watch():
     """Runs beside everything else and knows the songs that were heard."""
     while True:

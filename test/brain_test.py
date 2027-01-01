@@ -27,7 +27,7 @@ import kept  # noqa: E402
 import score  # noqa: E402
 import together  # noqa: E402
 from body import clock, common, files  # noqa: E402
-from brain import days, examples, habits, llm, mind, orders  # noqa: E402
+from brain import advise, days, examples, habits, llm, mind, orders  # noqa: E402
 from new import PICK, Hands  # noqa: E402
 from workshop import build, site  # noqa: E402
 
@@ -973,7 +973,9 @@ class Brain(unittest.TestCase):
 
     def test_he_finds_out_what_he_wants_to_learn(self):
         """1 January 2027 (user: "when i do not know what im looking for soo there will be no clear request on what i really want")."""
+        from workshop import learn, wish
         hear = self._wish()
+        self.enterContext(unittest.mock.patch.object(learn, "notes", lambda text: ""))
         self.forms = [{"meant": "", "kind": "unclear", "steps": [], "ask": "What would you like me to learn?"},
                       {"meant": "", "thing": "", "code": False, "himself": True, "study": False, "wide": True, "ways": self.ways}]
         said = hear("I want to learn something new but I don't know what")
@@ -983,6 +985,8 @@ class Brain(unittest.TestCase):
         self.assertNotIn("tutorials", said)  # a place he can't know
         self.assertTrue(said.endswith("From there it goes to way 2 or way 3. Which one next?"), said)
         self.assertEqual(hear("No, thanks."), "Okay, I'll leave it.")
+        self.answer = "NestJS gives a server its order. A class says what it needs, which means"
+        self.assertEqual(wish.begin({"said": "x", "thing": "nestjs", "code": False, "himself": True, "study": False, "ways": []}), "NestJS gives a server its order.")  # his answer was full, and he broke off in the middle of a sentence
 
     def test_who_of_the_two_wants_to_learn_it(self):
         """30 December: "can you learn about hardwares and how they work, and where do I start learning them?" got a search on GitHub and a website he had made up."""
@@ -1875,6 +1879,10 @@ class Brain(unittest.TestCase):
         asked, forms = [], list(forms)
 
         def form(messages, schema, tokens=500, tell=None, certain=False):
+            if "say" in schema["properties"]:  # he recommends
+                advice = {"look": "", "do": "", "what": "", "now": False, "say": "", **(forms.pop(0)[1] if forms and forms[0][0] == "advice" else {})}
+                asked.append(("advice", set(schema["properties"]["do"]["enum"]), messages[1]["content"]))
+                return advice
             step = schema["properties"]["steps"]["items"]["properties"]
             asked.append(("said" in step, set(step["do"]["enum"]), messages[1]["content"]))
             kind, *steps = forms.pop(0)
@@ -2028,6 +2036,66 @@ class Brain(unittest.TestCase):
         self.assertIn('it was not clear what he wants with: "can you test the"', asked[-1][2])
         self.assertIn("endpoint.test", asked[-1][1])
         self.assertEqual(self.hands.did, [("endpoint.test", "the endpoint")])  # and no "Do you want me to ...?"
+
+    def test_he_recommends(self):
+        """1 January 2027: "he should recommend things". "I'm bored" got small talk, and an unclear wish "What do you mean?"."""
+        game = {"do": "game.start", "what": "Stardew", "say": "Stardew Valley has waited for 33 days. Shall I start it?"}
+        bored = ("talk", {})
+        with unittest.mock.patch.object(mind.llm, "words", lambda *a, **k: (w for w in ("ADV", "ISE"))):  # the sign he gives himself, in two pieces
+            asked = self._thinking(bored, ("advice", game))
+            self.assertEqual(self.him.hear("I am so bored"), "Stardew Valley has waited for 33 days. Should I start Stardew Valley?")  # the question comes from code, with the real name
+            self.assertEqual((asked[-1][0], self.hands.did), ("advice", []))
+            self.assertIn("WHAT HE HAS", asked[-1][2])
+            self.assertFalse({"terminal.reset", "build.drop", "memory.forget", "file.read", "terminal.count"} & asked[-1][1])  # nobody wants these recommended
+            self.him.hear("yes please")
+            self.assertEqual(self.hands.did, [("game.start", "Stardew Valley")])
+            asked = self._thinking(bored, ("advice", game), bored, ("advice", game), ("advice", {"do": "music.play", "what": "Draganov", "say": "Then some Draganov."}))
+            self.him.hear("I am so bored")
+            self.assertEqual(self.him.hear("no, something else"), "Then some Draganov. Should I play Draganov?")  # the same one again doesn't count
+            self.assertEqual(self.hands.did, [])
+            self.assertIn("HE DID NOT WANT IT", asked[-1][2])
+            self.assertIn("recommended just that before", asked[-1][2])
+            self.assertEqual(self.him.hear("no"), "Okay, I'll leave it.")
+            self._thinking(("unclear", {}), ("unclear", {}), ("advice", {**game, "do": "music.play", "what": "Draganov", "now": True, "say": "Draganov, the calm one."}))
+            self.assertEqual(self.him.hear("put something on"), "Draganov, the calm one.")
+            self.assertEqual(self.hands.did, [("music.play", "Draganov")])  # he left open only what it shall be
+            self._thinking(("order", ("music.play", "something calm")), ("advice", {**game, "do": "music.play", "what": "Tame Impala", "now": True, "say": "Tame Impala, then."}))
+            self.assertEqual((self.him.hear("play something calm"), self.hands.did), ("Tame Impala, then.", [("music.play", "Tame Impala")]))  # Spotify was searched for "something calm"
+            self.hands.did.clear()
+            with unittest.mock.patch.object(mind.llm, "words", lambda *a, **k: (w for w in ("form: kind = talk\n", "\nADVISE"))):  # he filled in his form, and the sign stood at its end: "I don't feel like coding today" got "Okay."
+                self._thinking(bored, ("advice", game))
+                self.assertIn("Should I start Stardew Valley?", self.him.hear("I do not feel like coding"))
+            self._thinking(("unclear", {}), ("unclear", {}), ("advice", {**game, "now": True}))
+            self.him.hear("put something on")
+            self.assertEqual(self.hands.did, [])  # a game lies over everything: never without a yes
+            asked = self._thinking(("unclear", {}), ("unclear", {}), ("advice", {"look": "terminal.error"}), ("advice", {"do": "file.open", "what": "mailer", "say": "Line 12 uses a name that doesn't exist."}))
+            self.assertEqual(self.him.hear("it is broken"), "Line 12 uses a name that doesn't exist. Should I open the file mailer?")
+            self.assertEqual([a for a, _ in self.hands.did], ["terminal.error"])  # looked first, and then recommended with what he saw
+            self.assertIn("YOU LOOKED JUST NOW", asked[-1][2])
+
+    def test_what_he_recommends_is_asked_once(self):
+        """His "yes" to "Should I turn the computer off?" is the yes: the same question is not asked again. But one that can't be done is never recommended."""
+        tired = ("unclear", {}), ("unclear", {})
+        self.hands.asks["pc.shutdown"] = "Should I shut down?"
+        self._thinking(*tired, ("advice", {"do": "pc.shutdown", "say": "It's two in the morning."}))
+        self.assertEqual(self.him.hear("I have had enough"), "It's two in the morning. Should I shut down?")
+        self.him.hear("yes")
+        self.assertEqual((self.asked, self.hands.did), ([], [("pc.shutdown", "")]))
+        self.hands.cant["project.start"] = "Dor runs already."
+        asked = self._thinking(*tired, ("advice", {"do": "project.start", "what": "Dor", "say": "Start Dor."}), ("advice", {"do": "project.show", "what": "Dor", "say": "Look at what you made."}))
+        self.assertEqual(self.him.hear("tell me where to begin now"), "Look at what you made. Should I open Dor in Chrome?")
+        self.assertIn("can't be done now", asked[-1][2])
+
+    def test_advice_is_no_small_talk(self):
+        self.assertEqual(advise._plain("You could play Hades. It is good, sir! Want me to start it? Let me know if you need anything."), "You could play Hades. It is good!")
+        self.assertEqual(mind.aloud("ADVISE"), "")
+        self.assertEqual(advise._plain("You've been grinding on Dor all day. Stardew is calmer."), "Stardew is calmer.")  # he can't know that
+        self.assertEqual(advise._plain("All day on Dor is enough.", "I sat at Dor all day"), "All day on Dor is enough.")
+        for step, hole in (("music.play", "something calm"), True), (("file.edit", "make it better"), True), (("build.add", "make this page nicer"), True), (("file.edit", "make the title bigger"), False), (("music.play", "Draganov"), False), (("music.play", ""), False):
+            self.assertEqual(advise.left_open([step]), hole, step)
+        self.assertTrue(advise.NEVER | advise.AT_ONCE <= set(mind.ACTIONS))
+        self.assertFalse(advise.AT_ONCE & advise.NEVER)
+        self.assertTrue(all(mind.ACTIONS[a][0] == "free" for a in advise.AT_ONCE))
 
     def test_the_verb_he_used(self):
         """30 December: "start the door project" became project.open, before and after a thought."""
@@ -2509,7 +2577,8 @@ class Brain(unittest.TestCase):
                                   ("to call the team about the ten o'clock meeting", "remind me at nine to call the team about the ten o'clock meeting", "at nine: to call the team about the ten o'clock meeting"),
                                   ("at nine to pay the rent", "remind me on Friday at nine to pay the rent", "at nine on Friday: to pay the rent"), ("tomorrow at seven: go to the gym", "at seven", None),
                                   ("at eight: go to the gym", "remind me at seven, no, at eight to go to the gym", None), ("go to the gym", "remind me at seven, no, at eight to go to the gym", None), ("go to the gym", "No, I said at seven", "at seven: go to the gym"),
-                                  ("go to the gym", "remind me to go to the gym", None), ("", "remind me at seven", "at seven: ")):
+                                  ("go to the gym", "remind me to go to the gym", None), ("", "remind me at seven", "at seven: "),
+                                  ("2020-01-05 20:00: call the bank", "remind me at eight to call the bank", "at eight: call the bank")):  # a date of the model's own, and wrong: it was refused as past
             got = clock.timed(what, said)
             self.assertEqual(got, right or what, said)
             if right and what:

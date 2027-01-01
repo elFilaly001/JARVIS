@@ -110,8 +110,11 @@ def timed(what, said):
     """The reminder as the model wrote it, with the time out of his own sentence when it was left out. "Remind me at seven to go to the gym" was written "go to the gym" every second time, and he had to say it three times (30 December);
     of "at nine to call about the ten o'clock meeting" only the ten was left. When he puts himself right ("at seven, no, at eight") the model knows better."""
     (at, written, _), (his, words, _) = _read(what), _read(said)
-    if not his or all(w.strip().lower() in what.lower() for w in words) or at and (abs(at - his) < 60 or any(w.strip().lower() not in said.lower() for w in written)):
+    over = bool(at) and at <= datetime.datetime.now().timestamp() < his  # he wrote a date of his own ("2026-12-30 20:00" on 1 January): "at eight" was refused as past
+    if not his or all(w.strip().lower() in what.lower() for w in words) or at and not over and (abs(at - his) < 60 or any(w.strip().lower() not in said.lower() for w in written)):
         return what
+    for w in written if over else ():
+        what = what.replace(w, "", 1)
     rest = said
     for w in words:
         rest, what = rest.replace(w, " ", 1), re.sub(re.escape(w.strip()), "", what, count=1, flags=re.I)
@@ -132,7 +135,7 @@ def remind(what):
     elif at and not text and half.get("text"):
         at, text = when(f"{half['text'].replace(':', ' ')} {what}")  # with the day he had said: "on saturday: call mom" - "At what time, sir?" - "at ten"
         text = re.sub(r"^\W*(?:(?:to|about|that)\b\s*)?|[\s:,.]+$", "", " ".join(text.split()), flags=re.I) if at else ""
-    if at and at <= time.time():
+    if at and at <= datetime.datetime.now().timestamp():  # the clock that days.py reads too: in the tests it stands still, and every reminder there was "in the past"
         raise No("That's in the past already. When should I remind you?")
     if not at or not text:
         _half.update({"until": time.time() + 120} | ({"at": at} if at else {"text": what}))

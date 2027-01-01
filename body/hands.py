@@ -6,7 +6,7 @@ import re
 import time
 
 from . import about, apps, chessgames, chessmove, chessplay, click, clock, day, disk, endpoints, faults, files, flaws, focus, look, memory, music, news, papers, pc, phone, playlists, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
-from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, no_sir, offers
+from .common import DO, NAMES, No, QUESTION, SETTINGS, ago, busy, log, making, no_sir, offers
 from .common import projects as project_folders
 
 _QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look", "routine.keep", "endpoint.test"}  # what stands in "what" is his own business
@@ -53,6 +53,14 @@ class Hands:
         if known := memory.facts():
             rows.append("What he told you about himself (all you know about him):\n" + "\n".join(f"- {f}" for f in known))
         return "\n".join(r for r in rows if r)
+
+    @staticmethod
+    def has():
+        """What he could play, hear or go on with: what Jarvis chooses from when he recommends something."""
+        rows = ["Games, and when he last played them: " + "; ".join(f"{n}, {ago(at) if at else 'never or not known'}" for n, at in steam.played().items()),
+                "Artists he hears most: " + "; ".join(f"{a}, {n} songs, last {ago(at)}" for a, n, at in music.heard()),
+                "His projects: " + "; ".join(f"{p}, last commit {ago(at)} ({what})" * bool(at) + f"{p}, no commit yet" * (not at) + f", {n} files changed since" * bool(n) for p, at, what, n in projects.worked())]
+        return "WHAT HE HAS\n" + "\n".join(r for r in rows if not r.endswith(": "))
 
     @staticmethod
     def _window(w):

@@ -4,6 +4,7 @@ The lines he may type are the constants in LINES; the folders come from the proj
 then the back end, then the front end (Next.js takes another port when its own is busy, a back end can't). Docker is never started in the background.
 """
 import contextlib
+import glob
 import json
 import os
 import re
@@ -41,6 +42,21 @@ def parts(folder):
         elif "dev" in scripts and "react-native" not in needs:
             found.setdefault("front", here)
     return found
+
+
+def worked():
+    """[(project, when its last commit was, what it says, how many files are changed since)]: what he could go on with, the newest first. Only git is asked, no file is read."""
+    out = []
+    for name, folder in projects().items():
+        last, changed = (0, ""), 0
+        repos = [os.path.dirname(git) for git in (*glob.glob(f"{folder}/.git"), *glob.glob(f"{folder}/*/.git"))]  # Dor has one for each half
+        for repo in repos:
+            at, _, what = run("git", "-C", repo, "log", "-1", "--format=%ct %s")[1].strip().partition(" ")
+            last = max(last, (int(at), what[:70])) if at.isdigit() else last
+            changed += len(run("git", "-C", repo, "status", "--porcelain")[1].splitlines())
+        if repos:
+            out.append((name, *last, changed))
+    return sorted(out, key=lambda r: -r[1])
 
 
 def listeners():

@@ -11,7 +11,6 @@ import sys
 import time
 
 SECONDS = 2.5  # longer than this is no quicker than looking
-FLAG = "--force-renderer-accessibility"
 _PRESS = {"button", "toggle button", "link", "entry", "combo box", "check box", "page tab", "menu item", "radio button", "list item"}
 _ROWS = {"table row", "heading", "landmark", "check menu item"}  # the last: a playlist in the menu "Add to playlist"; its tick stands where the part of the page does
 

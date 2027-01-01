@@ -34,6 +34,12 @@ def games():
     return {**{r["name"]: int(r["appid"]) for r in _rows()}, **_added()}
 
 
+def played():
+    """{name: when he last played it, 0 = not known}, the newest first."""
+    last = {r["name"]: int(r.get("LastPlayed") or 0) for r in _rows()}
+    return dict(sorted({n: last.get(n, 0) for n in games()}.items(), key=lambda g: -g[1]))
+
+
 @does("game.start")
 def start(name):
     if name not in (known := games()):

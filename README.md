@@ -209,6 +209,17 @@ These are examples, not commands to learn by heart. Say it your own way.
 | Building | "make a website for a garage where people can book repairs", "just the front end, with mocked data", "add a prices page to the garage", "add a navbar", "make the side bar collapse", "add a contact form in a pop-up", "how far are you?", "stop building", "go on with the unfinished website", "delete the unfinished website" |
 | Learning | "learn Docker networking", "learn the packages I use", "what did you learn about NestJS?", "stop learning". When you don't know what you are looking for: "I want to learn something new but I don't know what", "where do I start with electronics?" He names two or three ways, and "I don't know" lets him choose |
 
+**When you don't know what you want**
+
+Just say how it is. He picks one thing, tells you why, and a "yes" does it. "No, something else" gets you another one.
+
+| You say | He recommends, for example |
+|---|---|
+| "I'm bored", "what should I play?", "CS or Stardew, I can't decide" | the game you haven't touched for a month |
+| "put something calm on", "surprise me" | an artist you like, and plays it at once: you left only the choice to him |
+| "what should I work on now?" | the project with the most unfinished files |
+| "it doesn't work", "it's so slow today" | he looks first (the error in your terminal, what the computer is busy with), then says what he would do |
+
 **Free time and your day**
 
 | About | For example |

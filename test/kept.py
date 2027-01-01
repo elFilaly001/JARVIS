@@ -17,18 +17,20 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(HERE)
 sys.path[:0] = [p for p in (HOME, HERE) if p not in sys.path]
+from body import common  # noqa: E402
 from brain import llm  # noqa: E402
 from workshop import model  # noqa: E402
 
 KEPT, TABLE, RESULTS = f"{HERE}/kept.json", f"{HERE}/SCORES.md", f"{HERE}/results"
 TESTS = {"open": "sentences he really heard", "aside": "the same, kept aside", "practice": "fresh wordings and whole talks", "check": "fresh wordings, kept aside", "thinks": "hard ones: if, later, not that one", "thinks_aside": "hard ones, kept aside",
          "parts": "several things in one sentence", "parts_aside": "several things, kept aside", "handover": "does the planner hear all he said?", "handover_aside": "the same, kept aside", "changes": "plans for a change in a project", "changes_aside": "the same, kept aside",
-         "sites": "whole plans for a new site, out of a talk", "sites_aside": "the same, kept aside", "plans": "the long orders: clinic, school, rental", "once": "what can be taken only once", "once_aside": "the same, kept aside", "unclear": "hard, unclear wishes: does he recommend something?", "unclear_aside": "the same, kept aside", "locks": "rules the database holds"}
+         "sites": "whole plans for a new site, out of a talk", "sites_aside": "the same, kept aside", "plans": "the long orders: clinic, school, rental", "once": "what can be taken only once", "once_aside": "the same, kept aside", "unclear": "hard, unclear wishes: does he recommend something?", "unclear_aside": "the same, kept aside", "wishes": "he wants to learn something and can't say what", "locks": "rules the database holds"}
 DAY = datetime.datetime(2026, 12, 30, 15, 0)  # it is always this moment in these tests: his facts hold the hour, and with another one no question would be the same
 fresh, _spent = False, [0.0]
 
@@ -46,6 +48,7 @@ def remember(words=()):
     llm.PLACE = int(os.environ.get("PLACE", 1))  # PLACE=0 in front of a test: it takes his own place in the model. Two at a time then, but only while he is switched off
     brain = hashlib.sha1("".join(os.path.basename(str(model.SETTINGS[k])) for k in ("file", "table", "keeps_as")).encode()).hexdigest()[:8]
     os.makedirs(RESULTS, exist_ok=True)
+    common.STATE = tempfile.mkdtemp(prefix="jarvis-test-")  # what is only made up here doesn't belong in his real log
     path, known = f"{RESULTS}/answers-{brain}.jsonl", {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -56,7 +59,14 @@ def remember(words=()):
         key = hashlib.sha1(json.dumps([asked, more or {}], ensure_ascii=False, default=str).encode()).hexdigest()
         if fresh or key not in known:
             began = time.time()
-            known[key] = [answer(), round(time.time() - began, 2)]
+            for last in (False, False, True):
+                try:
+                    known[key] = [answer(), round(time.time() - began, 2)]
+                    break
+                except (RuntimeError, OSError) as problem:  # a game took the model away in the middle of an answer: asked again, and that waits until it is over
+                    if last or isinstance(problem, RuntimeError) and "503" not in str(problem):
+                        raise
+                    time.sleep(10)
             with open(path, "ab", buffering=0) as f:  # in one piece: two tests may write at the same moment
                 f.write((json.dumps([key, *known[key]], ensure_ascii=False) + "\n").encode())
         else:
