@@ -2073,6 +2073,14 @@ class Brain(unittest.TestCase):
             self.assertEqual([a for a, _ in self.hands.did], ["terminal.error"])  # looked first, and then recommended with what he saw
             self.assertIn("YOU LOOKED JUST NOW", asked[-1][2])
 
+    def test_a_line_of_a_song_gets_no_advice(self):
+        """Music plays and nobody said his name: he would have changed the song because of its own words."""
+        self.him.sung = True
+        asked = self._thinking(("unclear", {"ask": "What?"}), ("unclear", {"ask": "What?"}), ("order", ("music.play", "something new")))
+        self.assertEqual(self.him.hear("give me something more"), "What?")  # and jarvis.py keeps that to himself
+        self.him.hear("play something new")
+        self.assertEqual(([a for a, *_ in asked].count("advice"), self.hands.did), (0, [("music.play", "something new")]))
+
     def test_what_he_recommends_is_asked_once(self):
         """His "yes" to "Should I turn the computer off?" is the yes: the same question is not asked again. But one that can't be done is never recommended."""
         tired = ("unclear", {}), ("unclear", {})

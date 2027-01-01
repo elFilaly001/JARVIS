@@ -7,6 +7,7 @@ SCORES.md is the table for people, kept.json holds every case. new.py, together.
 He answers the same question differently now and then, so a case whose mark changed is asked twice more, and two of three count.
 What the model answered is kept too (results/answers-*.jsonl): a question that is letter for letter the same is not asked again, so after most changes only a few sentences need the model. "fresh" behind a test = ask everything anew, for example after a change of the model's settings or to see his speed.
 """
+import atexit
 import collections
 import contextlib
 import copy
@@ -15,6 +16,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,6 +51,7 @@ def remember(words=()):
     brain = hashlib.sha1("".join(os.path.basename(str(model.SETTINGS[k])) for k in ("file", "table", "keeps_as")).encode()).hexdigest()[:8]
     os.makedirs(RESULTS, exist_ok=True)
     common.STATE = tempfile.mkdtemp(prefix="jarvis-test-")  # what is only made up here doesn't belong in his real log
+    atexit.register(shutil.rmtree, common.STATE, True)
     path, known = f"{RESULTS}/answers-{brain}.jsonl", {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:

@@ -327,8 +327,9 @@ class Jarvis:
         timers, began = self._heard_you(named), time.time()
         try:
             with self.status.during("thinking"), build.paused(), llm.he_first():  # he goes first: a job in the workshop waits
+                self.mind.sung = not named and music.sounds()
                 answer = self.mind.hear(text)
-            if not named and self.mind.form and self.mind.form["kind"] == "unclear" and music.sounds():  # a line of the song: "I never starved" got "Could you say it again?"
+            if self.mind.sung and self.mind.form and self.mind.form["kind"] == "unclear":  # a line of the song: "I never starved" got "Could you say it again?"
                 answer, self.mind.form["kind"] = "", "noise"
         except model.NoModel as why:
             log(f"NO MODEL: {why}")

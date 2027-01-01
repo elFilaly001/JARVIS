@@ -494,6 +494,7 @@ class Mind:
         self.thread = self.asked_about = None  # (what he had said about an order, what he was asked then): the one he answers now; the one of this sentence, for the next
         self.asks = ""  # the part of his sentence that he answers in words, when the rest is done
         self.strict = False  # focus mode, and he didn't say the name: only a clear order counts, all else is talk in the room
+        self.sung = False  # music plays, and he didn't say the name: what is unclear now may be a line of the song
         self.corrected = False  # this sentence was about the one before
         self.advice, self.advised = advise.Advice(), set()  # what he recommended when nobody told him what to do; the steps whose own question he has just said yes to
         self.late, self.put_off = "", set()  # what he says about a part that he should do at another moment, and which actions that were
@@ -929,7 +930,7 @@ class Mind:
         if now:
             self.did = [step] if self._run([step], done) else []
             return say
-        question = "" if step[0] in LATE else self.hands.question(*step)  # a plan is only made after the yes
+        question = "" if step[0] in LATE or step[0] == "self.guide" else self.hands.question(*step)  # a plan is only made after the yes, and what the guide asks back belongs there too
         if isinstance(question, tuple):
             return None
         self.words = {step: f"{self.advice.about}\n(You recommended: {say})"}
@@ -1014,7 +1015,7 @@ class Mind:
                 got["kind"] = "question"
                 return "" if done else self._in_words(text, "question", more=CANNOT)
             if got["kind"] == "unclear" and not done:
-                if may and not self.missed and (answer := self.advice.of(self, whole, done, True)):
+                if may and not self.missed and not self.sung and (answer := self.advice.of(self, whole, done, True)):
                     return answer
                 return self._back(whole, no_sir(got["ask"]) if got["ask"].strip().endswith("?") else "What do you mean?")
             if got["wrong"] and not got["steps"] and not done and not problem:
@@ -1031,7 +1032,7 @@ class Mind:
             if problem:
                 problem += OR_CANNOT * bool(may)
                 continue
-            if may and not done and not self.strict and len(steps) == 1 and advise.left_open(steps) and (answer := self.advice.of(self, text, done)):
+            if may and not done and not self.strict and not self.sung and len(steps) == 1 and advise.left_open(steps) and (answer := self.advice.of(self, text, done)):
                 return answer
             steps.sort(key=lambda s: LAST.get(s[0], 0))
             if not steps and not done:
@@ -1104,7 +1105,7 @@ class Mind:
         messages[1]["content"] += "\n\n" + (CHAT if kind == "talk" else TALK) + f" {MANNER['who']}" + f" {MANNER['humour']}" * (kind == "talk") + YOU_DID * bool(deeds) + (PLAYLISTS if re.search(r"\bplay ?lists?\b", text, re.I) else "") + more
         messages[1]["content"] += SEES * bool(re.search(r"\b(?:see|screen|cursor|camera)\b", " ".join([*self.said[-2:], text]), re.I))
         may_look = kind == "question" and again and not self.strict and SETTINGS["sure_enough"]
-        signs = ["LOOK"] * bool(may_look) + [advise.SIGN] * bool(advise_ and not self.strict and SETTINGS["sure_enough"])
+        signs = ["LOOK"] * bool(may_look) + [advise.SIGN] * bool(advise_ and not self.strict and not self.sung and SETTINGS["sure_enough"])
         messages[1]["content"] += LOOK * ("LOOK" in signs) + advise.ASKS_FOR_IT * (advise.SIGN in signs) + ONLY_WORDS * once_more
         pieces = llm.words(messages, SETTINGS["answer_tokens"], self.tell)
         begins = next(pieces, "")

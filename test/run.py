@@ -22,7 +22,7 @@ PLACES, MODEL = 4, "{talks: 4}"
 PLAIN = [*(f"brain_test.py {n}/4" for n in range(1, 5)), "ears_test.py", "cage_test.py", "build_test.py", "build_test.py mocked"]
 ASKS = {  # test: (what to run, in how many pieces)
     "sites": ("together.py sites", 5), "plans": ("plans.py", ["clinic", "school", "rental", "small"]), "sites_aside": ("together.py sites aside", 4), "locks": ("plans.py locks", 1), "once": ("plans.py once", 1), "once_aside": ("plans.py once_aside", 1),
-    "changes": ("together.py changes", 4), "changes_aside": ("together.py changes aside", 4), "unclear": ("unclear.py", 6), "unclear_aside": ("unclear.py aside", 4), "handover": ("together.py handover", 4), "handover_aside": ("together.py handover aside", 3),
+    "changes": ("together.py changes", 4), "changes_aside": ("together.py changes aside", 4), "unclear": ("unclear.py", 6), "unclear_aside": ("unclear.py aside", 4), "wishes": ("wishes.py", 4), "handover": ("together.py handover", 4), "handover_aside": ("together.py handover aside", 3),
     "thinks": ("new.py thinks", 8), "parts": ("new.py parts", 6), "parts_aside": ("new.py parts_aside", 5), "thinks_aside": ("new.py thinks_aside", 5), "open": ("new.py open", 12), "practice": ("new.py practice", 9), "check": ("new.py check", 6), "aside": ("new.py aside", 5)}
 
 
