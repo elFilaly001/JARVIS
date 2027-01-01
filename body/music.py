@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import apps, clipboard, keys, names, windows
+from . import apps, clipboard, files, keys, names, windows
 from .common import No, SETTINGS, STATE, behind, does, flat, launch, log, number, read_json, run, same_sound, until, write_json
 
 SONGS = f"{STATE}/songs.json"  # the songs Spotify has played here: {id: {title, artist, at}}
@@ -30,6 +30,14 @@ def playing():
         return None
     m = re.search(r"track[:/]([A-Za-z0-9]{22})$", track)
     return {"id": m[1] if m else "", "title": title, "artist": artist, "on": status == "Playing"}
+
+
+def _position():
+    """Seconds of the song that were played."""
+    try:
+        return float(_player("position")[1])
+    except ValueError:
+        return 0.0
 
 
 def sounds():
@@ -121,26 +129,34 @@ def play(what):
         return ""
     hit = _find(what) or (_by(name) if (name := artist(what)) else None)
     if not hit:
-        search(what)
+        _look_up(what)
         if not re.search(r"\b(?:album|playlist)\b", what, re.I) and click.play_song(lambda things: names.song(_ways(what), things, _words, _bare)):
             return ""
         raise No(f"I haven't heard {what} here yet, sir, so I put the search on your screen.")  # nothing plays: no order to learn from
+    song = hit[1].startswith("spotify:track:")
+    was, at = (None, 0.0) if song else (playing(), _position())
     for _ in range(4):
         if _player("open", hit[1])[0]:
             break
         time.sleep(1)
-    if hit[1].startswith("spotify:track:") and not until(lambda: (n := playing()) and n["on"] and n["id"] == hit[1][-22:], 6, 0.3):
+    if song and not until(lambda: (n := playing()) and n["on"] and n["id"] == hit[1][-22:], 6, 0.3):
         raise No(f"Spotify didn't start {hit[0]}, sir.")
     if not until(lambda: (playing() or {}).get("on"), 6, 0.3):  # a playlist: which one plays, Spotify doesn't tell
         raise No(f"Spotify didn't start {hit[0]}, sir.")
+    if was and was["on"] and not until(lambda: (n := playing()) and (n["id"] != was["id"] or _position() < at), 5, 0.3):  # the old song that simply goes on is no playlist that started
+        raise No("Spotify went on with the song that was playing, sir.")
     return ""
 
 
 @does("music.pause")
 def pause(_=""):
     if not (now := playing()) or not now["on"]:
+        if (player := _chrome_player()) and run("playerctl", "-p", player, "status")[1] == "Playing":  # "pause" means what he hears
+            return video_pause(want="Paused")
         raise No("Nothing is playing in Spotify, sir.")
     _player("pause")
+    if not until(lambda: not (playing() or {}).get("on"), 3):
+        raise No("Spotify didn't stop, sir.")
     return ""
 
 
@@ -177,15 +193,26 @@ def _volume(value):
     return ""
 
 
+def _level(what):
+    """"40" -> "0.40", "up by 20" -> "0.20+", "up to 50" -> "0.50", "louder" -> "0.10+", "" when it says nothing of the kind. Before, "up by 20" set it to twenty percent."""
+    by = (m := re.search(r"\bby\s+(\S+(?:\s+\S+)?)", text := files.heard["text"].lower())) and number(m[1]) is not None and number(m[1]) == number(what, number(m[1]))  # not the "by" of "Stand by me"
+    low = f"{what} {text if by else ''}".lower()  # of "turn it up by twenty" the model may write only the 20
+    n = number(low)
+    way = "+" if re.search(r"\b(?:up|loud\w*|more|higher|raise|increase)\b|\+", low) else "-" if re.search(r"\b(?:down|quiet\w*|low\w*|less|softer|reduce|decrease)\b|-\s*\d", low) else ""
+    if n is None or n < 0:
+        return f"0.10{way}" if way else ""
+    return f"{min(n, 100) / 100:.2f}{'' if not by and re.search(r'\b(?:to|at)\b', low) else way}"
+
+
 does("music.louder")(lambda _="": _volume("0.1+"))
 does("music.quieter")(lambda _="": _volume("0.1-"))
 
 
 @does("music.volume")
 def music_volume(what):
-    if (n := number(what)) is None:
+    if not (value := _level(what)):
         raise No("How loud, sir? Say a percentage.")
-    return _volume(f"{max(0, min(n, 100)) / 100:.2f}")
+    return _volume(value)
 
 
 @does("music.now")
@@ -195,11 +222,17 @@ def now_playing(_=""):
     return f"{now['title']}{' by ' + now['artist'] if now['artist'] else ''}{'' if now['on'] else ', paused'}."
 
 
+def _look_up(what):
+    launch("xdg-open", "spotify:search:" + urllib.parse.quote(what[:200]))
+
+
 @does("music.search")
 def search(what):
     if not what:
         raise No("What should I look for, sir?")
-    launch("xdg-open", "spotify:search:" + urllib.parse.quote(what[:200]))
+    _look_up(what)
+    if not windows.show("spotify"):
+        raise No("Spotify didn't come to the front, sir.")
     return ""
 
 
@@ -321,13 +354,17 @@ def _chrome_player():
 
 
 @does("video.pause")
-def video_pause(_=""):
-    """Pause, or go on. Done is only what the player says afterwards."""
+def video_pause(_="", want=""):
+    """Pause, or go on: his words say which, so "pause" never starts a video that stands still. Done is only what the player says afterwards."""
     if not (player := until(_chrome_player, 3)):  # it may still be loading
         raise No("No video is open in Chrome, sir.")
     state = lambda: run("playerctl", "-p", player, "status")[1]
-    before = state()
-    run("playerctl", "-p", player, "play-pause")
+    before, text = state(), files.heard["text"]
+    halt, go = re.search(r"\b(?:paus|stop|hold)", text, re.I), re.search(r"\b(?:unpaus|play\b|resum|continu|go on|start)", text, re.I)
+    want = want or ("Paused" if halt and not go else "Playing" if go and not halt else "")  # both, or neither: the other way round than now
+    if want == before:
+        return f"The video {'is paused' if want == 'Paused' else 'plays'} already, sir."
+    run("playerctl", "-p", player, {"Paused": "pause", "Playing": "play"}.get(want, "play-pause"))
     if not until(lambda: state() != before, 2):
         raise No("The video didn't react, sir.")
     return ""
@@ -337,7 +374,7 @@ def video_pause(_=""):
 def video_next(_=""):
     if not windows.bring(lambda w: windows.is_app(w, "chrome") and "youtube" in w["title"].lower()):
         raise No("I see no YouTube video in front of Chrome, sir.")
-    title = lambda: next((w["title"] for w in windows.every() if windows.is_app(w, "chrome")), "")
+    title = lambda: (windows.front() or {"title": ""})["title"]  # of the window the key goes to, not of any other Chrome
     before = title()
     keys.send("video_next", "youtube")
     if not until(lambda: title() != before, 5):
@@ -350,15 +387,11 @@ def video_next(_=""):
 def volume(what):
     low = what.lower()
     if "unmute" in low or "mute" in low:
-        run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0" if "unmute" in low else "1")
-        return ""
-    if (n := number(what)) is not None and n >= 0:
-        value = f"{min(n, 100) / 100:.2f}"
-    elif re.search(r"up|loud|more", low):
-        value = "10%+"
-    elif re.search(r"down|quiet|low|less", low):
-        value = "10%-"
+        worked = run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0" if "unmute" in low else "1")[0]
+    elif value := _level(what):
+        worked = run("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", value)[0]
     else:
         raise No("How loud, sir? Say a percentage.")
-    run("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", value)
+    if not worked:
+        raise No("The sound didn't take it, sir.")
     return ""

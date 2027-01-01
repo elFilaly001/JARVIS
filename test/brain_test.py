@@ -29,7 +29,7 @@ from workshop import build, site  # noqa: E402
 
 
 common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in his real actions.log
-clock._FILE = os.path.join(common.STATE, "reminders.json")  # nor in his real reminders
+clock._FILE, clock._TIMERS = os.path.join(common.STATE, "reminders.json"), os.path.join(common.STATE, "timers.json")  # nor in his real reminders
 llm.FIRST = os.path.join(common.STATE, "first")  # nor may a test take away the sign that he is answering
 
 
@@ -1746,7 +1746,7 @@ class Brain(unittest.TestCase):
         for said, stopped in (("restart the project", [2, 1]), ("restart the back end", [1]), ("restart the front end", [2])):
             done = []
             with unittest.mock.patch.dict(files.heard, text=said), unittest.mock.patch.multiple(projects, pick=lambda n: ("shop", "/w"), parts=lambda f: {"back": "/w/b", "front": "/w/f"}, _phone_meant=lambda *_: False, ports_of=lambda *_: [], start=lambda n: done.append("start") or ""), \
-                    unittest.mock.patch.multiple(vscode, open_project=lambda *_: None, running=lambda line, at, p="": [1 if at == "/w/b" else 2], interrupt=lambda n, p="": done.append(n)):
+                    unittest.mock.patch.multiple(vscode, windows_of=lambda n: [], open_project=lambda *_: None, running=lambda line, at, p="": [1 if at == "/w/b" else 2], interrupt=lambda n, p="": done.append(n)):
                 projects.restart("shop")
             self.assertEqual(done, [*stopped, "start"], said)
 
@@ -2139,7 +2139,7 @@ class Brain(unittest.TestCase):
         with unittest.mock.patch.multiple(music, read_json=lambda *a: songs, playing=lambda: {"id": f"{0:022}"}):
             self.assertEqual(music._by("Tame Impala")[0], "Loser")  # and not the one that plays
         opened, now = [], {}
-        with unittest.mock.patch.multiple(music, read_json=lambda *a: songs, _start=none, playing=lambda: now or None, search=lambda w: self.fail("no search"), _player=lambda *w: (opened.append(w[-1]) or now.update(id=w[-1][-22:], on=True) or True, "")):
+        with unittest.mock.patch.multiple(music, read_json=lambda *a: songs, _start=none, playing=lambda: now or None, _look_up=lambda w: self.fail("no search"), _player=lambda *w: (opened.append(w[-1]) or now.update(id=w[-1][-22:], on=True) or True, "")):
             self.assertEqual((music.play("Team Team Paula"), opened), ("", [f"spotify:track:{0:022}"]))
         self.hands.artist = lambda said: "Tame Impala" if "pala" in said.lower() or "paula" in said.lower() else ""
         self.hands.do = lambda action, what: self.hands.did.append((action, what)) or (what == "Tame Impala", "")
@@ -2911,7 +2911,7 @@ class Brain(unittest.TestCase):
         on, stopped, bases = {("pnpm start", "/t/app"): 3, ("pnpm run start:dev", "/t/app-back"): 1}, [], []
         with unittest.mock.patch.multiple(projects, pick=lambda n: ("Taxi", "/t"), parts=lambda f: web, docker_of=lambda f, p: {"/t/app-back": "/t/db"}.get(f, ""), _of=lambda base: ["db"], docker_stop=bases.append, ports_of=lambda f: []), \
                 unittest.mock.patch.multiple(phone, half=lambda f: (app, "/t/app-back"), on=lambda: True, stop=lambda: stopped.append("phone")), \
-                unittest.mock.patch.multiple(vscode, open_project=lambda n: None, running=lambda line, at, p: [on[line, at]] if (line, at) in on else [], interrupt=lambda n, p: stopped.append(n)):
+                unittest.mock.patch.multiple(vscode, windows_of=lambda n: [], open_project=lambda n: None, running=lambda line, at, p: [on[line, at]] if (line, at) in on else [], interrupt=lambda n, p: stopped.append(n)):
             self.assertEqual(projects.stop("Taxi"), "")
         self.assertEqual((stopped, bases), ([3, 1, "phone"], ["/t/db"]))
 
@@ -3308,6 +3308,205 @@ class ChainTest(unittest.TestCase):
         self.assertIn("1| Build her a site, please.", seen[0])
         self.assertNotIn("2|", seen[0])
         self.assertIn("My aunt has a hotel", seen[0])
+
+
+class ActingTest(unittest.TestCase):
+    """1 January 2027: what he did wrong although he had understood it, found in his own logs."""
+
+    def _him(self, answer, no=False):
+        import jarvis
+        him, self.said, self.went = object.__new__(jarvis.Jarvis), [], []
+        him.ears, him.refused, him.say, him.handle = None, no, lambda t: self.said.append(t), lambda t: self.went.append(t)
+        him.mind, him.status = unittest.mock.Mock(said=[], heavy=False), unittest.mock.Mock(during=lambda what: contextlib.nullcontext())
+        him.ask = lambda question: self.said.append(question) or answer
+        self.addCleanup(common.waiting.clear)
+        self.addCleanup(common.offers.clear)
+        common.waiting.clear()
+        common.offers.clear()
+        return him
+
+    def test_a_no_ends_what_he_offers(self):
+        """The unfinished website was asked about at nine starts, and nine times he said no."""
+        for answer, no, did, kept, goes in ((True, False, ["yes"], 0, []), (False, True, ["no"], 0, []), (False, False, [], 1, []), ("No, open Chrome.", False, ["no"], 0, ["open Chrome."]), ("What time is it?", False, [], 1, ["What time is it?"])):
+            him, done = self._him(answer, no), []
+            common.later("Shall I go on, sir?", lambda: done.append("yes"), lambda: done.append("no"))
+            him.tell_news()
+            self.assertEqual((done, len(common.offers), self.went), (did, kept, goes), answer)
+
+    def test_news_waits_for_the_end_of_a_game(self):
+        him, playing = self._him(False), []
+        him.must_stop = lambda: bool(playing)
+
+        def cut(text):
+            him.hushed = True
+            playing.append(1)
+        him.say, heard = cut, []
+        common.later("Your timer is over, sir.", None, lambda: heard.append(1))
+        him.tell_news()
+        self.assertEqual((len(common.waiting), heard), (1, []))
+        playing.clear()
+        him.say = self.said.append
+        common.later(lambda: "")  # it was taken away while it waited
+        him.tell_news()
+        self.assertEqual((self.said, common.waiting, heard), (["Your timer is over, sir."], [], [1]))
+
+    def test_an_offer_that_breaks_is_said(self):
+        him = self._him(True)
+        common.later("Shall I, sir?", lambda: 1 / 0)
+        with unittest.mock.patch("traceback.print_exc"):
+            him.tell_news()
+        self.assertIn("Something went wrong", self.said[-1])
+
+    def test_an_offer_stays_when_it_cannot_be_done_now(self):
+        him = self._him(True)
+        common.offers.append(("Shall I, sir?", unittest.mock.Mock(side_effect=common.No("Docker isn't running, sir."))))
+        self.assertRaises(common.No, him.accept)
+        self.assertEqual(len(common.offers), 1)
+
+    def test_what_he_did_last(self):
+        him = self._him(True)
+        him.hands = unittest.mock.Mock(recent=[(1, "app.close", "spotify", True), (2, "self.status", "", True)])
+        self.assertIn("The last thing was to close", him.report())
+        him.hands.recent = []
+        self.assertEqual(him.report(), "Nothing at the moment, sir.")
+
+    def test_an_unfinished_website(self):
+        from workshop import build
+        jobs, went = tempfile.mkdtemp(), []
+        common.write_json(f"{jobs}/rose-hotel/steps.json", {"kind": "site", "said": "a hotel", "steps": [{"do": "frame", "done": True}, {"do": "page"}]})
+        common.write_json(f"{jobs}/old/steps.json", {"kind": "site", "said": "done", "steps": [{"do": "page", "done": True}]})
+        self._him(False)
+        with unittest.mock.patch.multiple(build, JOBS=jobs, GO_ON=f"{jobs}/go_on", folders=lambda: {"garage": "/g"}, _start=went.append, _kept=lambda name: name, _free=lambda: None, _asked_of={"name": "", "at": 0.0}), unittest.mock.patch.dict(files.heard, text="No."):
+            build.unfinished()
+            text, yes, then = common.waiting.pop()
+            self.assertFalse(build.spoken_of())
+            self.assertIn("rose hotel website isn't finished", text())
+            self.assertTrue(build.spoken_of())
+            yes()
+            then()
+            build.unfinished()
+            self.assertEqual((common.waiting, went), ([], ["rose-hotel"]))
+            build.go_on("")  # he can still take it up again
+            self.assertEqual(went, ["rose-hotel"] * 2)
+            files.heard["text"] = "delete the garage website"
+            self.assertRaisesRegex(common.No, "isn't an unfinished", build.drop, "")
+            files.heard["text"] = "delete the bakery website"
+            self.assertRaisesRegex(common.No, "no unfinished website called bakery", build.drop, "bakery")
+            files.heard["text"] = "just delete it"
+            with unittest.mock.patch.object(build, "run", lambda *parts, **_: went.append(parts) or (True, "")):
+                self.assertIn("in the trash", build.drop(""))
+            self.assertEqual(went[-1], ("gio", "trash", f"{jobs}/rose-hotel"))
+        self.assertEqual(build._spoken("Pi ended by itself: node:internal/modules:1 throw err; Error: no at async x (/home/a/b.js:3)"), "Pi ended by itself")
+        self.assertEqual(build._spoken("(node:1)"), "something in it broke")
+
+    def test_which_unfinished_website_he_means(self):
+        """Several orders in one sentence: the name that belongs to this one counts, not the first name in it."""
+        from workshop import build
+        with unittest.mock.patch.multiple(build, _half=lambda: ["bakery", "rose-hotel"], folders=lambda: {"garage": "/g"}, _asked_of={"name": "", "at": 0.0}), unittest.mock.patch.dict(files.heard, text="delete the rose hotel website and go on with the bakery"):
+            self.assertEqual((build._which_half("rose hotel"), build._which_half("the hotel"), build._which_half("the bakery website")), ("rose-hotel", "rose-hotel", "bakery"))
+            files.heard["text"] = "delete the palace website and go on with the bakery"
+            self.assertRaisesRegex(common.No, "called palace", build._which_half, "palace")  # never the other one he named
+            files.heard["text"] = "close the garage and go on with the bakery website"
+            self.assertEqual((build._which_half("bakery"), build._which_half("")), ("bakery", "bakery"))
+            files.heard["text"] = "delete the garage website"
+            self.assertRaisesRegex(common.No, "garage isn't an unfinished", build._which_half, "garage")
+            files.heard["text"] = "delete the unfinished website"
+            self.assertRaisesRegex(common.No, "Which one, sir: bakery and rose hotel", build._which_half, "")
+
+    def test_he_hears_of_an_unfinished_website_only_then(self):
+        him = mind.Mind(Hands(), lambda q: True, learned=os.path.join(tempfile.mkdtemp(), "examples.yaml"))
+        for text, hears in (("continue the unfinished website", True), ("finish the website", True), ("make a new website for a bakery", False), ("finish this song", False), ("drop a new website idea", False)):
+            self.assertEqual("build.drop" not in him._hidden(text), hears, text)
+
+    def test_two_timers_of_ten_minutes_are_two(self):
+        self.addCleanup(clock._timers.clear)
+        with unittest.mock.patch.object(clock.threading, "Timer"), unittest.mock.patch.dict(files.heard, text="cancel the ten minute timer"):
+            for what in ("ten minutes", "5 minutes", "ten minutes"):
+                clock.timer(what)
+            self.assertEqual((len(clock._timers), len(common.read_json(clock._TIMERS, []))), (3, 3))
+            files.heard["text"] = "cancel the five minute timer"
+            self.assertIn("5 minutes is off", clock.cancel())
+            files.heard["text"] = "stop both timers"
+            self.assertIn("timers of", clock.cancel())
+            self.assertRaises(common.No, clock.cancel)
+        clock._timers.update({time.time() - 1: "ten minutes", time.time() - 7200: "an hour"})
+        now, late = [clock._rung(end) for end in clock._timers]
+        self.assertTrue("is over" in now and "was over at" in late)  # a game kept the second one back
+        self.assertFalse(clock._rung(1.0))  # stopped meanwhile
+
+    def test_a_reminder_stays_until_he_has_heard_it(self):
+        bank, tea = {"at": time.time() - 7200, "text": "call the bank"}, {"at": time.time() + 7200, "text": "tea"}
+        common.write_json(clock._FILE, [bank, tea])
+        self.assertIn("A reminder for", clock._reminded(bank))
+        clock._heard(bank)
+        self.assertEqual((common.read_json(clock._FILE, []), clock._reminded(bank)), ([tea], ""))
+        self.assertRaisesRegex(common.No, "only this one, sir: tea", clock.forget, "the dentist")  # it was deleted, because it was the only one
+        self.assertRaises(common.No, clock.forget, f"the one at {time.strftime('%H:%M', time.localtime(tea['at'] + 3600))}")
+        self.assertIn("tea", clock.forget("the reminder"))
+        common.write_json(clock._FILE, [tomorrow := {"at": clock.when("at 19:00")[0] + 43200, "text": "wake up"}])
+        other = datetime.date.today() + datetime.timedelta(days=5)
+        self.assertRaises(common.No, clock.forget, f"the one on {other.strftime('%A')} at 19:00")
+        self.assertIn(tomorrow["text"], clock.forget("the one at 19:00"))  # seven is seven, when he names no day
+        self.assertEqual(common.read_json(clock._FILE, [1]), [])
+
+    def test_how_loud(self):
+        from body import music
+        for what, said, right in (("40", "volume forty", "0.40"), ("up by 20", "", "0.20+"), ("20", "turn it up by twenty", "0.20+"), ("down 15", "", "0.15-"), ("up to 50", "", "0.50"), ("louder", "", "0.10+"), ("lower", "", "0.10-"), ("180", "", "1.00"), ("up to 50", "play Stand By Me and turn it up to 50", "0.50"), ("", "", "")):
+            with unittest.mock.patch.dict(files.heard, text=said):
+                self.assertEqual(music._level(what), right, what or said)
+
+    def test_pause_never_starts_a_video(self):
+        from body import music
+        for now, said, went in (("Paused", "pause the video", []), ("Playing", "pause the video", ["pause"]), ("Paused", "play the video", ["play"]), ("Paused", "unpause it", ["play"])):
+            state, keys = [now], []
+
+            def run(*parts, **_):
+                if parts[-1] == "status":
+                    return True, state[0]
+                keys.append(parts[-1])
+                state[0] = {"pause": "Paused", "play": "Playing"}[parts[-1]]
+                return True, ""
+            with unittest.mock.patch.multiple(music, _chrome_player=lambda: "chrome", run=run), unittest.mock.patch.dict(files.heard, text=said):
+                self.assertEqual((bool(music.video_pause()), keys), (not went, went), said)
+
+    def test_a_video_about_chess_is_not_the_site(self):
+        from body import apps
+        for title, name, right in (("How to win at chess.com - YouTube", "chess.com", False), ("Play Chess Online - Chess.com", "chess.com", True), ("lofi hip hop - YouTube", "youtube", True), ("youtube - Google Search", "youtube", False), ("Inbox (3) - Gmail", "gmail", True)):
+            self.assertEqual(apps.is_site({"app": "google-chrome", "title": f"{title} - Google Chrome"}, name), right, title)
+
+    def test_a_stop_needs_no_window(self):
+        """29 December: a game came to the front, and the project went on running."""
+        from body import vscode
+        runs, told = ["12"], []
+
+        def kill(group, sign):
+            told.append((group, sign))
+            runs.clear()
+        with unittest.mock.patch.multiple(vscode, shells=lambda p="": ["11"], runs=lambda s: list(runs), press=unittest.mock.Mock(side_effect=common.No("The window isn't in front, sir.")),
+                                          read=lambda path: "11 (my (odd) bash) S 1 11 11 34816 99 0 0" if path.endswith("stat") else "node"), unittest.mock.patch.object(vscode.os, "killpg", kill):
+            self.assertEqual(vscode.interrupt(1, "shop"), "")
+        self.assertEqual(told, [(99, 2)])
+        with unittest.mock.patch.object(vscode, "read", lambda path: "11 (bash) S 1 11 11 34816 11 0"), unittest.mock.patch.object(vscode.os, "killpg", lambda *_: self.fail("the shell itself")):
+            vscode._signal("11")
+
+    def test_the_newest_node_is_found(self):
+        """31 December: started at login he had Node 20, and Pi needs 22."""
+        home = tempfile.mkdtemp()
+        for version in ("v9.11.2", "v24.22.2", "v20.1.0"):
+            os.makedirs(f"{home}/.nvm/versions/node/{version}/bin")
+            common.write(f"{home}/.nvm/versions/node/{version}/bin/node", "")
+        with unittest.mock.patch.object(common, "HOME", home), unittest.mock.patch.dict(os.environ, PATH="/usr/bin"):
+            for _ in range(2):
+                common.with_node()
+                self.assertEqual(os.environ["PATH"], f"{home}/.nvm/versions/node/v24.22.2/bin:/usr/bin")
+
+    def test_an_action_that_breaks_is_no_success(self):
+        from body import hands
+        him = object.__new__(hands.Hands)
+        him.recent = []
+        with unittest.mock.patch.dict(common.DO, {"time": lambda what: 1 / 0}):
+            self.assertFalse(him.do("time", "")[0])
+        self.assertEqual([r[1:] for r in him.recent], [("time", "", False)])
 
 
 class PopupTest(unittest.TestCase):

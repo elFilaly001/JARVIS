@@ -9,9 +9,9 @@ import time
 
 from . import updates
 from . import files
-from .common import HOME, No, asks, busy, does, listed, log, read, run, size
+from .common import HOME, No, asks, busy, does, later, listed, log, read, run, size
 
-_POWER = {"sleep": "suspend", "restart": "reboot", "shutdown": "poweroff"}
+_POWER, _CALLED = {"sleep": "suspend", "restart": "reboot", "shutdown": "poweroff"}, {"sleep": "go to sleep", "restart": "restart", "shutdown": "shut down"}
 _NAMES = {"code": "VS Code", "claude-desktop": "Claude", "llama-server": "my own model", "ollama": "Ollama", "steamwebhelper": "Steam", "cosmic-comp": "the desktop", "chrome": "Chrome", "node": "Node", "java": "Java"}
 
 
@@ -44,6 +44,8 @@ def _switch(what):
             worked, why = run("systemctl", "--no-ask-password", _POWER[what], seconds=30)
             if not worked:
                 log(f"POWER {what} refused: {why[:200]}")
+                if "timed out" not in why:  # that one is only slow
+                    later(f"The computer didn't {_CALLED[what]}, sir.{' Another program holds it back.' if 'inhibit' in why.lower() else ' The reason is in my log.'}")  # he had said "Shutting down, sir."
         threading.Thread(target=later_, daemon=True).start()
         return {"sleep": "Good night, sir.", "restart": "Restarting the computer, sir.", "shutdown": "Shutting down, sir."}[what]
     return go

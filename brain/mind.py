@@ -209,6 +209,14 @@ def _order(action, what):
     return " ".join(said.replace("{}", name).split()).rstrip(" :")
 
 
+def told(action, what):
+    """What was done, when he asks for it: "close Spotify". What he dictated or searched isn't kept, so that is told without it."""
+    said = SPOKEN.get(action, "")
+    if said and ("{}" not in said or what or action in _NO_NAME):
+        return _order(action, what)
+    return re.sub(r"\b(?:him|his|he)\b", lambda m: {"him": "you", "his": "your", "he": "you"}[m[0]], _short(action))
+
+
 def _orders(steps):
     """Several of them: "close Spotify, Steam and Discord, then lock the screen"."""
     said = []
@@ -300,7 +308,7 @@ _QUESTION = re.compile(r"\?|\b(?:what|what's|why|how|who|who's|where|which|when|
 _TWISTED = re.compile(r"\b(?:if|in case|unless|when|whenever|once|until|till|after|before|except|but|else|otherwise|instead|later|one day|some ?day|tonight|tomorrow|twice|times|don'?t|not|never mind|i mean)\b|\w\W+no\b"
                       r"|\b(?:in|at|for) (?:an? |half (?:an? )?|the )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|hour|minute|morning|evening|noon|midnight)\b", re.I)
 _WHICH = re.compile(r"\b(?:first|second|third|last|other) one\b", re.I)  # "close the first one": he took the last one, and was 100% sure of it (30 December)
-BOUND = {"there", "fault", "flaw", "reset", "wish"}  # what belongs to a window or to what was just said, and what deletes: of these he hears only then, also while he thinks
+BOUND = {"there", "fault", "flaw", "reset", "job", "wish"}  # what belongs to a window or to what was just said, and what deletes: of these he hears only then, also while he thinks
 LEARNS = ("self.learn", "self.guide")  # both can ask him back what he would like to learn
 LATER = {"timer.set", "remind.set", "routine.keep"}  # what is done now for another moment
 BUILDS = {"build.site", "build.add", "build.form", "build.crud"}  # what gets a plan first
@@ -444,7 +452,7 @@ SPOKEN = {  # how an order sounds in a question, where its description in action
     "chess.review": "go through your last chess game", "chess.scan": "look for what goes wrong most often in your chess games", "chess.move": "play {}", "pc.disk": "say what takes the space on the disk", "pc.sleep": "put the computer to sleep", "pc.restart": "restart the computer", "pc.shutdown": "turn the computer off", "update.app": "update {}", "update.full": "update the whole system fully",
     "timer.set": "set a timer for {}", "remind.set": "remind you: {}", "remind.cancel": "take away the reminder {}", "calc": "work out {}", "screen.look": "look at the window in front", "screen.click": "click on {}", "screen.scroll": "scroll {}", "memory.keep": "remember this: {}", "memory.forget": "forget {}", "memory.taste": "remember your taste: {}",
     "self.learn": "study {}", "self.guide": "help you find out what you would like to learn", "self.learned": "say what I learned", "self.update": "look if what I learned is out of date", "self.status": "say what I am doing", "self.sleep": "stop listening for a while", "self.restart": "restart myself", "self.voice": "change my voice: {}", "self.accept": "do what I offered", "self.myvoice": "learn your voice",
-    "build.stop": "stop what I am building", "build.show": "show the lines that would change", "build.site": "make a new website: {}", "build.backend": "make a back end: {}", "build.crud": "write the back end code for {}", "build.form": "add a form: {}", "build.add": "add {}",
+    "build.stop": "stop what I am building", "build.show": "show the lines that would change", "build.site": "make a new website: {}", "build.backend": "make a back end: {}", "build.crud": "write the back end code for {}", "build.form": "add a form: {}", "build.add": "add {}", "build.continue": "go on with the unfinished website {}", "build.drop": "throw away the unfinished website {}",
     "routine.keep": "keep the short order {}", "routine.forget": "forget the short order {}", "focus.on": "turn focus mode on", "focus.is": "say whether focus mode is on", "focus.off": "turn focus mode off", "endpoint.test": "test {}", "flaws.find": "look for flaws in {}", "flaws.more": "say more about the flaw", "panel.back": "show the last results again"}
 _NO_NAME = {"current": "the window in front", "music.play": "the music", "file.read": "the open file", "tab.close": "", "endpoint.test": "the endpoint", "screen.click": "it"}  # what stands there when he named nothing
 ALSO = {"terminal.error": "check problem backend frontend", "self.learn": "teach yourself", "self.guide": "start study teach better idea choose", "pc.health": "vram", "music.play": "start", "volume": "loud quiet hear", "music.louder": "volume up hear", "music.quieter": "volume down loud"}  # other words for an order; not in actions.yaml, because that is part of the prompt

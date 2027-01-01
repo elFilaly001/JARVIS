@@ -1,8 +1,10 @@
 """Games and downloads of Steam, from Steam's own files: only names and numbers are used, never a command that stands there."""
 import glob
 import re
+import threading
 
-from .common import HOME, No, does, launch, listed, read
+from . import windows
+from .common import HOME, No, does, later, launch, listed, read, until
 
 _ROOT = f"{HOME}/.local/share/Steam"
 _PAUSED, _LOADING = 512, 256 | 1024 | 1048576 | 2097152 | 4194304
@@ -37,7 +39,15 @@ def start(name):
     if name not in (known := games()):
         raise No(f"{name or 'That game'} isn't in your Steam library here, sir.")
     launch("steam", f"steam://rungameid/{known[name]}")
+    threading.Thread(target=_came, args=(name,), daemon=True).start()
     return f"{name} is starting. I'll be quiet while you play."
+
+
+def _came(name):
+    """Looks whether a game came. Steam asks things sometimes, or brings an update first, and then nothing happens on the screen."""
+    from workshop import game  # noqa: PLC0415  (the workshop needs the body first)
+    if not until(game.game_running, 180, 3):
+        later(f"{name} isn't running yet, sir. Steam may be asking you something.")
 
 
 @does("game.download")
@@ -53,6 +63,8 @@ def download(name):
 def page(what):
     known = next((p for p in _PAGES if p in what.lower()), "library")
     launch("steam", f"steam://{_PAGES[known]}")
+    if not windows.show("steam", 30):
+        raise No("Steam didn't come to the front, sir.")
     return ""
 
 

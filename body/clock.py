@@ -1,4 +1,4 @@
-"""Timers, reminders, the time, and sums. A reminder survives a restart, a timer doesn't."""
+"""Timers, reminders, the time, and sums. Both stand in a file until he has heard them: a restart, or a computer that is turned off during a game, loses none."""
 import ast
 import datetime
 import operator
@@ -12,9 +12,11 @@ from brain import days
 from . import files
 from .common import No, STATE, does, later, listed, number, read_json, write_json
 
-_timers = {}  # {name: when it ends}
+_timers = {}  # {when it ends: what he calls it}. Two of ten minutes are two
 _half = {}  # the reminder of which he said only the hour, or only what for
-_FILE = f"{STATE}/reminders.json"
+_FILE, _TIMERS = f"{STATE}/reminders.json", f"{STATE}/timers.json"
+_due = []  # the reminders that wait to be said
+LATE = 120  # seconds after which he says for which hour it was: a game can keep it back for hours
 _WORDS = {w: str(n) for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 _WORDS |= {w: str(n * 10) for n, w in enumerate("twenty thirty forty fifty sixty".split(), 2)} | {"half an": "0.5", "an": "1", "a": "1", "quarter of an": "0.25"}
 _UNITS = {"h": 3600, "m": 60, "s": 1, "d": 86400}
@@ -40,30 +42,44 @@ def timer(what):
     length = seconds(what) or (round(when(what)[0] - time.time()) if re.search(r"\bat\b|clock", what, re.I) and when(what)[0] else number(what, 0) * 60)  # "a timer for ten o'clock"
     if not 1 <= length <= 86400:
         raise No("For how long, sir?")
-    name = said(length)
-    end = _timers[name] = time.time() + length
+    _set(time.time() + length, said(length))
+    return f"{said(length)}, sir."
 
-    def ring():
-        if _timers.get(name) == end:
-            del _timers[name]
-            later(f"Your timer of {name} is over, sir.")
-    t = threading.Timer(length, ring)
+
+def _set(end, name):
+    _timers[end] = name
+    write_json(_TIMERS, list(_timers.items()))
+    t = threading.Timer(max(0, end - time.time()), lambda: later(lambda: _rung(end), None, lambda: _off(end)))
     t.daemon = True
     t.start()
-    return f"{name}, sir."
+
+
+def _rung(end):
+    """What he says when it is over; "" = it was stopped meanwhile."""
+    name = _timers.get(end)
+    return name and (f"Your timer of {name} is over, sir." if time.time() - end < LATE else f"Your timer of {name} was over at {_clock(end)}, sir.")
+
+
+def _off(end):
+    _timers.pop(end, None)
+    write_json(_TIMERS, list(_timers.items()))
 
 
 @does("timer.cancel")
 def cancel(_=""):
     if not _timers:
         raise No("No timer is running, sir.")
-    name = max(_timers, key=_timers.get) if len(_timers) == 1 else list(_timers)[-1]
-    del _timers[name]
-    return f"The timer of {name} is off, sir."
+    text = files.heard["text"]
+    every = list(_timers) if re.search(r"\b(?:all|both|every|timers)\b", text, re.I) else []
+    fits = every or [end for end, name in _timers.items() if seconds(text) and name == said(seconds(text))] or list(_timers)[-1:]  # the one he names, else the one he set last
+    names = [_timers[end] for end in fits]
+    for end in fits:
+        _off(end)
+    return f"The timer{'s' * (len(names) > 1)} of {listed(names)} {'are' if len(names) > 1 else 'is'} off, sir."
 
 
 def timers():
-    return [f"{name}, {said(round(end - time.time()))} left" for name, end in _timers.items()]
+    return [f"{name}, {said(round(end - time.time()))} left" for end, name in _timers.items() if end > time.time()]
 
 
 # ---- reminders ----
@@ -140,24 +156,38 @@ def reminders(_=""):
 @does("remind.cancel")
 def forget(what):
     rows = read_json(_FILE, [])
-    words = set(re.findall(r"\w{3,}", what.lower())) - {"the", "reminder", "about"}
-    fits = rows if len(rows) == 1 or "all" in words else [r for r in rows if words & set(re.findall(r"\w{3,}", r["text"].lower()))]
+    if not rows:
+        raise No("There are no reminders, sir.")
+    words = set(re.findall(r"\w{3,}", what.lower())) - {"the", "reminder", "reminders", "about", "that", "this", "one", "last", "current", "for", "next", "first", "only", "today"}
+    at = when(what)[0]  # "the one at seven"
+    fits = rows if "all" in words or not words and not at and len(rows) == 1 else [r for r in rows if at and abs(r["at"] - at) < 60] or [r for r in rows if at and not days.named(what) and min((r["at"] - at) % 43200, (at - r["at"]) % 43200) < 60] or [r for r in rows if words & set(re.findall(r"\w{3,}", r["text"].lower()))]
     if not fits or len(fits) > 1 and "all" not in words:
-        raise No(f"Which one, sir: {listed(r['text'] for r in rows[:5])}?" if rows else "There are no reminders, sir.")
+        raise No(f"{'Which one, sir' if len(rows) > 1 else 'I have only this one, sir'}: {listed(r['text'] for r in rows[:5])}{'?' if len(rows) > 1 else '.'}")
     write_json(_FILE, [r for r in rows if r not in fits])
-    return ""
+    return f"I took {'it' if len(fits) == 1 else 'them'} off the list, sir: {listed(r['text'] for r in fits[:5])}."  # nothing of it can be seen, so he says what is gone
+
+
+def _reminded(r):
+    """What he says; "" = it was taken away while it waited. It stays in the file until he has heard it."""
+    if r not in read_json(_FILE, []):
+        return ""
+    return f"A reminder, sir: {r['text']}." if time.time() - r["at"] < LATE else f"A reminder for {_clock(r['at'])}, sir: {r['text']}."
+
+
+def _heard(r):
+    write_json(_FILE, [x for x in read_json(_FILE, []) if x != r])
 
 
 def watch():
-    """Says what is due, for as long as Jarvis runs."""
-    first = True
+    """Says what is due, for as long as Jarvis runs. First the timers from before a restart; what was over more than half a day ago means nothing any more."""
+    for end, name in read_json(_TIMERS, []):
+        if end > time.time() - 43200:
+            _set(end, name)
     while True:
-        rows, now = read_json(_FILE, []), time.time()
-        if due := [r for r in rows if r["at"] <= now]:
-            write_json(_FILE, [r for r in rows if r["at"] > now])
-            for r in due:
-                later(f"{'While I was off you missed: ' if first and now - r['at'] > 120 else 'A reminder, sir: '}{r['text']}.")
-        first = False
+        for r in read_json(_FILE, []):
+            if r["at"] <= time.time() and r not in _due:
+                _due.append(r)
+                later(lambda r=r: _reminded(r), None, lambda r=r: _heard(r))
         time.sleep(5)
 
 

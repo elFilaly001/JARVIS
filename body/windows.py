@@ -3,12 +3,13 @@
 Titles and app ids only; what is IN a window is never read here. The terminal is never closed: he may run in it.
 """
 import struct
+import time
 
 from .common import No, SETTINGS, does, flat, projects, until
 from .wayland import Client, read_text, read_uint, uint
 
 _LIST, _INFO, _MANAGER = "ext_foreign_toplevel_list_v1", "zcosmic_toplevel_info_v1", "zcosmic_toplevel_manager_v1"
-_MINIMIZED, _ACTIVE = 1, 2
+_MAXIMIZED, _MINIMIZED, _ACTIVE = 0, 1, 2
 CLOSE, ACTIVATE, MAXIMIZE, UNMAXIMIZE, MINIMIZE, UNMINIMIZE = 1, 2, 3, 4, 5, 6
 _before = {}  # the window that was in front before he changed it
 
@@ -49,7 +50,7 @@ class _List:
             window = self.by_id[self.states[obj]]
             if op == 8:
                 states = struct.unpack_from(f"<{read_uint(payload) // 4}I", payload, 4)
-                window["active"], window["minimized"] = _ACTIVE in states, _MINIMIZED in states
+                window["active"], window["minimized"], window["maximized"] = _ACTIVE in states, _MINIMIZED in states, _MAXIMIZED in states
             elif op == 9:
                 window["geom"] = struct.unpack_from("<4i", payload, 4)  # x, y, width, height
 
@@ -108,6 +109,11 @@ def bring(test):
     return until(lambda: (now := front()) and test(now) and now, 1.5, 0.05) or None if found else None
 
 
+def show(app, seconds=15):
+    """A window of this app in front, waited for when it is still starting: what was sent to an app that is open stays behind the others. That window, or None."""
+    return until(lambda: bring(lambda w: is_app(w, app)), seconds, 0.3)
+
+
 def is_app(window, app):
     """Is this a window of that app of his (a name from the settings)?"""
     row = SETTINGS["apps"].get(app) or {}
@@ -161,6 +167,10 @@ def close(name="current"):
     if len(fits) > 1 and not w["active"] and name not in SETTINGS["apps"]:
         raise No(f"{name} is open in {len(fits)} windows, sir. Go to the one you mean, then say close this window.")
 
+    if is_app(w, "vscode"):  # its terminals go with it: that is no project that fell over
+        from . import vscode
+        vscode.ended["at"] = time.time()
+
     def act(ask, items):
         for item in items:
             if (item["app"], item["title"]) == (w["app"], w["title"]):
@@ -181,6 +191,13 @@ def _resize(what, name):
     windows(act)
     if not found:
         raise No(f"{name or 'That window'} isn't open, sir.")
+    state = "minimized" if what == MINIMIZE else "maximized"
+
+    def done():
+        mine = [w for w in every() if w["app"] == found[0]["app"]]
+        return any(w.get(state) for w in mine if len(mine) == 1 or w["title"] == found[0]["title"])  # a title can change meanwhile
+    if not until(done, 2):
+        raise No("The window stayed as it is, sir.")
     return ""
 
 

@@ -195,7 +195,8 @@ def open_file(what):
     project = next((n for n, f in projects().items() if path.startswith(f + "/")), "")
     if project and vscode.windows_of(project):
         vscode.open_project(project)
-    vscode.show(path)
+    if not vscode.show(path):
+        raise No(f"{os.path.basename(path)} didn't come to the front, sir.")
     return ""
 
 

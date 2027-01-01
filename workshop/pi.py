@@ -107,7 +107,7 @@ class Step:
                     continue
                 kind = record.get("type")
                 if kind == "closed":
-                    self.why = self.why or "Pi ended by itself: " + b" ".join(noise).decode("utf-8", "replace")[-300:]
+                    self.why = self.why or "Pi ended by itself: " + b" ".join(n for n in noise if not n.lstrip().startswith(b"at ")).decode("utf-8", "replace")[-300:]  # without the stack: what went wrong stands above it
                     break
                 if kind == "response" and not record.get("success"):
                     self.stop(f"Pi refused the order: {record.get('error')}")

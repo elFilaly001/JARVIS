@@ -1,17 +1,25 @@
 """Apps, websites, searches, Chrome's tabs and profiles. Only names from settings.yaml; an address is never made from what was said, but for a search."""
 import re
 import shlex
+import threading
 import time
 import urllib.parse
 
-from . import keys, windows
-from .common import HOME, No, SETTINGS, does, flat, launch, number, listed, read_json, run, until
+from . import keys, vscode, windows
+from .common import HOME, No, SETTINGS, does, flat, later, launch, number, listed, read_json, run, until
 
 APPS = SETTINGS["apps"]
 
 
 def _chrome(*what):
+    """Opens it and looks: a new page can stay behind the window he looks at, and then "open Chess.com" was called done three times (30 December)."""
+    mine = lambda w: windows.is_app(w, "chrome")
+    before = {w["title"] for w in windows.every() if mine(w)}
+    new = lambda w: mine(w) and w["title"] not in before
     launch(*shlex.split(APPS["chrome"]["open"]), *what)
+    until(lambda: any(map(new, windows.every())), 4 if before else 15, 0.2)
+    if not ((now := windows.front()) and new(now)) and not windows.bring(new) and not mine(windows.front()) and not windows.bring(mine):
+        raise No("Chrome didn't come to the front, sir.")
 
 
 _closed = {}  # {app: when he closed it}
@@ -22,7 +30,14 @@ def open_app(name):
     if windows.bring(lambda w: windows.is_app(w, name)):  # open already: that window
         return ""
     launch(*shlex.split(APPS[name]["open"]))
+    threading.Thread(target=_came, args=(name,), daemon=True).start()
     return ""
+
+
+def _came(name):
+    """Looks whether its window came. In the background: most take a second or two, Steam half a minute."""
+    if not until(lambda: any(windows.is_app(w, name) for w in windows.every()), 60, 1):
+        later(f"No window of {SETTINGS['say'].get(name, name)} has come yet, sir.")
 
 
 @does("window.new")
@@ -48,6 +63,8 @@ def close_app(name):
         if not any(windows.is_app(w, name) for w in windows.every()):
             raise No(f"{SETTINGS['say'].get(name, name)} has no window open, sir.")
         return windows.close(name)
+    if name == "vscode":  # its terminals go with it: that is no project that fell over
+        vscode.ended["at"] = time.time()
     parts = shlex.split(row["close"])
     worked, _ = run(*parts)
     if not worked and time.time() - _closed.get(name, 0) < 60:
@@ -62,10 +79,8 @@ def close_app(name):
 
 @does("site.open")
 def open_site(name):
-    if any(shows(w, name) for w in windows.every()):
-        windows.bring(lambda w: shows(w, name))
-        return ""
-    _chrome(SETTINGS["sites"][name])
+    if not windows.bring(lambda w: is_site(w, name)):
+        _chrome(SETTINGS["sites"][name])
     return ""
 
 
@@ -79,18 +94,21 @@ def search(what):
 
 # ---- tabs ----
 _END = re.compile(r"\s+[-\u2013\u2014]\s+Google Chrome(?:\s+[-\u2013\u2014(].*)?$")
-_TITLES = {"twitter": re.compile(r"(?:^|/ )X$"), "google": re.compile(r"^Google$")}  # sites whose title doesn't hold their name
+_TITLES = {"twitter": re.compile(r"(?:^|/ )X$"), "google": re.compile(r"^Google$"), "chess.com": keys.CHESS[1], "reddit": re.compile(r"(?:^|\W)reddit$|^reddit - |: r/\w+$", re.I)}  # sites whose title doesn't end with their name
 
 
 def page(window):
     return _END.sub("", window["title"]).strip()
 
 
+def is_site(window, name):
+    """Is this a Chrome window with that site in front? The END of its title counts: a video about chess is not Chess.com."""
+    return windows.is_app(window, "chrome") and bool((_TITLES.get(name) or re.compile(rf"(?:^|\W){re.escape(name)}$", re.I)).search(page(window)))
+
+
 def shows(window, name):
-    """Is this a Chrome window with that page in front?"""
-    if not windows.is_app(window, "chrome"):
-        return False
-    return bool(_TITLES[name].search(page(window))) if name in _TITLES else flat(name).removesuffix("com") in flat(page(window))
+    """Is this a Chrome window with that page in front? For a tab: some words of its title are enough."""
+    return is_site(window, name) if name in _TITLES else windows.is_app(window, "chrome") and flat(name) in flat(page(window))
 
 
 def _chrome_front():
@@ -176,17 +194,19 @@ def new_tab(_=""):
     return ""
 
 
-def _plain_key(key):
+def _plain_key(key, nothing):
     def do(_=""):
-        _chrome_front()
-        keys.send(key)
+        with keys.keyboard():
+            before = _chrome_front()["title"]
+            if _step(key, before, 1.5) == before:
+                raise No(nothing)
         return ""
     return do
 
 
-does("tab.next")(_plain_key("next_tab"))
-does("tab.previous")(_plain_key("previous_tab"))
-does("tab.reopen")(_plain_key("reopen_tab"))
+does("tab.next")(_plain_key("next_tab", "I see no other tab, sir, or it has the same name."))
+does("tab.previous")(_plain_key("previous_tab", "I see no other tab, sir, or it has the same name."))
+does("tab.reopen")(_plain_key("reopen_tab", "No tab came back, sir."))
 
 
 @does("chrome.profile")

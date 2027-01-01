@@ -5,8 +5,10 @@
     raise No("why not")          it was not done, and this is what is said
     later("...")                 something to say when he is free: a timer, a build that is finished
     later("Shall I ...?", yes)   the same with a question: yes() is done after his yes, now or later ("yes, bring it over")
+    later(text, yes, then)       then() = when he has heard it; with a question, when he said no to it. A text that is a function is made when it is said: "" = not any more
 """
 import difflib
+import glob
 import json
 import os
 import re
@@ -28,7 +30,7 @@ with open(os.path.join(ROOT, "brain", "settings.yaml"), encoding="utf-8") as _f:
 
 DO, QUESTION = {}, {}
 making = []  # the website that is being built: it has a name already, but no folder in Documents yet
-waiting = []  # what `later` keeps: (text, what a yes does or None)
+waiting = []  # what `later` keeps: (text, what a yes does or None), and behind it what happens then, when there is something
 offers = []  # questions of `later` that got no yes yet: the newest one can still be accepted
 busy = {}  # what runs in the background: {name: what he says about it}
 BEFORE = "\n\nWhat you two had said before that (to know who and what he means; what he wished for this same thing there counts too):\n"  # stands behind his words for who plans something, when he points at the talk: "build him a site for it"
@@ -53,8 +55,8 @@ def asks(*actions):
     return keep
 
 
-def later(text, yes=None):
-    waiting.append((text, yes))
+def later(text, yes=None, then=None):
+    waiting.append((text, yes, then) if then else (text, yes))
 
 
 def behind(name, saying, work):
@@ -124,6 +126,19 @@ def run(*parts, seconds=10, **more):
     except (OSError, subprocess.SubprocessError) as problem:
         return False, str(problem)
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
+
+
+def newest_node():
+    """The folder of the newest Node that nvm has, or "". By its number: as a text v9 is more than v24."""
+    found = glob.glob(f"{HOME}/.nvm/versions/node/v*/bin/node")
+    return os.path.dirname(max(found, key=lambda p: [int(n) for n in re.findall(r"\d+", p.split("/")[-3])], default=""))
+
+
+def with_node():
+    """Started at login he knows only the Node of the system: nvm stands in ~/.bashrc, and nobody has read that. On 31 December the workshop died of it, because Pi needs a newer one. What he starts gets the same one as his terminals."""
+    path = os.environ.get("PATH", "")
+    if "/.nvm/versions/node/" not in path and (folder := newest_node()):
+        os.environ["PATH"] = f"{folder}:{path}"
 
 
 def launch(*parts):

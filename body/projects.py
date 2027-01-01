@@ -77,7 +77,9 @@ def address(folder):
 # ---- opening and showing ----
 @does("project.open")
 def open_project(name):
-    vscode.open_project(pick(name)[0])
+    vscode.open_project(name := pick(name)[0])
+    if not until(lambda: vscode.windows_of(name), 25, 0.3):
+        raise No(f"The window of {name} didn't open, sir.")
     return ""
 
 
@@ -183,8 +185,8 @@ def start(name):
         from . import phone
         return phone.start(name)
     done, base = [], docker_of(folder, there)
-    if base:
-        done.append(_containers_up(base, name))
+    if base and (up := _containers_up(base, name)):  # "" = they were up already: then nothing was started here
+        done.append(up)
     for kind in ("back", "front"):
         if kind not in there or there.get("back") == there[kind] and kind == "front":
             continue
@@ -192,8 +194,11 @@ def start(name):
             continue
         vscode.type_line(LINES[kind], there[kind], name)
         done.append(kind)
+        _started[name] = time.time()  # also when it needs longer than he waits here: "open it in Chrome" then waits for it
         if kind == "back":
             _back_up(there[kind])
+        elif not until(lambda: ports_of(there["front"]), 45, 1):
+            raise No(f"The front end of {name} didn't come up, sir. Its terminal says why.")
     _started[name] = time.time()
     return "" if done else f"{name} is running already, sir."
 
@@ -218,7 +223,8 @@ def stop(name):
     name, folder = pick(name)
     from . import phone
     there, app = parts(folder), phone.half(folder)[0]
-    vscode.open_project(name)
+    if vscode.windows_of(name):  # without a window there is no terminal of it either, so none is opened only for that
+        vscode.open_project(name)
     for line, at in dict.fromkeys([*app, *((LINES[kind], there[kind]) for kind in ("front", "back") if kind in there)]):
         for n in vscode.running(line, at, name):
             vscode.interrupt(n, name)
@@ -248,7 +254,8 @@ def restart(name):
         return start(name)
     said = files.heard["text"]
     only = [kind for kind in ("back", "front") if re.search(rf"\b{kind}[ -]?end\b", said, re.I)]
-    vscode.open_project(name)
+    if vscode.windows_of(name):
+        vscode.open_project(name)
     for kind in ("front", "back"):
         if kind not in there or only and kind not in only:
             continue

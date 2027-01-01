@@ -121,7 +121,7 @@ To stop that again, delete `~/.config/autostart/jarvis.desktop`.
 
 ## Step 3: let him build websites
 
-Only needed if you want him to build or change websites. You need Node 24 and `pnpm`.
+Only needed if you want him to build or change websites. You need Node 24 and `pnpm`. A Node from nvm he finds by himself, the newest one.
 
 **1. The coding agent**
 
@@ -206,7 +206,7 @@ These are examples, not commands to learn by heart. Say it your own way.
 | Your endpoints (NestJS) | select a function in a controller and say "test this endpoint", or "get me all the orders", "try it without a name", "test it again" |
 | Flaws in your code | "look for flaws in the shop project", "check the login code for flaws", then "show me the second one", "how do I fix it?" |
 | Papers and folders | "what does my CV say?", "read the contract I downloaded", "what's in my downloads?" |
-| Building | "make a website for a garage where people can book repairs", "just the front end, with mocked data", "add a prices page to the garage", "add a navbar", "make the side bar collapse", "add a contact form in a pop-up", "how far are you?", "stop building" |
+| Building | "make a website for a garage where people can book repairs", "just the front end, with mocked data", "add a prices page to the garage", "add a navbar", "make the side bar collapse", "add a contact form in a pop-up", "how far are you?", "stop building", "go on with the unfinished website", "delete the unfinished website" |
 | Learning | "learn Docker networking", "learn the packages I use", "what did you learn about NestJS?", "stop learning". When you don't know what you are looking for: "I want to learn something new but I don't know what", "where do I start with electronics?" He names two or three ways, and "I don't know" lets him choose |
 
 **Free time and your day**
@@ -216,7 +216,7 @@ These are examples, not commands to learn by heart. Say it your own way.
 | Music and videos | "play Tame Impala", "play my liked songs", "add this song to my gym playlist", "take it out of the playlist", "skip", "what's playing?", "play lofi on YouTube", "pause the video" |
 | Clicking in YouTube, Spotify and Chess.com | "click the second video", "press subscribe", "scroll down", "full screen" |
 | Chess.com | "start a chess game", "knight to f3", "e takes d5", "castle", "let's look at my last game" |
-| Time | "timer for ten minutes", "remind me at five to call Sara", "remind me on Friday at half past nine to pay the rent", "what day is the fifth of January?", "how many days until March?". He can remind you, but he can't do something else for you later: "shut down in one hour" he refuses |
+| Time | "timer for ten minutes", "stop both timers", "remind me at five to call Sara", "remind me on Friday at half past nine to pay the rent", "what day is the fifth of January?", "how many days until March?". He can remind you, but he can't do something else for you later: "shut down in one hour" he refuses |
 | News and your day | "what's the news?", "tell me about the second one", "give me my briefing" |
 | You | "remember that I ...", "what do you know about me?", "forget that", "I don't like purple in websites" |
 | Your own short orders | "when I say movie time, set the volume to 40 and open Netflix", then only "movie time" |
@@ -231,6 +231,7 @@ All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 - **Games and calls.** His microphone is closed and Qwen4 leaves the graphics card until you are done.
 - **How fast**, measured on the PC he was made on. "Open" or "close" and a name takes about a second. Half of what he has to think about comes within 1.8 seconds. After five quiet minutes Qwen4 leaves the card, and the next question waits 8 to 15 seconds for it.
 - **Heat.** Qwen4 pauses when the card reaches 75 degrees and goes on at 65.
+- **Timers and reminders** survive a restart. What comes due during a game or a call he says afterwards, with the hour it was for.
 - **Stopping a project.** "Stop the shop project" stops everything of it: website, phone app, database and emulator.
 - **Clicks.** About 2 seconds in Spotify and YouTube, about 12 where he has to look at the screen. He never presses what costs money, signs in or out, deletes or is an advert. "Resign", "draw" and posting something he asks first.
 - **Chess.** You name the move, he plays it. He never suggests one during a game. When "e4" sounds like "a4" he asks; "echo four" and "alpha four" are always clear.
@@ -272,8 +273,8 @@ The coding agent (Pi) works in a cage: it sees a copy of one project and nothing
 
 ## What he does by himself
 
-- **Learns**, 30 to 60 minutes a day, after 20 quiet minutes. He sets himself jobs and types the code; what he gets wrong twice becomes a lesson, if he can do it afterwards. He reads the docs in `knowledge/docs.db`; for the internet he asks first. What you ask him to learn comes first, a second subject waits for the first, and after "stop learning" he begins nothing by himself for the rest of the day.
-- **Looks for new versions** once a week, of the packages your projects use. He tells you and learns what changed. He never updates a project.
+- **Learns**, 30 to 60 minutes a day, after 20 quiet minutes. He sets himself jobs and types the code; what he gets wrong twice becomes a lesson, if he can do it afterwards. He reads the docs in `knowledge/docs.db`; for the internet he asks first. What he learned he tells when you ask for it, or for your briefing. What you ask him to learn comes first, a second subject waits for the first, and after "stop learning" he begins nothing by himself for the rest of the day.
+- **Looks for new versions** once a week, of the packages your projects use. He learns what changed, and tells it when you ask what he learned. He never updates a project.
 - **Learns your habits.** What you often ask helps him when he hears you badly. It fades after about ten days, so he follows you when you change.
 - **Does it without thinking** the third time, when you said the same words twice.
 - **Asks for the full update** once a day, when the computer is on between 5 and 11 in the morning. Nothing starts before your yes, and you type your password. The hour is `update_before` in `body/settings.yaml`; 0 turns it off.

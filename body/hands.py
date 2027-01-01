@@ -116,8 +116,9 @@ class Hands:
 
     @staticmethod
     def busy_with():
-        """What the two are at, whatever words he uses: an error he read just now, a controller in front of him or an endpoint tested a moment ago, flaws that were found."""
-        return ({"fault", "error"} if faults.fresh() else set()) | ({"api"} if endpoints.near() else set()) | ({"flaw", "flaws"} if flaws.fresh() else set())
+        """What the two are at, whatever words he uses: an error he read just now, a controller in front of him or an endpoint tested a moment ago, flaws that were found, an unfinished website he was asked about."""
+        from workshop import build  # noqa: PLC0415  (the workshop needs the body first)
+        return ({"job"} if build.spoken_of() else set()) | ({"fault", "error"} if faults.fresh() else set()) | ({"api"} if endpoints.near() else set()) | ({"flaw", "flaws"} if flaws.fresh() else set())
 
     @staticmethod
     def notes(text):
@@ -147,6 +148,7 @@ class Hands:
             said, well = str(why), False
         except Exception as problem:
             log(f"BROKEN {action} {shown}: {type(problem).__name__}: {str(problem)[:200]}")
+            self.recent = [*self.recent, (time.time(), action, shown, False)][-10:]  # else he doesn't know that it went wrong, and says he did it
             return False, "Something went wrong there, sir. It's in my log."
         log(f"{'DONE' if well else 'NO'} {action} {shown} ({time.time() - began:.1f} s){'' if well else ': ' + said}".rstrip())
         self.recent = (self.recent + [(time.time(), action, shown, well)])[-10:]

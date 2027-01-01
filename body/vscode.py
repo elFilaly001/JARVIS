@@ -3,14 +3,16 @@
 He can't click there, so everything is one of his OWN shortcuts (keys.py): bound in keybindings.json to exactly the commands given here, then pressed.
 The only texts that ever get into a terminal are the fixed lines of `LINES` (projects.py, phone.py), in a folder of the project list.
 """
+import contextlib
 import glob
 import json
 import os
 import re
+import signal
 import time
 
 from . import keys, windows
-from .common import HOME, No, does, flat, launch, listed, number, projects, read, until
+from .common import HOME, No, does, flat, launch, listed, log, number, projects, read, until
 
 _BINDINGS = f"{HOME}/.config/Code/User/keybindings.json"
 _WAIT = 1.5  # VS Code needs a moment to read keybindings.json after a change
@@ -193,8 +195,27 @@ def running(line, folder, project=""):
     return found
 
 
+def _pressed(n, project):
+    """Ctrl+C in terminal n with the keyboard. False = another window had it, and nothing was pressed."""
+    try:
+        press("stop", [_step(f"terminal.focusAtIndex{n}"), _step("terminal.sendSequence", text="\u0003")], project)
+        return True
+    except No as why:
+        log(f"STOP without the keyboard: {why}")
+        return False
+
+
+def _signal(shell):
+    """The same as Ctrl+C, without a window: what this shell runs in front is told to stop."""
+    rest = read(f"/proc/{shell}/stat").rpartition(") ")[2].split()
+    if len(rest) > 5 and int(rest[5]) > 1 and rest[5] != rest[2]:  # the shell itself is at its prompt: nothing to stop
+        with contextlib.suppress(OSError):
+            os.killpg(int(rest[5]), signal.SIGINT)
+
+
 def interrupt(n, project=""):
-    """Ctrl+C in terminal n, and a second one when the first got lost (never for Docker or the emulator: that harms them)."""
+    """Stops what runs in terminal n: with Ctrl+C, and when that got lost or another window has the keyboard, without it. Docker and the emulator are told once: twice harms them.
+    29 December: a game came to the front, and "the window of Dor isn't in front any more" left the project running."""
     mine = shells(project)
     if mine is None or not 1 <= n <= min(len(mine), REACH):
         raise No(f"I can't tell which one terminal {n} is, sir." if mine is None else f"VS Code has {len(mine)} terminals open, sir, and I can reach the first nine.")
@@ -203,8 +224,9 @@ def interrupt(n, project=""):
         raise No(f"Nothing is running in terminal {n}, sir.")
     ended["at"] = time.time()
     gentle = any(re.search(r"docker|qemu|emulator", read(f"/proc/{p}/cmdline")) for p in pids)
-    for _ in range(1 if gentle else 2):
-        press("stop", [_step(f"terminal.focusAtIndex{n}"), _step("terminal.sendSequence", text="\u0003")], project)
+    for again in range(1 if gentle else 2):
+        if again or not _pressed(n, project):
+            _signal(shell)
         if until(lambda: runs(shell) != pids, 30 if gentle else 4, 0.1):
             return ""
     raise No(f"What runs in terminal {n} didn't stop, sir.")
@@ -259,8 +281,8 @@ def stop_terminal(what):
         if len(busy) != 1:
             raise No(f"Which terminal, sir? {listed(busy)} are running something." if busy else "No terminal is running anything, sir.")
         n = busy[0]
-    if not is_code(windows.front()) and not windows.bring(is_code):
-        raise No("VS Code isn't open, sir.")
+    if not is_code(windows.front()):
+        windows.bring(is_code)  # so that he sees it; it is stopped also when this fails
     return interrupt(n)
 
 
@@ -290,8 +312,11 @@ def shown():
 
 
 def show(path, line=0, column=1):
+    """The file in front. False when it isn't."""
+    here = lambda w: is_code(w) and f"{re.sub(r'^[●•*] *', '', w['title'])} - ".startswith(f"{os.path.basename(path)} - ")
+    began = any(map(is_code, windows.every()))
     launch(code(), "-r", "-g", f"{path}:{line}:{column}" if line else path)
-    return until(lambda: shown()[0] == os.path.basename(path), 4)
+    return bool(until(lambda: here(windows.front()), 4 if began else 20, 0.1) or windows.bring(here))  # the one in front first: another project can have a file of this name
 
 
 def close_file(everything=False):

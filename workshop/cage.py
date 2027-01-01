@@ -18,6 +18,8 @@ import tempfile
 
 import yaml
 
+from body import common
+
 from .gate import Gate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,8 +29,8 @@ with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
 
 
 def _node():
-    """The folder of the Node on this computer."""
-    found = shutil.which("node") or max((os.path.join(b, "node") for b, _, f in os.walk(os.path.expanduser("~/.nvm/versions/node")) if b.endswith("/bin") and "node" in f), default="")
+    """The folder of the Node on this computer. That of nvm stands first in PATH (`common.with_node`): the one of the system was too old for Pi."""
+    found = shutil.which("node") or (os.path.join(newest, "node") if (newest := common.newest_node()) else "")
     if not found:
         raise RuntimeError("I can't find Node on this computer")
     return os.path.dirname(os.path.dirname(os.path.realpath(found)))

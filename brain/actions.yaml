@@ -153,5 +153,8 @@ endpoint.test: [order, "test, try or call an endpoint (a route of his own back e
 flaws.find: [order, "look for flaws (often written \"flows\"), bugs and security holes in the code of a whole project or a part of it; takes minutes", project, flaws]
 flaws.more: [free, "say more about a flaw that was found in his code, or show its line or the list of them: the second one, why it is wrong, how to fix it", "empty", flaw]
 panel.back: [free, "show the panel with the last answer of an endpoint or the flaws again, after it was closed", "empty", panel]
+#   job = only when he speaks of an unfinished website, or was asked about one just now
+build.continue: [order, "go on building a website that was never finished", "its name; empty = the one he was asked about", job]
+build.drop: [order, "throw away or delete a website that was never finished, never a project that is done", "its name; empty = the one he was asked about", job]
 #   wish = only when he wants to learn something and doesn't know what, or where to begin
 self.guide: [order, "help him find out what to learn or where to begin, when he names nothing or can't say it himself: something new, what he should learn next, where he starts with it", "what he wants to learn, in his own words", wish]

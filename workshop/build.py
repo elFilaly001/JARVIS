@@ -17,7 +17,7 @@ import threading
 import time
 
 from body import files, flaws, projects
-from body.common import BEFORE, DO, QUESTION, STATE, No, asks, behind, busy, does, later, launch, listed, log, making, read, read_json, write, write_json
+from body.common import BEFORE, DO, QUESTION, STATE, No, asks, behind, busy, does, later, launch, listed, log, making, offers, read, read_json, run, same_sound, write, write_json
 from body.common import projects as folders
 from body.memory import TASTE
 from brain import llm
@@ -435,6 +435,11 @@ def _plain(problem):
     return re.sub(r"\s+", " ", re.sub(r"\(.*?\)|\{.*?\}|[\"`]", "", problem)).split(". ")[0][:160].strip(" .:")
 
 
+def _spoken(why):
+    """Why it stopped, for his ear. On 31 December he read a stack trace aloud; all of it stands in the log and in the trace.txt of the job."""
+    return re.split(r"[({\[<`]|\bat async\b|\w+://|\s/\w|\bnode:|\b\w*Error\b", " ".join(str(why).split()))[0][:160].strip(" :;,.-") or "something in it broke"
+
+
 def _go(work_, done):
     """The background part of every job."""
     _now.update(stopped=False, step=None)
@@ -443,11 +448,11 @@ def _go(work_, done):
         return done()
     except Stopped:
         work_.save()
-        return f"I've stopped working on {work_.name}, sir. What is done so far is kept."
+        return f"I've stopped working on {work_.name.replace('-', ' ')}, sir. What is done so far is kept."
     except Refused as why:
         work_.save()
         log(f"WORKSHOP {work_.name} refused: {why}")
-        return f"I had to stop with {work_.name}, sir: {str(why)[:200]}."
+        return f"I had to stop with {work_.name.replace('-', ' ')}, sir: {_spoken(why)}. The rest is in my log."
     finally:
         making.clear()
         _now.update(at="", left=0, step=None)
@@ -568,20 +573,89 @@ def _how_far(steps):
     return f"{ready} of {len(pages)} parts with pages are built" if ready else "there is no page yet"
 
 
+_asked_of = {"name": "", "at": 0.0}  # the unfinished website he was asked about, and when: "just delete it" means that one
+
+
+def _half():
+    """The websites that were never finished, the newest first."""
+    rows = [(os.path.getmtime(f"{JOBS}/{n}/steps.json"), n) for n in (os.listdir(JOBS) if os.path.isdir(JOBS) else ()) if (was := read_json(f"{JOBS}/{n}/steps.json", {})).get("kind") == "site" and any(not s.get("done") for s in was["steps"])]
+    return [n for _, n in sorted(rows, reverse=True)]
+
+
+def spoken_of():
+    """Was he asked about an unfinished website just now?"""
+    return time.time() - _asked_of["at"] < 600
+
+
+def _which_half(what):
+    """The unfinished website he means. One with another name is never taken for it: "delete the garage website" is about a project that is done."""
+    there = _half()
+    name = " ".join(w for w in _words(what).split() if w not in ("the", "my", "a", "it", "that", "this", "one", "website", "site", "job", "project", "unfinished", "current"))
+    said = f" {_words(what if name else files.heard['text'])} "  # the name that belongs to this order; in the whole sentence others can stand: "delete the rose hotel and go on with the bakery"
+    if named := next((n for n in there if f" {_words(n)} " in said), ""):
+        return named
+    if other := next((n for n in folders() if n != "time" and f" {_words(n)} " in said), ""):  # "this time" is no project
+        raise No(f"{other} isn't an unfinished website, sir.")
+    if name:
+        part = [n for n in there if set(name.split()) <= set(_words(n).split())]  # "the hotel"
+        named = part[0] if len(part) == 1 else max(there, key=lambda n: same_sound(name, n), default="")
+        if not named or len(part) != 1 and not same_sound(name, named):
+            raise No(f"I have no unfinished website called {name}, sir.")
+        return named
+    if spoken_of() and _asked_of["name"] in there:
+        return _asked_of["name"]
+    if len(there) != 1:
+        raise No(f"Which one, sir: {listed(n.replace('-', ' ') for n in there)}?" if there else "No website is half done, sir.")
+    return there[0]
+
+
+def _kept(name):
+    him = Site(name, read_json(f"{JOBS}/{name}/steps.json", {})["said"], "site")
+    him.load()
+    return him
+
+
+def _leave(name):
+    """He said no: it stays where it is, and he isn't asked about it again (31 December: the same question at nine starts, and nine times no)."""
+    write_json(f"{JOBS}/{name}/steps.json", {**read_json(f"{JOBS}/{name}/steps.json", {}), "left": True})
+    log(f"WORKSHOP {name} is left alone after his no")
+
+
+@does("build.continue")
+def go_on(what):
+    _free()
+    return _start(_kept(_which_half(what)))
+
+
+@does("build.drop")
+def drop(what):
+    """Into the trash, so that it can be taken back."""
+    name = _which_half(what)
+    if _words(name) in map(_words, making):
+        raise No("I'm building that one right now, sir. Say stop building first.")
+    called = name.replace("-", " ")
+    if not run("gio", "trash", f"{JOBS}/{name}", seconds=60)[0]:
+        raise No(f"I couldn't put the {called} website in the trash, sir.")
+    offers[:] = [o for o in offers if f"The {called} website isn't finished" not in o[0]]
+    return f"The unfinished {called} website is in the trash, sir."
+
+
 def unfinished():
-    """After a restart: a job that was in the middle. He is asked whether it shall go on."""
+    """After a restart: a job that was in the middle. He is asked whether it shall go on, until he says no."""
     asked_already = os.path.exists(GO_ON) and time.time() - os.path.getmtime(GO_ON) < 600
     if os.path.exists(GO_ON):
         os.remove(GO_ON)
-    for name in sorted(os.listdir(JOBS)) if os.path.isdir(JOBS) else ():
+    for name in _half():
         was = read_json(f"{JOBS}/{name}/steps.json", {})
-        if was.get("kind") == "site" and any(not s.get("done") for s in was["steps"]) and time.time() - os.path.getmtime(f"{JOBS}/{name}/steps.json") < 3 * 86400:
-            him = Site(name, was["said"], "site")
-            him.load()
+        if time.time() - os.path.getmtime(f"{JOBS}/{name}/steps.json") < 3 * 86400 and not was.get("left"):
             if asked_already:
-                _start(him)
+                _start(_kept(name))
                 return
-            later(f"The {name.replace('-', ' ')} website isn't finished, sir: {_how_far(was['steps'])}. Shall I go on with it?", lambda him=him: _start(him))
+
+            def question():
+                _asked_of.update(name=name, at=time.time())
+                return f"The {name.replace('-', ' ')} website isn't finished, sir: {_how_far(was['steps'])}. Shall I go on with it?"
+            later(question, lambda: _start(_kept(name)), lambda: _leave(name))
             return
 
 
@@ -859,11 +933,12 @@ def _change(plan):
     except Stopped:
         return "I've stopped, sir. Nothing of it went into your project."
     except Refused as why:
-        return f"I had to stop, sir: {str(why)[:200]}. Your project is as it was."
+        log(f"WORKSHOP {plan['name']} refused: {why}")
+        return f"I had to stop, sir: {_spoken(why)}. Your project is as it was."
     finally:
         _now.update(at="", left=0, step=None)
     if not any(changes for _, _, changes in made):
-        return f"I made no change in {plan['name']}, sir. {notes[0] if notes else ''}".strip()
+        return f"I made no change in {plan['name']}, sir{f': {_spoken(notes[0])}' if notes else ''}."
     path = f"{STATE}/changes/{plan['name']}.diff"
     write(path, "\n\n".join(f"### {rel}\n{job.difference(rel)}" for _, job, _ in made for rel in job.changes()) + "\n")
     _offer.update(plan=plan, made=made, path=path)
@@ -982,7 +1057,8 @@ def build_backend(what):
                 f.write(f"PORT=3001\nFRONTEND_URL=http://localhost:3000\nPOSTGRES_PASSWORD={password}\nDATABASE_URL=postgresql://{db}:{password}@localhost:5433/{db}\n")
             site.install(target)
         except Refused as why:
-            return f"The back end did not work out, sir: {str(why)[:200]}"
+            log(f"WORKSHOP {name}-back refused: {why}")
+            return f"The back end did not work out, sir: {_spoken(why)}. The rest is in my log."
         subprocess.run(["git", "init", "-q"], cwd=target, capture_output=True, timeout=20)
         files.keep(f"the back end {name}-back", target, {}, new_folder=True)
         shutil.rmtree(os.path.dirname(base), ignore_errors=True)

@@ -14,6 +14,9 @@ def brief(_=""):
     today = [r for r in rows if r["at"] < night]
     said = [f"It's {time.strftime('%A')}, {time.strftime('%H:%M')}, sir."]
     said.append("Today: " + "; ".join(f"{clock._clock(r['at'])}, {r['text']}" for r in today[:4]) + "." if today else f"No reminders today{f'; the next is {clock._clock(rows[0]["at"])}, {rows[0]["text"]}' if rows else ''}.")
+    from workshop import alone  # noqa: PLC0415  (the workshop needs the body first)
+    if told := alone.news():
+        said.append(told)
     if offers:
         said.append(f"This still waits for your yes: {offers[-1][0]}")
     trouble = watch.problems()

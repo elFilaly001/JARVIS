@@ -71,6 +71,7 @@ class Jarvis:
     offered = 0.0  # when he asked something by himself and got no yes
     others, deaf = 0, 0.0  # focus mode: sentences in a row that were no orders; until when the model is not asked about such
     unheard, sure, order = None, "", ""  # (when, sentence, question) that got no answer; the question a late yes was for; the sentence he is busy with
+    refused = False  # was the last answer a clear no? Silence is none: then the question stays open
 
     def __init__(self, typing):
         self.typing, self.hands, self.status = typing, Hands(), Status()
@@ -110,9 +111,10 @@ class Jarvis:
     def report(self, _=""):
         if busy:
             return f"I'm {common.listed(busy.values())}, sir. {build.progress()}".strip()
-        if self.hands.recent:
-            at, action, what, well = self.hands.recent[-1]
-            return f"Nothing at the moment, sir. The last thing was {mind.ACTIONS[action][1]}{f', {what}' if what else ''}{'' if well else ', and that did not work'}."
+        for _, action, what, well in reversed(self.hands.recent):
+            if action.startswith("self.") or mind.only_looks(action):
+                continue  # asked twice, the last thing was this very question
+            return f"Nothing at the moment, sir. The last thing was to {mind.told(action, what)}{'' if well else ', and that did not work'}."
         return "Nothing at the moment, sir."
 
     def sound_like(self, what):
@@ -159,7 +161,10 @@ class Jarvis:
     def accept(self, _=""):
         if not offers:
             raise No("I have nothing open to say yes to, sir.")
-        return offers.pop()[1]() or ""
+        offer = offers[-1]
+        said = offer[1]() or ""  # when it can't be done now ("Docker isn't running"), it stays open
+        offers[:] = [o for o in offers if o is not offer]
+        return said
 
     def restart(self, _=""):
         """The same program anew, with the code as it is on the disk now; but only if that code loads."""
@@ -251,7 +256,7 @@ class Jarvis:
         if self.sure == question and not self.mind.heavy:  # the yes to this very question came a moment too late
             self.sure = ""
             return True
-        self.unheard = None
+        self.unheard, self.refused = None, False
         if self.voice:
             self.voice.keep_low(True)
         try:
@@ -273,6 +278,7 @@ class Jarvis:
             if kind == "nod" and not self.mind.heavy or kind == "yes":
                 return True
             if kind == "no":
+                self.refused = True
                 return False
             if kind == "else" and not (again and len(text.split()) > 6):  # the second time a long sentence about nothing is the television
                 return text
@@ -314,8 +320,6 @@ class Jarvis:
         self.unheard, self.order = None, text
         if away > 5 * 3600:
             self.say(f"Good {'morning' if 4 < (hour := time.localtime().tm_hour) < 12 else 'afternoon' if hour < 18 else 'evening'}, sir.")
-        if named and (told := alone.news()):
-            waiting.append((told, None))  # after this answer
         self.first = None
         timers, began = self._heard_you(named), time.time()
         try:
@@ -344,28 +348,55 @@ class Jarvis:
         return self.stay and not self.hushed
 
     def tell_news(self):
-        """Timers, reminders and jobs that are finished. A question among them is asked now; without a yes it stays open."""
-        while waiting:
-            text, yes = waiting.pop(0)
+        """Timers, reminders and jobs that are finished. A question among them is asked now; without an answer it stays open, and a no ends it. What a game or a call cuts off is said after it."""
+        while waiting and not self.must_stop():
+            one = waiting.pop(0)
+            text, yes, then = (*one, None)[:3]
+            if not (text := text() if callable(text) else text):
+                continue
             self.hushed = False
             if yes is None:
                 self.say(text)
+                if self.hushed and self.must_stop():
+                    return waiting.insert(0, one)
                 self.mind.said.append(f"You: {text}")
+                if then:
+                    then()
                 continue
             self.mind.heavy = False
             answer = self.ask(text)
+            if self.hushed and self.must_stop():
+                return waiting.insert(0, one)
             self.mind.said.append(f"You asked: {text}")
             if answer is True:
-                try:
-                    self.say(yes())
-                except No as why:
-                    self.say(str(why))
+                self.say(said := self._agreed(text, yes))
+                self.mind.said.append(f"(he said yes) You: {said}" if said else "(he said yes, and you did it)")
                 continue
-            offers.append((text, yes))
-            self.offered = time.time()
-            del offers[:-3]
+            more = re.sub(r"^\W*(?:no|nope|nah)\b[\s,.!]*", "", answer, flags=re.I) if answer else ""
+            if self.refused or answer and more != answer:  # before, a job he had said no to waited for the next yes, and that could be meant for something else
+                self.mind.said.append("(he said no)")
+                if then:
+                    then()
+            else:
+                offers.append((text, yes))
+                self.offered = time.time()
+                del offers[:-3]
             if answer:
-                self.handle(re.sub(r"^\W*(?:no|nope|nah)\b[\s,.!]*", "", answer, flags=re.I) or answer)  # "no, open Chrome": the no was for the question
+                self.handle(more or answer)  # "no, open Chrome": the no was for the question
+
+    def _agreed(self, text, yes):
+        """Does what he offered by himself and got a yes for. A mistake in it is said, like in every other order; what to say."""
+        try:
+            with self.status.during("thinking"), build.paused(), llm.he_first():
+                said, well = yes() or "", True
+        except No as why:
+            said, well = str(why), False
+        except Exception as problem:
+            traceback.print_exc()
+            log(f"BROKEN offer: {type(problem).__name__}: {str(problem)[:200]}")
+            said, well = "Something went wrong there, sir. It's in my log.", False
+        log(f"{'DONE' if well else 'NO'} after his yes to: {text[:80]}")
+        return said
 
     # ---- the days ----
     def typed(self):
@@ -510,6 +541,7 @@ def main():
     parser.add_argument("--text", action="store_true", help="type instead of talking")
     typing = parser.parse_args().text
     own_name()
+    common.with_node()
     llm.HIS = True
     lock = None if typing else only_one()  # noqa: F841
     him = Jarvis(typing)
