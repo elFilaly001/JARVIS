@@ -79,6 +79,11 @@ class Hands:
         files.heard["text"] = text
 
     @staticmethod
+    def told(text):
+        """His words for the step that comes now, when it is not the whole sentence: the workshop plans from them."""
+        files.heard["text"] = text
+
+    @staticmethod
     def routine(text):
         """The long sentence behind a short order of his own ("movie time"), or ""."""
         return routines.meant(text)

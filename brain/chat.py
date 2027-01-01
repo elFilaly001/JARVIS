@@ -45,6 +45,9 @@ class Hands:
     def heard(self, text):
         pass
 
+    def told(self, text):
+        pass
+
     def notes(self, text):
         return ""
 

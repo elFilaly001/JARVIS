@@ -1,0 +1,86 @@
+# What he says, and what must reach the plan (test/together.py). Made up on 30 December 2026. Never examples for the brain.
+# say = one sentence, or several one after the other; before = the talk before it; answers = what he says to a question (true = yes); front, fails, busy = how things are
+# want = the steps that must be done; order = in just this order; first = done before the plan is made (that takes a minute); later = kept until the job is done
+# heard, unheard = what the planner must be told, and what isn't for him; plans = planned at most so often; tells = words that must be heard
+# alone = the one page he may make in one go: only that page is changed then, and every other wish forgotten
+# project = the project that is changed; in, not in = what must stand in the plan or may not; who = who may open the page of a wish; parts = back and front end; most = so many steps at most
+# plan = what the planner pretends, one after the other
+handover:
+- {say: "pause the music and build me a site for my uncle's bakery called Crumbs, where people order a cake for a day", want: [music.pause, build.site], first: music.pause, heard: [cake, Crumbs, uncle], unheard: [pause]}
+- {say: ["skip this song and build a website for my dentist where patients book a time", "Yes, with accounts."], plan: [{ask: ["Shall patients have accounts of their own?"]}, {}], want: [music.next, build.site], first: music.next, heard: [dentist, book a time, with accounts], unheard: [skip], tells: accounts}
+- {say: "build me a site for my gym and add a page with prices to the garage site", want: [build.site], later: [build.add], plans: 1, heard: [gym], unheard: [garage], tells: "come back|when (?:that|it) is done|after"}
+- {say: "close the Library project and add a page with the opening hours to the garage site", want: [window.close Library, "build.add | build.form"], project: garage, heard: [opening hours], unheard: [close the]}
+- {say: "build me a site for a clinic where patients can cancel until an hour before, and if a doctor is away nobody can book with him", want: [build.site], plans: 1, heard: [hour before, away]}
+- {say: "make a website for a language school: when a course is full nobody can sign up, unless the teacher opens one more place", want: [build.site], plans: 1, heard: [full, unless]}
+- {before: ["My cousin Karim has a gym with three trainers.", "The members pay every month, and each trainer gives his own classes."], say: "Build him a site for it, with a page where members pick a class.", want: [build.site], heard: [gym, trainer, month, pick a class]}
+- {say: "can you build me a site for a florist where people order bouquets for a day, with a list of the orders for the owner?", answers: ["No, without accounts.", true], plan: [{login: true, say: "A home page, a page to order, and accounts for the customers"}, {}], want: [build.site], plans: 2, heard: [bouquets, list of the orders, without accounts]}
+- {say: "can you make a website for a barber where people pick a free hour?", answers: ["Yes, but also with a page for the prices.", true], want: [build.site], plans: 2, heard: [free hour, prices]}
+- {say: "if Docker is running, build me a site for a barber", want: [], tells: "Docker"}
+- {say: "tonight at ten, build me a site for a barber", want: [], tells: "later|right away|when it's time"}
+- {say: "build me a site for a barber, no, for a florist, where people order bouquets", want: [build.site], heard: [florist, bouquets]}
+- {say: "build me a site for my tennis club where members book a court, and what does SEO mean by the way?", want: [build.site], heard: [court], unheard: [SEO], tells: "search"}
+- {say: "Build a site for my clinic. A patient books an appointment with a doctor on a free day and hour, sees his appointments, moves or cancels one, and downloads his prescriptions. A doctor sees the appointments of today, writes a note about a visit, and says when he is on holiday. The owner adds doctors, sets the opening hours, and answers messages from the contact form. One doctor never has two patients at the same hour.", want: [build.site], plans: 1, heard: [prescriptions, holiday, opening hours, contact form, same hour]}
+- {busy: building the gym website, say: "add a page with prices to the garage site", want: [], later: [build.add], tells: "come back"}
+- {before: ["open the garage project"], say: "There is no page with the prices on it. Add it please.", want: ["build.add | build.form"], project: garage, heard: [prices]}
+- {say: "lock the screen and build me a site for a hotel with twelve rooms", want: [build.site, pc.lock], heard: [twelve rooms], unheard: [lock the]}
+- {say: "remind me at eight to call the bank and build me a site for a florist with a page for weddings", want: [remind.set, build.site], first: remind.set, heard: [weddings], unheard: [bank]}
+- {say: "I want a website for my photos where my family can log in and see them, and open Spotify", want: [app.open spotify, build.site], first: app.open, heard: [family, log in], unheard: [Spotify]}
+- {say: "build me a site for a chess club with a link to Chess.com and a WhatsApp button", want: [build.site], plans: 1, heard: [Chess\.com, WhatsApp]}
+- {say: ["build me a site", "For a florist. People order bouquets for a day, and the owner sees the orders on a calendar."], plan: [{ask: ["What is it for, sir?"]}, {}], want: [build.site], heard: [bouquets, calendar]}
+- {say: "don't build anything yet, but what would a site for my gym need?", want: [], tells: "\\w+ \\w+ \\w+ \\w+ \\w+"}
+- {front: code, say: "add a field for the phone number to the readers, and open Chrome", want: [app.open chrome, "build.add | build.crud | build.form"], first: app.open, project: Library, heard: [phone], unheard: [Chrome]}
+- {say: "can you make a site for my cousin's garage?", answers: ["No, never mind."], want: []}
+handover_aside:
+- {say: "close Steam and make a website for my sister's dance school where parents sign their children up", want: [app.close steam, build.site], first: app.close, heard: [dance, parents], unheard: [Steam]}
+- {say: ["make me a site for a vet where people bring their animals, and turn the volume down", "No, without accounts."], plan: [{ask: ["Do you want owners of animals to log in?"]}, {}], want: ["volume | music.quieter | music.volume", build.site], heard: [vet, animals, without accounts], unheard: [volume], tells: "log in"}
+- {say: "add a contact form to the garage site and build a new website for a bookshop", want: ["build.form | build.add"], later: [build.site], project: garage, heard: [contact], unheard: [bookshop]}
+- {say: "stop the Taxi project and put a page with the team on the garage site", want: [project.stop Taxi, "build.add | build.form"], project: garage, heard: [team], unheard: [stop the]}
+- {say: "create a site for a car rental: if a car is damaged nobody can take it, and a booking can be changed until the day before", want: [build.site], plans: 1, heard: [damaged, day before]}
+- {say: "I need a website for a library where a book that is not back after three weeks costs one euro a day", want: [build.site], plans: 1, heard: [three weeks, euro]}
+- {before: ["My neighbour repairs bicycles in his cellar.", "He forgets which bike belongs to whom, so he wants a number on each one."], say: "Make him a website, and people should see there when their bike is ready.", want: [build.site], heard: [bicycle|bike, number, ready]}
+- {say: "could you build a site for a cinema where people choose a seat, and the owner sees how many came?", answers: ["No, just the front end without a database.", true], want: [build.site], plans: 2, heard: [seat, how many, without a database]}
+- {say: "can you create a website for my band with our concerts?", answers: ["Yes, and put a page with photos in it.", true], want: [build.site], plans: 2, heard: [concerts, photos]}
+- {say: "when I'm back from lunch, build a site for a lawyer", want: [], tells: "later|right away|when it's time"}
+- {say: "make a site for a pizzeria where people order for an hour, and tell me what a webhook is", want: [build.site], heard: [pizzeria, hour], unheard: [webhook], tells: "HTTP|request|event|notif|message|call"}
+- {busy: working on garage, say: "build me a website for a florist with a calendar", want: [], later: [build.site], tells: "come back"}
+- {say: "open YouTube and build a site for my school with the homework of every class", want: [site.open youtube, build.site], first: site.open, heard: [homework], unheard: [YouTube]}
+- {say: "make a website for a travel agency with a Google map and a link to their Discord", want: [build.site], plans: 1, heard: [map, Discord]}
+- {front: code, say: "let readers write a review of a book, and pause the music", want: [music.pause, "build.add | build.crud | build.form"], first: music.pause, project: Library, heard: [review], unheard: [music]}
+- {say: "how long would it take you to build a site for a hotel?", want: [], tells: "\\w+ \\w+"}
+# The plan for a change, with the real planner
+changes:
+- {say: "in the garage site add a page with the prices, a field for the phone number in the booking form, and let the owner cancel a booking", project: garage, want: ["build.add | build.form"], in: [price, phone, cancel], most: 3}
+- {say: "in the library project let a reader reserve a book that is lent out, and show the librarian a list of the reservations", project: Library, want: ["build.add | build.crud | build.form"], in: [reserv, librarian, "lent|loan|borrowed|available|copies"], parts: [back, front]}
+- {say: "add a due date to the loans in the Library project, readers see it on their loans page, and a loan that is late is red", project: Library, want: ["build.add | build.crud | build.form"], in: [due, "red\\b", "late|overdue|past"], parts: [back, front]}
+- {say: "change the design of the login page of the garage", project: garage, want: [build.add], in: ["^/login"], alone: /login}
+- {say: "add a chart with the bookings of each month to the admin page of the garage", project: garage, want: ["build.add"], in: [/admin, month], most: 1, alone: /admin}
+- {before: ["In the garage site people book a repair and then they don't come."], say: "So let the owner mark who didn't come, and who missed two can't book any more.", project: garage, want: ["build.add | build.form | build.crud"], in: ["mark|no.show|missed", "two|2"]}
+- {say: "make the login work in the garage site, it says wrong password every time", project: garage, want: ["build.add"], in: [password], most: 2}
+- {say: "in Library a librarian can add, change and delete a book, a reader can only search, and nobody can borrow more than five books", project: Library, want: ["build.add | build.crud"], in: [add|creat, delet|remov, search, "five|5"], parts: [back, front]}
+- {say: "take the my bookings page out of the garage site and show a customer his bookings under the booking form instead", project: garage, want: ["build.add | build.form"], in: ["remov|delet|take", "my-bookings", "/book\\b"], most: 3}
+- {say: "close the Taxi project and add a page with questions and answers to the garage site", project: garage, want: [window.close Taxi, "build.add"], in: [question], not in: [taxi], most: 2}
+- {say: "In the library project readers write a review of a book they gave back, with one to five stars. A librarian can hide a review. The book page shows the average.", project: Library, want: ["build.add | build.crud | build.form"], in: [review, star, "gave back|returned|given back", hid, average], parts: [back, front]}
+- {say: ["add a field to the books in the library project", "The year it came out."], project: Library, want: ["build.add | build.crud | build.form"], in: [year], parts: [back, front]}
+changes_aside:
+- {say: "in the garage site the owner should set the opening hours, add a holiday, and nobody can book then", project: garage, want: ["build.add | build.form | build.crud"], in: ["opening hours", holiday, "book"], most: 4}
+- {say: "in Library send a reader a warning on his page three days before a book has to be back, and the librarian sees who is late", project: Library, want: ["build.add | build.crud"], in: ["three|3", librarian, "late|overdue"], parts: [back, front]}
+- {say: "new look for the home page of the garage please", project: garage, want: ["build.add"], in: ["^/(?!\\w)"], alone: /}
+- {before: ["The books in the library project have no pictures, that looks boring."], say: "Let the librarian put a cover on each one, and show it in the list.", project: Library, want: ["build.add | build.crud | build.form"], in: ["cover|picture|image", librarian, list], parts: [back, front]}
+- {say: "the register page of the garage takes an empty name, repair that", project: garage, want: ["build.add | build.form"], in: [name, "empty|required|valid|blank"], most: 2}
+- {say: "in the garage site a customer can move his booking to another free hour, but only until the day before, and the owner sees what was moved", project: garage, want: ["build.add | build.form | build.crud"], in: ["mov|chang|reschedul", "day before", owner|admin], most: 4}
+- {say: "pause the music, and in the library project add categories to the books, with a filter on the books page", project: Library, want: [music.pause, "build.add | build.crud"], in: [categor, filter], not in: [music], parts: [back, front]}
+- {say: "in Library a librarian lends a book to a reader, takes it back, and writes down when it is damaged", project: Library, want: ["build.add | build.crud | build.form"], in: ["lend|loan", "back|return", damag], parts: [back, front]}
+- {say: ["add a page to the garage site", "One with our team, their names and what they do."], project: garage, want: ["build.add | build.form"], in: [team, name], most: 2}
+- {say: "put a table with all customers on the admin page of the garage, with how often each one came", project: garage, want: ["build.add"], in: [customer, "how (?:often|many)|number of|count|visits"], most: 2, alone: /admin}
+# Whole sites, with the real planner: a minute each
+sites:
+- {before: ["My aunt has a small hotel with eight rooms by the sea.", "She has two cleaners, and they never know which room to clean first."], say: "Can you build her a site? Guests book a room for some nights, and the cleaners see which room to clean.", want: [build.site], in: [sea, eight, clean], not in: ["credit card"], who: {"clean": staff}, kept: ["check_in|from|start|arriv", room]}
+- {say: "pause the music and build a site for my uncle's bakery called Crumbs, where people order a cake for a day, the baker sees the cakes of today, and my uncle changes the prices", want: [music.pause, build.site], first: music.pause, in: [cake, price], not in: ["pause|music"], who: {"(?:sees?|cakes of) .*today": staff, "chang.*price|price.*chang": admin, "^(?!baker|uncle|owner).*order a cake": everyone}, many: true, apart: price}
+- {say: "Can you build a site for a tennis club where members log in and book a court, and the owner blocks a court?", answers: ["Yes, but members also see who else plays that day.", true], want: [build.site], in: ["who else|other (?:members|players)|who (?:is )?play", block], who: {"block": admin, "book a court": account}, lock: [court, "hour|time|slot|start"]}
+- {say: "build me a site for a driving school: a student books a lesson with a teacher, cancels it until a day before, and when a teacher is ill the owner moves his lessons to another teacher. A teacher never has two students at the same hour.", want: [build.site], in: [cancel, "day before", "ill|sick|absent", same hour], who: {"moves? ": admin}, lock: [teacher, "hour|time|slot|start"], kept: ["status|cancel"]}
+- {before: ["I want a site for my barber shop one day.", "People would book a haircut there, and I see who comes today and what he wants."], say: "Let's build that site now, please.", want: [build.site], in: [haircut, today], who: {"today": admin}, lock: ["hour|time|slot|start"]}
+sites_aside:
+- {before: ["My brother sells old records on the market.", "He has about four hundred of them, and he never knows what he paid for one."], say: "Make him a website, please. People look for a record and reserve it, and he sees what he paid and what he got.", want: [build.site], in: [reserv, paid, record], who: {"reserv": everyone, "paid": admin}, kept: ["paid|cost|bought|purchase|buy", "got|sold|sale|sell"]}
+- {say: "skip this song and make a website for a food bank: a family picks a day to come, a helper ticks off who came, and the boss adds helpers and sees how many families came each month", want: [music.next, build.site], first: music.next, in: [day, tick|mark|check, month], not in: ["skip|song"], who: {"tick|mark|check": staff, "add.*helper": admin}, many: true, kept: ["came|status|check|arriv|present|show"]}
+- {say: "could you build a site for a dog school where owners sign a dog up for a course?", answers: ["Yes, and the trainer writes a note about each dog.", true], want: [build.site], in: [course, note], who: {"note": staff}, many: true, kept: [note]}
+- {before: ["My cousin gives surf lessons on the beach.", "On her site people should pick a lesson and say how tall they are, and she sees the list for the day."], say: "Okay, make that website.", want: [build.site], in: [surf, "tall|height"], who: {"tall|height": everyone}, kept: ["tall|height"]}

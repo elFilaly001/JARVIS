@@ -19,7 +19,8 @@ _ONE = {"backend": r"back ?end", "frontend": r"front ?end", "database": r"data ?
 
 
 _WHERE = {"in", "on", "with", "from", "at", "about", "of", "like", "no", "not", "except"}  # "in VS Code" is where, not what
-_EVERYDAY = {"time", "code", "files", "terminal", "chest", "door", "maps", "cs"}  # names that are words too
+_ALWAYS = {"time", "work"}  # projects called like a word of every sentence: "make the login work" was sent back, because he had "said Work" (30 December)
+_EVERYDAY = {"code", "files", "terminal", "chest", "door", "maps", "cs"} | _ALWAYS  # names that are words too
 
 
 def _words(part):
@@ -132,7 +133,7 @@ class Orders:
         said, has, about = f" {plain(text)} ", " ".join(plain(w) for w in whats), f" {plain(about.replace('.', ' '))} "
         for kind in ("app", "site", "project", "music"):
             for called, real in self._called(kind).items():
-                if (thought and kind == "project" and called != "time" or called not in _EVERYDAY) and (m := re.search(rf" (?:(\w+) )?(?:the |my )?{re.escape(called)} ", said)) and m[1] not in _WHERE and plain(real) not in has and called not in has and not (kind in ("app", "site") and f" {called} " in about):
+                if (thought and kind == "project" and called not in _ALWAYS or called not in _EVERYDAY) and (m := re.search(rf" (?:(\w+) )?(?:the |my )?{re.escape(called)} ", said)) and m[1] not in _WHERE and plain(real) not in has and called not in has and not (kind in ("app", "site") and f" {called} " in about):
                     return real
         return ""
 
@@ -170,6 +171,6 @@ class Orders:
                 words = text.split()
                 if any(self._name("focus_near", " ".join(pair)) is not None for pair in zip(words, words[1:])):
                     return True
-            elif any(f" {n} " in text for n in self._called(one[1:-1]) if n not in ("time",)):
+            elif any(f" {n} " in text for n in self._called(one[1:-1]) if n not in _ALWAYS):
                 return True
         return False

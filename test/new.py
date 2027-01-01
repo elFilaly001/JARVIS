@@ -6,7 +6,9 @@
   python3 test/new.py open misheard steps      only these groups
   python3 test/new.py thinks     the weak spots of his thinking; "thinks_aside" = the same ones in other words, only the numbers
   python3 test/new.py parts      several things in one sentence, where one is a question, fails or gets a no; "parts_aside" likewise
-  python3 test/new.py open 1/2   only every second sentence, "2/2" the others: two beside each other take less time, but say nothing about his speed
+  python3 test/new.py open 1/2   only every second sentence, "2/2" the others. All tests share the second place of the model, so two beside each other are no quicker, unless he is switched off and one of them has PLACE=0 in front
+
+At the end it stands there what is better and what is worse than the results that are kept (kept.py). What he was asked before in just these words is not asked again; "fresh" = it is.
 
 When a sentence is asked, its own example is hidden from him. He learns nothing during the test. It rests between batches: the card stays cool.
 """
@@ -19,9 +21,10 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
+import kept  # noqa: E402
 import score  # noqa: E402
 from body import clock, common  # noqa: E402
-from brain import llm, mind  # noqa: E402
+from brain import mind  # noqa: E402
 from workshop import model  # noqa: E402
 
 clock._FILE = os.path.join(tempfile.mkdtemp(prefix="jarvis-test-"), "reminders.json")  # never his own
@@ -56,6 +59,9 @@ class Hands:
         return (False, self.cant[action]) if action in self.cant else self.asks.get(action, "")
 
     def heard(self, text):
+        pass
+
+    def told(self, text):
         pass
 
     def direct(self, text):
@@ -108,20 +114,19 @@ def main():
     words = sys.argv[1:]
     part = next((a for a in words if a in ("open", "aside", "practice", "check", "thinks", "thinks_aside", "parts", "parts_aside")), "open")
     turn, of = next((map(int, a.split("/")) for a in words if re.fullmatch(r"\d/\d", a)), (1, 1))
-    groups = [part] if part.startswith(("thinks", "parts")) else [a for a in words if a != part and "/" not in a]
+    groups = [part] if part.startswith(("thinks", "parts")) else [a for a in words if a not in (part, "fresh") and "/" not in a]
     mine = score.wordings() if part not in ("open", "aside") else score.cases()
-    cases = [c for c in mine if c["aside"] == (part.endswith("aside") or part == "check") and (c["group"] in groups if groups else not c["group"].startswith(("thinks", "parts")))][turn - 1::of]
+    every = [c for c in mine if c["aside"] == (part.endswith("aside") or part == "check") and (c["group"] == part if part.startswith(("thinks", "parts")) else not c["group"].startswith(("thinks", "parts")))]
+    cases = [c for c in every if not groups or c["group"] in groups][turn - 1::of]
+    kept.remember(words)
     path = os.path.join(HERE, "results", f"new-{part}{f'-{turn}' if of > 1 else ''}.json")
-    if turn == 2:  # the second lane of the model
-        real = llm._asked
-        llm._asked = lambda messages, tell, more: real(messages, tell, {**more, "id_slot": model.SETTINGS["talks"] - 1})
     out = json.load(open(path, encoding="utf-8")) if groups and os.path.exists(path) else {}
-    hands, hottest = Hands(), 0
-    thoughts = []
+    hands, thoughts, answers, asked = Hands(), [], [], []
     mind.log = thoughts.append  # not into his own log
-    answers, asked = [], []
     him = mind.Mind(hands, ask=lambda q: asked.append(q) or (answers.pop(0) if answers else True), learned=None)
-    for n, c in enumerate(cases):
+
+    def one(c):
+        """What he does with one sentence."""
         him.forget_talk()
         clock._half.clear()
         hands.front, hands.recent = c["front"], []
@@ -134,20 +139,27 @@ def main():
         hands.did, him.form, him.strict = [], None, c.get("strict", False)
         hands.fails, hands.cant, hands.asks = ({k.lower(): v for k, v in more.get(name, {}).items()} for name in ("fails", "cant", "asks"))
         answers[:], asked[:] = more.get("answers", []), []
-        t = time.time()
+        kept.seconds(t := time.time())
         try:
             said = him.hear(c["say"])
         except Exception as exc:
             said = f"CRASH {type(exc).__name__}: {exc}"
         him.strict, hands.fails, hands.cant, hands.asks = False, {}, {}, {}
+        return {"did": [neutral(*d) for d in hands.did], "said": said, "asked": list(asked), "seconds": kept.seconds(t), "form": him.form if part in ("open", "practice", "thinks", "parts") else None}
+
+    hottest, rest = 0, time.time()
+    for c in cases:
+        out[c["say"]] = one(c)
         hottest = max(hottest, model.heat())
-        out[c["say"]] = {"did": [neutral(*d) for d in hands.did], "said": said, "asked": list(asked), "seconds": round(time.time() - t, 2), "form": him.form if part in ("open", "practice", "thinks", "parts") else None}
         with open(path + ".part", "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=1)
-        if n % 20 == 19:
+        if time.time() - rest > 60:  # the card cools down
             time.sleep(5)
+            rest = time.time()
     os.replace(path + ".part", path)
     print(f"{len(cases)} asked, thought about {len(thoughts)}, crashes {sum(r['said'].startswith('CRASH') for r in out.values())}, hottest {hottest} degrees")
+    by = {c["say"]: c for c in cases}
+    kept.result(part, {say: (score.judged(c, out[say]), {**c, "group": ""}) for say, c in by.items()}, len({c["say"] for c in every}), [out[say]["seconds"] for say in by], lambda say: score.judged(by[say], one(by[say])))
 
 
 if __name__ == "__main__":

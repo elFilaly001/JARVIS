@@ -118,7 +118,8 @@ def a_change():
     at, said = f"{T}/documents/trial-garage", []
     build.folders = projects.projects = lambda: {"trial-garage": at}
     build.later = lambda text, yes=None: said.append((text, yes))
-    build.llm.form = lambda *a, **k: {"part": "front", "ask": "", "say": "A page with the prices", "steps": [{"part": "front", "do": "Add the page /prices"}]}
+    build.llm.form = lambda *a, **k: {"part": "front", "ask": "", "say": "A page with the prices", "restyle": "", "onto": "",
+                                     "wishes": [{"wish": "a prices page", "page": "/prices", "does": "shows what is kept"}], "steps": [{"part": "front", "wishes": [1], "do": "Add the page /prices"}]}
     files.heard["text"] = "add a prices page to the trial garage"
     build.ask_change("a prices page")
     build._change(build._asked.pop("a prices page"))

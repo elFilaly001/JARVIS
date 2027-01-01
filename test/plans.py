@@ -1,8 +1,9 @@
 """The whole plan of four made-up orders ("dor" = the long one, when its file is there): is everything in it, may only those in who should, and which rules does the database hold? What must be there stands here, he never sees it.
 
-    .venv/bin/python test/plans.py [clinic school rental small dor] [show] [locks]        locks = instead 33 rules with known columns
+    .venv/bin/python test/plans.py [clinic school rental small dor] [show] [locks] [once] [once_aside] [fresh]        locks = instead 33 rules with known columns; once = what may be taken only once, out of 8 orders that don't say it (aside: 12, only the number)
 """
-import os, re, sys, time; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import os, re, sys, time; sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
+import kept
 from workshop import site
 ORDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/state/challenge/cahier-des-charges.md"  # the long one: "dor"
 DOR = dict(scan="waiting", take="ticket", told="almost|called", leave="leave", back="come back|again|find", walkin="no phone|walk", call="call", correct="correct", pause="pause", register="register", lines="limit", qr="print",
@@ -37,19 +38,46 @@ RULES = [("bookings", "The same time slot is never given to two people", "every 
          ("lines", "A paused line gives no new tickets", "ever", ""), ("tickets", "When the daily limit is reached nobody can take a ticket until the next day", "every day", ""), ("tickets", "Numbers start again at 1 every day", "every day", ""), ("tickets", "A ticket has the short code of its line and a number", "ever", ""),
          ("tickets", "Pressing twice gives one ticket", "ever", ""), ("loans", "A reader borrows at most five books", "ever", ""), ("bookings", "A booking can be moved until one hour before", "every hour", ""), ("tickets", "A guest has only one active ticket a day", "every day", "")]
 
+# What is taken, and is there only one of it? He was sure that "the same cake for the same day is never given to two people" (30 December 2026). () = nothing here is there only once
+HOUR, DAYS, EVER = ("every hour",), ("days that overlap", "every day"), ("ever", "while it is open")
+ONCE = [("a site for my uncle's bakery where people order a cake for a day and the baker sees the cakes of today", "", ()), ("a site for a tennis club where members log in and book a court", "court", HOUR),
+        ("a site for a small hotel with eight rooms, guests book a room for some nights", "room", DAYS), ("a site for a dog school where owners sign a dog up for a course", "", ()), ("a website for a barber where people can book a haircut", "time|hour|slot|chair|barber", HOUR),
+        ("a site for a food bank, a family picks a day to come and a helper ticks off who came", "", ()), ("a site for my flower shop, people order a bouquet and say when they fetch it", "", ()), ("a site for a small theatre where people reserve a seat for a show", "seat", (*EVER, "every day", "every hour"))]
+ONCE_ASIDE = [("a site where people order my home made soap in boxes and I see what I have to send", "", ()), ("a site for swimming lessons, parents sign their child up for a group of ten", "", ()), ("a site for a tattoo artist, people book a time with her", "time|hour|slot|artist", HOUR),
+              ("a site for my paintings, people look at them and reserve one", "painting", EVER), ("a site where neighbours rent my three trailers for some days", "trailer", DAYS), ("a site for a karaoke bar, groups book one of the four boxes for an hour", "box|cabin|room", HOUR),
+              ("a site for a pizza place, people order pizza and the cook sees the open orders", "", ()), ("a site for a choir, singers say whether they come to the rehearsal", "", ()), ("a site for a student house where people book the washing machine", "machine|time|hour|slot", HOUR),
+              ("a site for our holiday flat, people ask for their weeks", "flat|week|day|night|date", DAYS), ("a site for a guided walk through the old town, people sign up for a Sunday", "", ()), ("a site for renting wedding dresses, a bride takes one for her weekend", "dress", DAYS)]
+
+
+def once(cases, aside):
+    by, marks = {c[0]: c for c in cases}, {}
+
+    def one(said):
+        _, what, within = by[said]
+        rules = [(r["rule"], r["within"]) for r in site._read(f"make {said}", None)[1] if r["within"] != "not that kind"]
+        # a person who does something only once (signs up twice, says yes and no) is another matter, and fine
+        rules = [(rule, w) for rule, w in rules if not re.search(r"^(?:a|an|the same|each|one|every|nobody|no) (?:\w+ )?(?:person|visitor|member|singer|family|dog|child|owner|parent|customer|guest)s?\b", rule, re.I)]
+        if not (fine := not rules if not what else any(re.search(what, rule, re.I) and w in within for rule, w in rules)) and not aside:
+            print(f"  WRONG {said}: {rules or 'no rule'}", flush=True)
+        return "right" if fine else "missed"
+    for said in by:
+        marks[said] = (one(said), by[said])
+    kept.result("once" + "_aside" * aside, marks, len(cases), again=one)
+
 
 def locks():
-    good, found = 0, []
+    marks, found = {}, []
     for n in range(0, len(RULES), 6):  # as many as a real site has
         some = RULES[n:n + 6]
         got = {"things": [{"table": t, "fields": f.split()} for t, f in TABLES.items()], "rules": [{"say": say, "table": t, "held": "data"} for t, say, _, _ in some]}
         site._lock(got, [{"within": within} for _, _, within, _ in some], None)
         found += got["rules"]
     for (table, say, _, want), rule in zip(RULES, found):
-        good += (fine := set(rule["once"]) == set(want.split()) or say == "Numbers start again at 1 every day" and set(rule["once"]) == {"line_id", "number", "day"})
+        fine = (set(rule["once"]) == set(want.split()) or say == "Numbers start again at 1 every day" and set(rule["once"]) == {"line_id", "number", "day"})
+        marks[f"{table}: {say}"] = ("right" if fine else "missed", want)
         if not fine:
             print(f"  {'TOO STRONG' if rule['once'] and (not want or set(rule['once']) < set(want.split())) else 'too weak'}: {say} -> {rule['once']}")
-    print(f"locks: {good} of {len(RULES)}")
+    kept.result("locks", marks, len(RULES))
 
 
 def judged(name, must, p):
@@ -67,13 +95,19 @@ def judged(name, must, p):
 
 
 if __name__ == "__main__":
+    kept.remember(sys.argv)
     if "locks" in sys.argv:
         sys.exit(locks())
+    if some := [a for a in sys.argv[1:] if a in ("once", "once_aside")]:
+        sys.exit([once(ONCE_ASIDE if a.endswith("aside") else ONCE, a.endswith("aside")) for a in some] and None)
     for name in [a for a in sys.argv[1:] if a in SPECS or a == "dor" and os.path.exists(ORDER)] or list(SPECS):
+        kept.seconds(0)
         said, must = SPECS[name] if name in SPECS else ("Build this project from its cahier des charges. Now only the front end, with mocked data and no database.\n\n" + open(ORDER, encoding="utf-8").read(), DOR)
         began = time.time()
         p = site.plan(said)
-        print(f"{name}: {len(p['pages'])} pages, {time.time() - began:.0f} s, parts {p['parts']}, locks {[r['once'] for r in p['rules'] if r['once']]}", *(judged(name, must, p) or ["nothing wrong"]), sep="\n   ", flush=True)
+        print(f"{name}: {len(p['pages'])} pages, {(took := kept.seconds(began)):.0f} s, parts {p['parts']}, locks {[r['once'] for r in p['rules'] if r['once']]}", *(judged(name, must, p) or ["nothing wrong"]), sep="\n   ", flush=True)
+        if name in SPECS:
+            kept.result("plans", {name: ("missed" if judged(name, must, p) else "right", [*SPECS[name], WHO[name], LOCK[name]])}, len(SPECS), [took], lambda _, said=said, must=must, name=name: "missed" if judged(name, must, site.plan(said)) else "right")
         if "show" in sys.argv:
             for x in p["pages"]:
                 print(f"   {x['path']} ({x['who']}) {x['does']}", *x["wishes"], sep="\n        ")

@@ -16,10 +16,8 @@ import subprocess
 import threading
 import time
 
-from body import files, projects
-from body import flaws
-from body.common import DO, QUESTION, STATE, No, asks, behind, busy, does, later, launch, listed, log, making, read, read_json, write, write_json
-from body import flaws
+from body import files, flaws, projects
+from body.common import BEFORE, DO, QUESTION, STATE, No, asks, behind, busy, does, later, launch, listed, log, making, read, read_json, write, write_json
 from body.common import projects as folders
 from body.memory import TASTE
 from brain import llm
@@ -273,8 +271,8 @@ class Site(Work):
 
     def _wished(self, *paths):
         """What he asked for on these pages, in the words of the plan."""
-        wishes = [w for p in self.asked["pages"] if p["path"] in paths for w in p.get("wishes", ())]
-        return f"All of this must really work there: {'; '.join(wishes)}. " if wishes else ""
+        wishes = [w for p in self.asked["pages"] if p["path"] in paths for w in p.get("how") or p.get("wishes", ())]
+        return "All of this must really work there:\n" + "\n".join(f"- {w}" for w in wishes) + "\n" if wishes else ""
 
     def _accounts(self, step):
         return self._coder("Build app/[locale]/login/page.tsx and app/[locale]/register/page.tsx with their forms in components/site/account-forms.tsx, as design.md says and in the same look as the rest. "
@@ -458,13 +456,13 @@ def _free(again=None):
     """One job at a time. again = (action, what): it is kept, and he is asked about it when the job is done."""
     if "build" in busy:
         if again:
-            _after[:] = [(files.heard["text"] or again[1], *again)]
+            _after[:] = [x for x in _after if x[1:] != again] + [(files.heard["text"] or again[1], *again)]  # until 30 December the second one threw the first away
         raise No(f"I'm still {busy['build']}, sir. {'I will come back to this when that is done.' if again else 'One thing at a time.'}")
 
 
 def _sure(plan):
     """The question before a job. An order is an order: only "can you build ...?" may have been a mere question."""
-    return f"{plan} Shall I, sir?" if files.heard["text"].rstrip().endswith("?") else ""
+    return f"{plan} Shall I, sir?" if files.heard["text"].partition(BEFORE)[0].rstrip().endswith("?") else ""
 
 
 def _begun(plan):
@@ -476,7 +474,7 @@ def next_order():
     """Said by the main loop when nothing is being built any more: what he had asked for in the meantime."""
     if not _after or "build" in busy:
         return
-    said, action, what = _after.pop()
+    said, action, what = _after.pop(0)
     files.heard["text"] = said
     try:
         question = QUESTION[action](what)
@@ -496,16 +494,21 @@ _back = {}  # what he was asked about a new site, and the whole order it belongs
 
 
 def _ask_back(said, question):
-    _back.update(said=said, question=question, at=time.time())
+    _back.update(said=said, heard=files.heard["text"], question=question, at=time.time())
     raise No(question)
 
 
+meanwhile = lambda text: None  # noqa: E731  (jarvis.py puts his voice here: a plan takes a minute, and nobody likes a minute of silence)
+
+
 def _planned(what):
-    said = " / ".join(dict.fromkeys(filter(None, (files.heard["text"], what))))
-    if _back and time.time() - _back["at"] < 600 and said != _back["said"]:  # his answer alone ("Yes, with accounts.") would be a new order, and the first one forgotten
+    heard, _, before = files.heard["text"].partition(BEFORE)
+    said = ("\n" if "\n" in heard else " / ").join(dict.fromkeys(filter(None, (heard, what)))) + (BEFORE + before if before else "")
+    if _back and time.time() - _back["at"] < 600 and files.heard["text"] != _back["heard"] and _back["heard"] not in heard:  # his answer alone ("Yes, with accounts.") would be a new order, and the first one forgotten. When it comes at once, the brain puts them together itself
         said = f"{_back['said']}\nYou asked him: {_back['question']}\nHe answered: {said}\n(If that is no answer but another website, only the last one counts.)"
     if said not in _asked:
         _asked.clear()
+        meanwhile("Let me plan the website first, sir. That takes about a minute.")
         _asked[said] = site.plan(said)
     return said, _asked[said]
 
@@ -514,8 +517,7 @@ def _planned(what):
 def ask_site(what):
     _free(("build.site", what))
     said, asked = _planned(what)
-    if asked["ask"] and not asked.get("was asked") and "\nYou asked him: " not in said:
-        asked["was asked"] = True
+    if asked["ask"] and "\nYou asked him: " not in said:
         _ask_back(said, " ".join(asked["ask"]))
     if os.path.lexists(f"{DOCUMENTS}/{asked['name']}"):
         _ask_back(said, f"There is a project called {asked['name']} already, sir. What shall I call the new one?")
@@ -528,7 +530,7 @@ def _site_said(asked):
 
 @does("build.site")
 def build_site(what):
-    _free()
+    _free(("build.site", what))
     said, asked = _planned(what)
     _back.clear()
     him = Site(asked["name"], said, "site")
@@ -579,27 +581,49 @@ def unfinished():
 
 
 # ---- a project that is there ----
-_CHANGE = {"type": "object", "additionalProperties": False, "required": ["part", "restyle", "onto", "steps", "say", "ask"], "properties": {
-    "onto": {"type": "string", "maxLength": 80},
-    "restyle": {"type": "string", "maxLength": 80}, "part": {"type": "string"}, "say": {"type": "string", "maxLength": 260}, "ask": {"type": "string", "maxLength": 160},
-    "steps": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["part", "do"], "properties": {"part": {"type": "string"}, "do": {"type": "string", "maxLength": 500}}}}}}
+_PAGE = {"type": "string", "maxLength": 80}
+_CHANGE = site._object(wishes=site._list(12, site._object(wish={"type": "string", "maxLength": 200}, page=_PAGE, does={"enum": ["looks different", "shows what is kept", "keeps or changes something", "repairs something"]}), 1), restyle=_PAGE, onto=_PAGE, part={"type": "string"},
+                       steps=site._list(6, site._object(part={"type": "string"}, wishes=site._list(12, {"type": "integer", "minimum": 1, "maximum": 12}, 1), do={"type": "string", "maxLength": 700}), 1), say={"type": "string", "maxLength": 330}, ask={"type": "string", "maxLength": 160})
 _ORDER = """You plan a change in a project that is there. Fill in the form; a coder who knows nothing of this talk does each step.
-restyle = the address of the page ("/login", "/" for the home page) when he ONLY wants ONE page that is there to look different: another design, layout or look. "Change the layout" or "change it" without a page = "/". Else empty: also when something new is added, or more pages are meant.
-onto = the address of the page when he wants something ADDED to ONE page that is there (a chart, a table, a calendar, a gallery, photos, questions, prices), or its pictures changed. Without a page in his words: the page where it is needed most. Else empty: for a new page, a login, a new kind of thing to keep.
-part = the part of the project it is mostly about. steps = what has to be made, in order, at most six and as few as possible, each complete by itself: what, where, with which fields, who may use it. Back end before front end. One page with all that belongs to it (its form, its texts) is ONE step.
-Only what he asked for. A route or page is only for who is logged in, unless he says that everybody may use it. Never payments.
-say = for his ear, one or two short sentences: what you will make, with every field, and who can see it. ask = one question, only when it can't be done without the answer; else empty. Never ask about taste, colours or the kind of look: you choose. A chart or a table shows what the project keeps already: choose the most useful of it, don't ask."""
+wishes = first write down everything he asks for, one by one, in his words and with every detail he gave: a number, a colour, who may do it, until when. "Add, change and delete a book" is one wish. Nothing he did not say. page = the address of the page where it is seen or done, one that is there or a new one; empty when it is on no page. does = "looks different" when only the look changes, "shows what is kept" when it only reads, "keeps or changes something" when something new is saved, checked or forbidden, "repairs something" when it is there and wrong.
+restyle = the address of the page ("/login", "/" for the home page) when he ONLY wants ONE page that is there to look different: another design, layout or look. "Change the layout" or "change it" without a page = "/". Else empty: also when something new is added, something is repaired, or more pages are meant.
+onto = the address of the page when ALL he wants is something ADDED to ONE page that is there (a chart, a table, a calendar, a gallery, photos, questions, prices), or its pictures changed. Without a page in his words: the page where it is needed most. Else empty: for a new page, a login, a new kind of thing to keep, or wishes for more than one page.
+part = the part of the project it is mostly about.
+steps = what has to be made, in order, at most six and as few as possible, each complete by itself: what, where, with which fields, who may use it, and what the page says when something isn't allowed. wishes = the numbers of the wishes it is for. Every wish is in a step. Has the project two parts, what is saved in the back end and seen on a page is in a step of both, the back end before the front end. Has it only one, what is saved and the page for it are ONE step. One page with all that belongs to it (its form, its texts, the link to it) is ONE step. When something is to be repaired, say what goes wrong and that he has to find the cause first. No step only to install something, to run a command or a migration.
+Only what he asked for: no rule of your own beside it, no deadline, no limit, no fee. A route or page is only for who is logged in, unless he says that everybody may use it. Never payments.
+say = for his ear, one or two short sentences, at most 40 words: what you will make, and who can see it. No names of files, tables or fields. ask = one question, only when it can't be done without the answer ("add a field": which one?); else empty. Never ask about taste, colours or the kind of look: you choose. Never ask for facts like a price, a text or a phone number: the page says that it isn't set yet, and he fills it in. For a number he left open (how many days, how many places) take what is usual and name it in say. A chart or a table shows what the project keeps already: choose the most useful of it, don't ask."""
+
+
+def _lacks(got, parts):
+    """What a plan for a change forgets, for him to put right. Code counts, he decides: of three wishes one was in no step, and of a thing to keep only the page was made (30 December)."""
+    if got["restyle"] or got["onto"]:
+        return []  # one page, made in one go from his own words
+    found, count = [], len(got["wishes"])
+    for n, wish in enumerate(got["wishes"], 1):
+        where = {s["part"] for s in got["steps"] if n in s["wishes"]}
+        if not where:
+            found.append(f'No step is for wish {n}: "{wish["wish"]}"')
+        elif {"back", "front"} <= set(parts) and wish["does"] == "keeps or changes something" and (gone := {"back", "front"} - where) and (wish["page"] or gone == {"back"}):
+            found.append(f'Wish {n} ("{wish["wish"]}") is saved in the back end and done on a page, and no step for it is in the part {gone.pop()}. Add that step, or say in "does" that it only shows what is kept')
+    found += [f"Step {n} is for none of his wishes: leave it out, or put it into the step it belongs to" for n, s in enumerate(got["steps"], 1) if not any(0 < w <= count for w in s["wishes"])]
+    return found
 
 
 def _words(text):
     return " ".join(re.findall(r"[a-z0-9]+", str(text).lower()))
 
 
+def _his(said):
+    """Only his own words, without what he was asked and what was said before."""
+    return "\n".join(line.removeprefix("He answered: ") for line in said.partition(BEFORE)[0].splitlines() if not line.startswith(("You asked him: ", "(If that is no answer")))
+
+
 def _project(what):
-    """The project he means: named in the order, or open in VS Code."""
-    text = f" {_words(files.heard['text'])} {_words(what)} "
-    named = [n for n in folders() if f" {_words(n)} " in text]
-    return projects.pick(max(named, key=len) if named else "")
+    """The project he means: named in the order, or open in VS Code. What the brain made of it comes first: "close Taxi and add a form to the garage" was planned for Taxi. A folder may be called like a word ("make the login work"), so one with "in" or "to" before it wins."""
+    for text in (what, _his(files.heard["text"]), files.heard["text"]):
+        if named := [n for n in folders() if f" {_words(n)} " in f" {_words(text)} "]:
+            return projects.pick(max(named, key=lambda n: (bool(re.search(rf" (?:in|into|to|on|of|for|from|at) (?:the |my )?(?:project |site |website )?{re.escape(_words(n))} | {re.escape(_words(n))} (?:project|site|website) ", f" {_words(text)} ")), len(n))))
+    return projects.pick("")
 
 
 def _parts(folder):
@@ -625,18 +649,27 @@ def ask_change(what):
     form = json.loads(json.dumps(_CHANGE))
     form["properties"]["part"] = form["properties"]["steps"]["items"]["properties"]["part"] = {"enum": list(parts)}
     listing = "\n".join(f"{part}: {', '.join(r for r in jobs.files(at) if re.search(r'(?:page|controller|module|service|schema)[.]|^(?:app|src)/[^/]+$', r))[:3000]}" for part, at in parts.items())
-    got = llm.form([{"role": "system", "content": _ORDER}, {"role": "user", "content": f'He said: "{said}" ({what})\n\nThe project {name}\n{_about(folder)[:5000]}\n\nIts files\n{listing}'}], form, 1500)
-    if got.get("restyle") and not restyle.parts_of(parts[got["part"]], got["restyle"])[0]:
-        got["restyle"] = ""  # no such page: then it is a change like any other
-    got = {"restyle": "", "onto": "", **got}
-    names = adding.kinds(f"{said} {what}")
-    if got["restyle"] or "login" in names or not names or not restyle.parts_of(parts[got["part"]], got["onto"])[0]:
-        got["onto"] = ""
+    talk, tries = [{"role": "system", "content": _ORDER}, {"role": "user", "content": f'He said: "{said}" ({what})\n\nThe project {name}\n{_about(folder)[:5000]}\n\nIts files\n{listing}'}], []
+    names = adding.kinds(f"{_his(said)} {what}")
+    for _ in range(2):
+        more = [{"role": "assistant", "content": json.dumps(tries[-1][1], ensure_ascii=False)}, {"role": "user", "content": "You held your plan against his wishes. This is not right yet:\n\n" + "\n".join(f"- {w}" for w in tries[-1][0]) + "\n\nFill in the whole form again. What was right stays as it is."}] if tries else []
+        got = {"wishes": [], "restyle": "", "onto": "", **llm.form([*talk, *more], form, 2500, think=SETTINGS["think_plan"])}
+        pages = {w["page"].rstrip("/") or "/" for w in got["wishes"] if w["page"]}
+        if got["restyle"] and (not restyle.parts_of(parts[got["part"]], got["restyle"])[0] or any(w["does"] != "looks different" for w in got["wishes"])):
+            got["restyle"] = ""  # no such page, or more than its look: then it is a change like any other
+        if got["restyle"] or "login" in names or not names or not restyle.parts_of(parts[got["part"]], got["onto"])[0] or pages - {got["onto"].rstrip("/") or "/"} or any(w["does"] == "keeps or changes something" for w in got["wishes"]):
+            got["onto"] = ""  # only that page would be made, and the other wishes forgotten: of "a page with the prices, a phone field and a button to cancel" one thing was left (30 December)
+        tries.append((_lacks(got, parts), got))
+        if not tries[-1][0]:
+            break
+    left, got = min(reversed(tries), key=lambda t: len(t[0]))
+    if left:
+        log(f"PLAN {name}: {' / '.join(left)}"[:900])
     asked = read_json(f"{parts[got['part']]}/docs/plan.json", {})
-    if names == ["login"] and asked.get("login") and not got["restyle"]:
+    if names == ["login"] and asked.get("login") and not got["restyle"] and not any(w["does"] == "repairs something" for w in got["wishes"]):
         raise No(f"{name} has a login already, sir. Say change the login page when you want another one.")
-    if got["ask"].strip().endswith("?") and not got.get("restyle"):  # which look is his to choose: he asked for another one, not for a talk about it
-        raise No(got["ask"])
+    if "?" in got["ask"] and not got["restyle"] and "\nYou asked him: " not in said:  # which look is his to choose: he asked for another one, not for a talk about it. "Which field? (e.g. genre)" ended with a bracket, and he began without knowing it (30 December)
+        raise No(got["ask"][:got["ask"].rindex("?") + 1])
     _asked.clear()
     _asked[what] = {"name": name, "folder": folder, "parts": parts, "said": said, "add": [] if got["restyle"] else names, **got}
     return _sure(_change_said(_asked[what]))
@@ -650,12 +683,18 @@ def _change_said(plan):
 
 @does("build.add", "build.form", "build.crud")
 def build_change(what):
-    _free()
+    _free(("build.add", what))
     if what not in _asked:
         ask_change(what)
     plan = _asked.pop(what)
     behind("build", f"working on {plan['name']}", lambda: _change(plan))
     return _begun(_change_said(plan))
+
+
+def _wished_for(plan, step):
+    """His own words beside the step: what the plan made of them can miss a detail."""
+    wishes = [plan["wishes"][n - 1]["wish"] for n in step.get("wishes", ()) if 0 < n <= len(plan.get("wishes", ()))]
+    return "This is what he asked for, and all of it that belongs to your order must really work:\n" + "\n".join(f"- {w}" for w in wishes) + "\n" if wishes else ""
 
 
 def _skills(folder, said=""):
@@ -793,7 +832,7 @@ def _change(plan):
                 _now.update(at=step["do"][:70].rstrip(" .").lower(), left=len(steps) - number)
                 role = "coder" if own else ""
                 order = (f"{_about(plan['folder'])[:6000]}\n\n" if _about(plan["folder"]) else "") + ("In the back end this was made just now:\n" + "\n".join(made[-1][2][:12]) + "\n\n" if made else "") \
-                    + (f"{read(TASTE)[:2500]}\n\n" if part != "back" else "") + adding.how(add, own) + (_door(plan) if own and "login" in add else "") + f"The order: {step['do']}\n\nFirst look how the project does things like this and do it the same way: names, folders, style, texts. Change nothing that has nothing to do with it." + _lessons(job.folder, step["do"])
+                    + (f"{read(TASTE)[:2500]}\n\n" if part != "back" else "") + adding.how(add, own) + (_door(plan) if own and "login" in add else "") + f"The order: {step['do']}\n{_wished_for(plan, step)}\nFirst look how the project does things like this and do it the same way: names, folders, style, texts. Change nothing that has nothing to do with it." + _lessons(job.folder, step["do"])
                 done = him.do(role, order, tests, _skills(job.folder, plan["said"]))
                 if not done.well:
                     notes.append(f"{step['do'][:80]}: {' '.join(done.why.split())[:160]}")

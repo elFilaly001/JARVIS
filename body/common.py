@@ -31,6 +31,7 @@ making = []  # the website that is being built: it has a name already, but no fo
 waiting = []  # what `later` keeps: (text, what a yes does or None)
 offers = []  # questions of `later` that got no yes yet: the newest one can still be accepted
 busy = {}  # what runs in the background: {name: what he says about it}
+BEFORE = "\n\nWhat you two had said before that (to know who and what he means; what he wished for this same thing there counts too):\n"  # stands behind his words for who plans something, when he points at the talk: "build him a site for it"
 
 
 class No(Exception):

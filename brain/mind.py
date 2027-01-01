@@ -18,7 +18,7 @@ import time
 
 import yaml
 
-from body.common import listed, log, same_sound
+from body.common import BEFORE, listed, log, same_sound
 from voice import name as spoken
 
 from . import days, examples, known, llm, orders
@@ -280,22 +280,28 @@ IFS = """
 # Only when he says several things: "pause the music and tell me what a closure is" was a search, a file, or the question got no answer at all (0 of 6 right on 30 December)
 ASKS = """
 - asks = the part of his sentence that no action does and that you answer yourself, in words: a question about the world or about code in general, what you think, a joke. Copy his words; empty when there is none. It is never a step: no search and no file for it. Stands an order beside it, kind is "order". What he wants done and no action does ("... and water the plants") belongs in asks too: then the steps are for the rest."""
+# Only when he speaks of a site, a page or a form: "when a course is full nobody can sign up" is a rule of the site he wants, and he took it for a condition of his own (30 December)
+MAKES = """
+- Something he wants built (a site, a page, a form, a change in a project) is ONE step, however long he talks about it. What people can do there and what they may not ("when it is full nobody can book", "unless the teacher agrees", "until an hour before", "the owner adds rooms") describes what he wants built: it is no step of its own, no condition for you and not "later". Its "what" is only a short name for it, with the project: who builds it hears his own words. Another order beside it ("... and pause the music") is a step of its own. What he wants repaired or different in a project he names is build.add; file.edit is only for the file that is open in front of him."""
 WHICH = """
 - "The first one", "the last one", "the other one": go through THE CONVERSATION from the top and count what HE named there, the oldest is the first. Write its name in "it" before you choose."""
 # "Did you already open the taxi project?" opened it (30 December)
 DID = """
 - "Did you ...?" and "have you ...?" want an answer, never the same thing done now. What you did stands in THE CONVERSATION: then kind = "question", and no steps. How something is right now ("did you start Docker?": does it run?) an action that looks can say."""
 _DID = re.compile(r"\b(?:did|have|had|were) you\b", re.I)
+_MAKES = re.compile(r"(?=.*\b(?:add|build|make|create|write|let|give|put|change|fix|repair|need|want)\b).*\b(?:(?:web ?)?(?:sites?|pages?|apps?)|forms?|projects?|crud)\b", re.I | re.S)  # "open the Taxi project and play it" needs none of it
 _IF = re.compile(r"\b(?:if|unless|when|once|else|otherwise|in case)\b", re.I)
 _JOINED = re.compile(r"\w\W+(?:and|then|also|plus)\W+\w", re.I)  # "do X and open Y": each part gets a thought of its own (user, 29 December)
 _QUESTION = re.compile(r"\?|\b(?:what|what's|why|how|who|who's|where|which|when|tell me|explain|do you|are you|think|joke)\b", re.I)  # is there something in it for him to answer? For orders alone the lines about it made him find a step too many (30 December: 1 -> 3 of 5)
 # A condition, another moment, an exception, or something he takes back in the middle: no word of these says what is wanted, only that the first look is not enough
-_TWISTED = re.compile(r"\b(?:if|in case|unless|when|whenever|once|until|till|after|before|except|but|else|otherwise|instead|later|tonight|tomorrow|twice|times|don'?t|not|never mind|i mean)\b|\w\W+no\b"
+_TWISTED = re.compile(r"\b(?:if|in case|unless|when|whenever|once|until|till|after|before|except|but|else|otherwise|instead|later|one day|some ?day|tonight|tomorrow|twice|times|don'?t|not|never mind|i mean)\b|\w\W+no\b"
                       r"|\b(?:in|at|for) (?:an? |half (?:an? )?|the )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|hour|minute|morning|evening|noon|midnight)\b", re.I)
 _WHICH = re.compile(r"\b(?:first|second|third|last|other) one\b", re.I)  # "close the first one": he took the last one, and was 100% sure of it (30 December)
 BOUND = {"there", "fault", "flaw", "reset"}  # what belongs to a window or to what was just said, and what deletes: of these he hears only then, also while he thinks
 LATER = {"timer.set", "remind.set", "routine.keep"}  # what is done now for another moment
-LAST = {"game.start": 1, "pc.lock": 2, "self.sleep": 3, "self.restart": 4, "pc.sleep": 4, "pc.restart": 4, "pc.shutdown": 4}  # after all else: a game lies over every window and he is deaf after it; "restart yourself and open YouTube" never got to YouTube, because he starts anew in the middle of it (30 December)
+BUILDS = {"build.site", "build.add", "build.form", "build.crud"}  # what gets a plan first
+LATE = BUILDS | {"build.backend"}  # asked and done at their turn, behind what is quick
+LAST = {**dict.fromkeys(LATE, 0.5), "game.start": 1, "pc.lock": 2, "self.sleep": 3, "self.restart": 4, "pc.sleep": 4, "pc.restart": 4, "pc.shutdown": 4}  # after all else: a game lies over every window and he is deaf after it; "restart yourself and open YouTube" never got to YouTube, because he starts anew in the middle of it (30 December). A plan takes a minute: "pause the music and build me a site" paused it after that
 
 
 _BRINGS = {"open", "focus", "goto", "show", "new", "next", "previous", "reopen", "play"}  # these put something else in front of him
@@ -358,6 +364,17 @@ def _timed(text, steps):
     return not _TWISTED.search(rest)
 
 
+_POINTS = re.compile(r"\b(?:it|its|him|his|her|he|she|them|they|their|that|this|those|these|one)\b", re.I)  # does he speak of something from before?
+
+
+def _without(text, parts):
+    """His sentence without the words of his other orders: "pause the music and build me a site ..." is only the site for who plans it. What can't be found word for word stays."""
+    for part in parts:
+        if words := re.findall(r"\w+", part):
+            text = re.sub(rf"(?:\W+(?:and|then|also|but|please)\b)*\W*\b{r'\W+'.join(map(re.escape, words))}\b(?:\W+(?:please|sir|then|also)\b)*[?!.,;]*", " ", text, count=1, flags=re.I)
+    return re.sub(r"^\W*(?:(?:and|then|also|but)\b\W*)+", "", " ".join(text.split())).strip(" ,;")
+
+
 _MANY = re.compile(r"\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|twice|[2-9]|1\d|20)\b", re.I)
 
 
@@ -376,7 +393,7 @@ def slip(action, said):
     """The action his verb names, when it is a brother of this one, else "": "start the door project" became project.open, also after a thought (30 December)."""
     family, _, own = action.partition(".")
     words = [orders.verb(w) for w in re.sub(r"\b(?:would|d) like\b", "", examples.plain(said)).split()]
-    if not own or own in words or only_looks(action):
+    if not own or own in words or only_looks(action) or action in BUILDS:  # "the owner adds doctors" is said of the site he wants
         return ""
     mine = set(examples.plain(f"{ACTIONS[action][1]} {ALSO.get(action, '')}").split()) - {family} - LITTLE
     others = {name: a for a in ACTIONS for f, _, name in [a.partition(".")] if f == family and not only_looks(a)}
@@ -452,6 +469,8 @@ class Mind:
         self.missing, self.missed = None, None  # (action, what, question, when): an order that waits for something only he knows ("What shall I call the new one?"); the one he may be answering now
         self.said, self.last = [], None  # the conversation; (sentence, before) that was just understood
         self.failed = set()  # the steps of this sentence that could not be done
+        self.words = {}  # {step: his own words for it}, for what gets a plan
+        self.thread = self.asked_about = None  # (what he had said about an order, what he was asked then): the one he answers now; the one of this sentence, for the next
         self.asks = ""  # the part of his sentence that he answers in words, when the rest is done
         self.strict = False  # focus mode, and he didn't say the name: only a clear order counts, all else is talk in the room
         self.corrected = False  # this sentence was about the one before
@@ -460,7 +479,7 @@ class Mind:
         self.never, self.instead, self.heavy, self.form = (), "", False, None  # heavy: the question is about something that can't be taken back
 
     def forget_talk(self):
-        self.said, self.last, self.unsure, self.missing = [], None, [], None
+        self.said, self.last, self.unsure, self.missing, self.asked_about = [], None, [], None, None
 
     def _fixed(self):
         """The part that never changes: the server reads it once."""
@@ -555,7 +574,7 @@ class Mind:
         level = {a: ACTIONS.get(a, ["blocked"])[0] for a, _ in steps}
         if "blocked" in level.values():
             return False
-        light = [s for s in steps if level[s[0]] in ("ask", "order")]
+        light = [s for s in steps if level[s[0]] in ("ask", "order") and s[0] not in LATE]  # a plan is made when its turn comes, and only once: asked twice, his own question ("Shall patients have accounts?") was taken as answered (30 December)
         asked = [self.hands.question(a, w) for a, w in light]
         twice = [s for n, s in enumerate(light) if asked[n] and isinstance(asked[n], str) and asked[n] in asked[:n]]  # "Tailwind" and "Child Wind" are one subject: asked and done once
         steps, can_not = [s for s in steps if s not in twice], {s: q for s, q in zip(light, asked) if isinstance(q, tuple)}
@@ -570,10 +589,12 @@ class Mind:
             if because := [failed for m, failed in missed.items() if _hangs(step, m)]:
                 left += [step] * (any(because) and step not in missed)
                 continue
-            question = can_not.get(step, "")
-            if own or question and n:  # "stop Docker and start it": what could not be done before may be possible now
+            question, plans = can_not.get(step, ""), action in LATE
+            if step in self.words:
+                self.hands.told(self.words[step])
+            if own or plans or question and n:  # "stop Docker and start it": what could not be done before may be possible now
                 question = self.hands.question(action, what)
-                if isinstance(question, str) and (own or question or level[action] == "ask"):
+                if isinstance(question, str) and (own or question and step not in self.agreed or level[action] == "ask"):
                     question = question or f"Shall I really {_order(action, what)}, sir?"
                     if own and (bad := " ".join(w for a, x, w in done if missed.get((a, x)) and w)):  # he hears of it before he says yes: "VS Code has a file you haven't saved, sir. Shall I really turn the computer off?"
                         question, done[:] = f"{bad} {question}", [(a, x, "" if missed.get((a, x)) else w) for a, x, w in done]
@@ -600,12 +621,59 @@ class Mind:
     def _lacks(self, action, what, words):
         """He couldn't, and asked something back: the next sentence may be the answer (29 December: "Yes, with accounts" to a new site became an order for the site from before)."""
         if words.rstrip().endswith("?"):
-            self.missing = (action, what, words, time.time())
+            self.missing, self.asked_about = (action, what, words, time.time()), self._asks_about([(action, what)], words)
 
     def _back(self, text, question):
         """He asks what was meant. What he says next is the rest of the same order (30 December: "Can you test the" "Test what, sir?" "Test endpoints." got another question)."""
-        self.missing = ("", text, question, time.time())
+        self.missing, self.asked_about = ("", text, question, time.time()), (text, question)
         return question
+
+    def _asks_about(self, steps, question):
+        """What he had said about the thing he is asked about, for his answer: "Shall I, sir?" "Yes, but without accounts." was planned without the order it belongs to (30 December)."""
+        return next(((self.words[s], question) for s in steps if s in self.words), None)
+
+    def _own(self, forms, text):
+        """{step: what who plans it has to know}: his words for just this, behind what he had said about it before, and what the two spoke of when he points at it ("build him a site for it")."""
+        out = {}
+        for form in forms:
+            if form["do"] not in BUILDS:
+                continue
+            own = _without(text, [f.get("said", "") for f in forms if f is not form]) or text
+            if self.thread:
+                own = f"{self.thread[0]}\nYou asked him: {self.thread[1]}\nHe answered: {own}\n(If that is no answer but something else he wants, only the last one counts.)"
+            elif _POINTS.search(own) and (talk := self._talk()):
+                own += f"{BEFORE}{talk}"
+            out[form["do"], " ".join(form["what"].split())] = own
+        return out
+
+    def _talk(self):
+        """The last things they spoke of, without the orders in between."""
+        turns = []
+        for line in self.said:
+            turns += [[line]] * line.startswith("He: ")
+            if turns and line.startswith(("You: ", "(you")):
+                turns[-1].append(line)
+        return "\n".join(line for turn in turns[-5:] if not any(x.startswith("(you") for x in turn) for line in turn)
+
+    def _one_work(self, forms):
+        """What he wants built is ONE order, however many wishes are in it. A clinic told in six sentences became four websites, and of "a prices page, a phone field and ..." only the first was made (30 December)."""
+        out, works = [], []  # works: (its form, its names)
+        for form in forms:
+            if form["do"] not in BUILDS:
+                out.append(form)
+                continue
+            names = self.orders.named(form["what"], "project")
+            about = set(examples.plain(form["what"]).split()[:6]) - LITTLE - _ANY - {"new", "with", "where", "people", "add", "make", "build"}
+            new = form["do"] == "build.site"
+            mine = next((w for w in works if (w[2] and new and w[1] & about) or not w[2] and not new and (not names or not w[3] or names & w[3]) or w[2] and not new and not names), None)
+            if not mine:
+                works.append((form, about, new, names))
+                out.append(form)
+                continue
+            mine[0]["what"] = "; ".join(dict.fromkeys([mine[0]["what"], form["what"]]))
+            mine[1].update(about)
+            mine[3].update(names)
+        return out
 
     def _other(self, text):
         """"Not Dor, just the other one", when he was asked about two things: the model took any project for "the other one"."""
@@ -623,7 +691,7 @@ class Mind:
         self.instead = answer if isinstance(answer, str) else ""
         self.lost, self.refused = answer == "", answer is False
         if self.instead:
-            self.open = (list(steps), question, set(light))
+            self.open, self.asked_about = (list(steps), question, set(light)), self._asks_about(light, question)
         return answer is True
 
     def quick(self, text):
@@ -687,6 +755,7 @@ class Mind:
         if not open_ and self.asked and time.time() - self.unsure_at < 40:
             open_ = (self.asked, self.unsure_said, set())
         self.open, self.agreed, self.asks = open_, set(), self.asks if open_ else ""
+        self.thread, self.asked_about = self.asked_about if open_ or self.missed else None, None
         rest = [s for s in open_[0] if open_[2] and s not in open_[2]] if open_ else []  # what else he wanted then, and wasn't asked about: his no is not for that
         plain = spoken.plain(text, open_[1]) if self.asked and open_ else ""
         order = spoken.NO.sub("", text, count=1).strip(" ,.!") if open_ and re.match(r"\W*(?:no|nope|nah)\b", text, re.I) else text  # "no, open Chrome"
@@ -746,7 +815,7 @@ class Mind:
             more = bool(_TWISTED.search(text) or _MANY.search(text))
             form["properties"]["kind"]["enum"] = [*FORM["properties"]["kind"]["enum"], "cannot"]
             several = bool((_JOINED.search(text) or _parts(text)) and (apart or _QUESTION.search(text)))
-            messages[1]["content"] += THINK + DID * bool(_DID.search(text)) + WHICH * bool(_WHICH.search(text)) + TWISTS * more + ASKS * several + IFS * bool(_IF.search(text))
+            messages[1]["content"] += THINK + DID * bool(_DID.search(text)) + WHICH * bool(_WHICH.search(text)) + TWISTS * more + ASKS * several + IFS * bool(_IF.search(text)) + MAKES * bool(_MAKES.search(text))
             if several:  # before the steps: else the question has become one of them already
                 form["properties"] = {k: v for name, row in form["properties"].items() for k, v in (([("asks", {"type": "string", "maxLength": 200})] if name == "steps" else []) + [(name, row)])}
                 form["required"] = ["meant", "kind", "asks", "steps"]
@@ -797,6 +866,11 @@ class Mind:
                 return False  # "the first terminal" is new, it was not in the sentence before
         return bool(re.search(r"\b(?:said|say|told)\b", text, re.I)) or all(sounds_like(a, w, before) for a, w in steps)
 
+    def _unsure(self, steps, about):
+        self.unsure, self.unsure_at, self.unsure_said = steps, time.time(), f"Do you want me to {_orders(about)}, sir?"
+        self.asked_about = self._asks_about(steps, self.unsure_said)
+        return self.unsure_said
+
     def _leave(self, why, done):
         """He does nothing (more) and says why. In focus mode nobody spoke to him: "I'll close Spotify when the game is over" is no reason to talk into the room."""
         if self.strict and not done:
@@ -821,6 +895,7 @@ class Mind:
                 if step["do"] == "remind.set":  # his own words for this step; the whole sentence only when there is nothing else in it
                     for his in (step.get("said", ""), text * (len(got["steps"]) == 1)):
                         step["what"] = self.hands.timed(step["what"], his)
+            got["steps"] = self._one_work(got["steps"])
             for before, step in zip(got["steps"], got["steps"][1:]):
                 if step.get("wants") == "false" and not step["only_if"].strip():  # "else skip the song": the condition is the one before
                     step.update({k: before[k] for k in ("only_if", "fact", "so")})
@@ -877,6 +952,7 @@ class Mind:
             if got["kind"] != "order":
                 break
             steps, problem = self._checked(_as_he_sees_it(got["steps"]), done)
+            self.words = self._own([*got["steps"], {"do": "", "what": "", "said": got.get("asks", "")}], text)
             if problem and (tries := tries + 1) > 1:
                 return self._back(whole, "I'm not sure what you mean, sir. Which one?")
             if problem:
@@ -894,7 +970,7 @@ class Mind:
             if not steps:
                 break
             self.asks = "" if self.strict else got.get("asks", "").strip() or self.asks
-            answers = bool(self.missed) and any(a == self.missed[0] for a, _ in steps)  # his answer needn't sound like the order
+            answers = bool(self.missed) and any(a == self.missed[0] for a, _ in steps) or bool(self.thread) and {a for a, _ in steps} & BUILDS  # his answer needn't sound like the order
             if given and re.match(r"\W*(?:no|nope|nah|not)\b", text, re.I) and any(x not in given for x in steps):  # "no, learn React instead": of the old ones only what he names
                 steps = [x for x in steps if x not in (self.open[2] or given) or sounds_like(*x, text)]
             again_said = bool(re.search(r"\b(?:said|meant|mean|told)\b", text, re.I)) and not re.search(r"\bnot\b|n't\b|\bnever\b", text, re.I) and all(sounds_like(*x, text) for x in steps)  # "No, I said the taxi project", when he was asked about just that one: a yes, said crossly
@@ -912,11 +988,9 @@ class Mind:
                 apart, problem = True, "you are not sure of these steps. Is there a part that no action does? That is no step, it belongs in asks"
                 continue
             if guesses:  # he thought about it and still guesses: "close this tab and activate it"
-                self.unsure, self.unsure_at, self.unsure_said = steps, time.time(), f"Do you want me to {_orders(steps)}, sir?"
-                return self.unsure_said
+                return self._unsure(steps, steps)
             if not done and not insists and not answers and not self.strict and (odd := [s for s in dict.fromkeys(steps) if self._odd(*s, whole, given, looks or bool(why) and got["sure"] >= SETTINGS["sure_enough"])]):
-                self.unsure, self.unsure_at, self.unsure_said = steps, time.time(), f"Do you want me to {_orders(odd)}, sir?"  # all he didn't say so clearly: a yes does all of it
-                return self.unsure_said
+                return self._unsure(steps, odd)  # all he didn't say so clearly: a yes does all of it
             again = got["wrong"] and not done and bool(self.did) and steps == self.did
             if again and not thought:  # the same once more: think again, once. If he does name just that, it is done again: "No, I said switch to VS Code"
                 thought = True

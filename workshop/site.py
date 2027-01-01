@@ -15,7 +15,7 @@ import re
 import shutil
 import subprocess
 
-from body.common import STATE, log, read, read_json, write_json
+from body.common import BEFORE, STATE, log, read, read_json, write_json
 from brain import llm
 
 from . import mock, photos
@@ -60,20 +60,21 @@ HELD = {"what is saved": "data", "who may see or open it": "rights", "accounts, 
 _WISHES = _object(wishes=_list(80, _object(line={"type": "integer", "minimum": 0}, who={"type": "string", "maxLength": 30}, wish={"type": "string", "maxLength": 160}, about={"type": "string", "maxLength": 20}, way={"enum": ["looks", "changes"]}, needs={"enum": RANK})),
                   rules=_list(40, _object(line={"type": "integer", "minimum": 0}, rule=_TEXT, within={"enum": ["not that kind", "ever", "every day", "every hour", "while it is open", "days that overlap"]}, held={"enum": list(HELD)})))
 _READ = """A man wants a website and says what it is. Before anything is planned, you write down everything he asks for, so that nothing gets lost. The lines of what he said have numbers.
-wishes = one for each thing somebody can do or see on a page. line = the number of the line it comes from. who = the person as he calls them, there or in the heading above it (a tenant, a cook, the headmaster), never a general word like "staff" or "admin"; only when he names nobody, visitor or owner. wish = what this person can do or see there, in his words, with every detail he gave. about = the one thing it is about, in one word, the same word every time ("cars", "invoices", "opening hours"). way = looks (he only sees, reads, compares or downloads it) or changes (he adds, sends, moves, marks or deletes something). needs = everyone (without logging in; also who finds his own thing again with a code or on the same phone), account (a visitor, customer, patient or student with an account of his own), staff (somebody who works there for another: an employee, a doctor, a teacher) or admin (who runs it all: the owner, the boss, the director). The owner can do everything staff can, that goes without saying: never a wish of its own.
+wishes = one for each thing somebody can do or see on a page. line = the number of the line it comes from. who = the person as he calls them, there or in the heading above it (a tenant, a cook, the headmaster), never a general word like "staff" or "admin"; only when he names nobody, visitor or owner. wish = what this person can do or see there, in his words, with every detail he gave. about = the one thing it is about, in one word, the same word every time ("cars", "invoices", "opening hours"). way = looks (he only sees, reads, compares or downloads it) or changes (he adds, sends, moves, marks or deletes something). needs = everyone (without logging in; also who finds his own thing again with a code or on the same phone, and who only books, orders or signs up: that needs no account), account (a visitor, customer, patient or student with an account of his own: only when he speaks of accounts, members or logging in, or when this person sees or changes his own things later), staff (somebody who works there for another: an employee, a doctor, a teacher) or admin (who runs it all: the owner, the boss, the director, and "I" when he speaks of his own business). The owner can do everything staff can, that goes without saying: never a wish of its own.
 Go through it from the first line to the last. One sentence often holds several wishes: "add them, change them and delete them" is one wish when it is about the same thing, but another thing is another wish.
 Only what he asked for or what plainly belongs to it. When he said little, the list is short.
-rules = what must always be true, every one he gave (line = where it stands), and what goes without saying (line 0): when a time, a room or a thing can be booked, reserved or taken, the same one is never given to two people (say which: the time, the car on that day).
+rules = what must always be true, every one he gave (line = where it stands), and what goes without saying (line 0): what there is only ONE of is never given to two people. For everything people book, order or take, think first what is taken, how many there are of it, and for how long one person has it. A doctor, a court, a chair: one of each, taken for an hour ("the same court at the same hour is never given to two people"). A room or a car: taken for some days. A seat in a show, a very old book of which there is one: taken for ever. But what is made or sold as often as somebody wants it (a cake, a bouquet, a menu), and what holds many people (a course, a day, a tour), may be taken by two: no such rule, only a limit when he named one.
 within = does the rule say that something may be there only once, or that two are never the same, and for how long? "one a day", "again every day", "of today" = every day; a time that is booked, or one at a time = every hour; "one open order", "only one active ..." = while it is open (a second one is fine when the first is over; this comes first, also when a day is named); something taken from one day to another day = days that overlap; two are never the same, whenever = ever. not that kind = every other rule: an order, a limit, what is never changed or deleted, who may do what, two people who press at the same moment.
 held = what the rule is about: what is saved (how often, how many, in which order, what may be changed or deleted), who may see or open it, or accounts, passwords and emails.
-In neither list: looks, languages, mocked data, and how it is built."""
+In neither list: looks, languages, mocked data, and how it is built.
+What was said before that has no numbers. What he said there about this same site is a wish or a rule like any other (line 0); what was about something else is none."""
 _PLAN = """You plan a website with the man who wants it. Fill in the form. It is built with Next.js and a small database.
 name = the folder: lower case with dashes, from the name he gave, else from the business ("garage").
 kind = company (a firm, office, agency, bank, clinic, factory, lawyer: it sells trust), shop (sells things), place (people go there: a restaurant, a garage, a hotel), personal (one person), tool (people work with it).
 business = what it is for, in one sentence, with everything he said about it.
 mock = true only when he says that he wants just the front end, mocked or made-up data, or no database. Then things and rules are filled in as always: they say what the mocked data looks like. Else false.
 login = true only when visitors need an account of their own, or the owner must see or change data on the site. A booking or an order without an account is fine when he did not ask for accounts; then the owner still needs login to see them.
-things = what is kept, each a table (plural) with its columns: everything his wishes save, change or show later. id is always there, leave it out. A row that belongs to a visitor has account_id. Never passwords, card numbers or payments. The accounts are there already: leave them out.
+things = what is kept, each a table (plural) with its columns: everything his wishes save, change or show later. What people choose from (cakes, rooms, services, with their prices) and what they chose (orders, bookings) are always two tables, the second one with the id of the first (cake_id): else nobody can change a price without an order. id is always there, leave it out. A row that belongs to a visitor has account_id. Never passwords, card numbers or payments. The accounts are there already: leave them out.
 places = for every wish, by its number, the page where it is done. What one person does with one thing stands together on one page; two different things to look after are two pages. All figures and lists that somebody only looks at to know how it goes are one page. What needs an account never stands on a page for everyone, what staff does never on a page for visitors, and what only the owner may do never on a page for staff.
 pages = the pages you named in places, and the home page "/": nothing more. Usually that is 3 to 6, more when he asks for much. With login also "/login" and "/register" (everyone). who = everyone, account (what belongs to one visitor with an account: a patient, a customer), staff (who works there: they share what they see) or admin (where the owner sees what came in and looks after things). does = what it is for, in one sentence. uses = the tables it shows or changes.
 rules = for every rule, by its number, the table it is about, or "" when it is about none.
@@ -175,10 +176,43 @@ def _lock(got, rules, tell):
             tables[rule["table"]] += [f for f in rule["once"] if f not in tables[rule["table"]]]
 
 
+_COLUMN = {"type": "string", "pattern": "^[a-z][a-z_]{1,30}\\.[a-z][a-z_]{0,30}$"}
+_WALK = """The plan of a website, before it is built: its pages, its tables, its rules, and by number what people do there. Go through every number in your head as this person would do it, from the click to what is saved, and write down what the one who builds it has to know:
+columns = every column that is shown or saved for it, as table.column. Take the tables of the plan. When it can't work because something is kept nowhere, name that column too, in the table it belongs to: whoever cancels needs a status, whoever sees who came needs came, whoever takes something to another day needs the day. Never a column for what can be counted or worked out from others (how many, which month, how much together). accounts.name and accounts.email are there.
+works = what stands on the page then, one short sentence.
+stops = each case in which it must not work or there is nothing to show: when ("the hour was taken in the meantime"), and says = the words on the page then ("Somebody was faster. Please take another hour."). Only cases that a rule above names, a field that is missing or wrong, and an empty list. When no rule says that there is only one of something, it is never taken, sold out or full. No rule of your own: no limits, no waiting times, no fees. Often it is one case, or none."""
+
+
+def _walk(got, wishes, tell):
+    """He goes through his plan as each person would (user, 30 December: "a detailed planning"): what each wish needs that is kept nowhere is added, and what the page says when something isn't allowed goes to the coder with it."""
+    tables = {t["table"]: t["fields"] for t in got["things"]}
+    if not tables:
+        return
+    where = {w: p for p in got["pages"] for w in p["wishes"]}
+    rows = [(n, f"{w['who']}: {w['wish']}") for n, w in enumerate(wishes, 1)]
+    told = (f"{got['business']}\n\nTables:\n" + "\n".join(f"- {t}({', '.join(f)})" for t, f in tables.items()) + "\n\nRules:\n" + "\n".join(f"- {r['say']}" for r in got["rules"])
+            + "\n\nWhat people do:\n" + "\n".join(f"{n}. {w} (on {where[w]['path']}, for {where[w]['who']})" for n, w in rows))
+    form = _object(**{str(n): _object(columns=_list(12, _COLUMN), works=_TEXT, stops=_list(4, _object(when={"type": "string", "maxLength": 100}, says={"type": "string", "maxLength": 120}))) for n, _ in rows})
+    walked, new = llm.form([{"role": "system", "content": _WALK}, {"role": "user", "content": told}], form, 400 + 250 * len(rows), tell), []
+    for n, wish in rows:
+        one, page = walked[str(n)], where[wish]
+        page.setdefault("how", []).append(" ".join([f"{wish}. {one['works']}", *(f"{s['when'].strip(' .:').capitalize()}: \"{s['says'].strip()}\"" for s in one["stops"])]).strip())
+        for table, column in (c.split(".") for c in one["columns"]):
+            if table not in tables:
+                continue
+            page["uses"] = list(dict.fromkeys([*page["uses"], table]))
+            if column not in ("id", *tables[table]) and len(tables[table]) < 20:
+                tables[table].append(column)
+                new.append(f"{table}.{column}")
+    if new:
+        log(f"PLAN {got['name']}: went through it, and these were missing: {', '.join(new)}"[:900])
+
+
 def _read(said, tell):
     """Everything he asked for: (wishes, rules). A line of his that nothing was written down for is shown to him once more."""
+    said, _, before = said.partition(BEFORE)
     lines = _lines(said)
-    told = "He said:\n" + "\n".join(f"{n}| {line}" for n, line in enumerate(lines, 1))
+    told = "He said:\n" + "\n".join(f"{n}| {line}" for n, line in enumerate(lines, 1)) + (BEFORE + before if before else "")
     talk = [{"role": "system", "content": _READ}, {"role": "user", "content": told}]
     got = llm.form(talk, _WISHES, 9000, tell)
     seen = {x["line"] for x in (*got["wishes"], *got["rules"])}
@@ -214,6 +248,7 @@ def plan(said, tell=lambda what: None):
     if left:
         log(f"PLAN {got['name']}: {' / '.join(left)}"[:900])
     _settle(got, wishes, rules)
+    _walk(got, wishes, tell)
     _lock(got, rules, tell)
     if got["login"] or any(p["who"] != "everyone" for p in got["pages"]):
         got["login"] = True

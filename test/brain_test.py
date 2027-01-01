@@ -19,14 +19,18 @@ import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
+import kept  # noqa: E402
 import score  # noqa: E402
+import together  # noqa: E402
 from body import clock, common, files  # noqa: E402
 from brain import days, examples, habits, llm, mind, orders  # noqa: E402
 from new import Hands  # noqa: E402
+from workshop import build, site  # noqa: E402
 
 
 common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in his real actions.log
 clock._FILE = os.path.join(common.STATE, "reminders.json")  # nor in his real reminders
+llm.FIRST = os.path.join(common.STATE, "first")  # nor may a test take away the sign that he is answering
 
 
 class Brain(unittest.TestCase):
@@ -1780,6 +1784,7 @@ class Brain(unittest.TestCase):
         late = lambda action, what="", said="x": {"said": said, "it": "", "when": "later", "do": action, "what": what}
         eat = late("remind.set", "at six: eat", "remind me at six to eat")
         for text, steps, did, says in (("shut down the computer in one hour", [late("pc.shutdown")], [], mind.NOT_LATER), ("pause the music and close Spotify at ten", [("music.pause", ""), late("app.close", "spotify")], [("music.pause", "")], mind.NOT_LATER),
+                                       ("I want a site for my barber shop one day", [late("build.site", "a barber shop")], [], mind.NOT_LATER),  # 1 January: he began to build
                                        ("remind me at six to eat", [late("remind.set", "at six: eat")], [("remind.set", "at six: eat")], ""),
                                        ("remind me at six to eat and pause the music", [eat, late("music.pause", "", "pause the music")], [("remind.set", "at six: eat"), ("music.pause", "")], ""),  # the time is the reminder's
                                        ("remind me at six to eat and close Spotify at ten", [eat, late("app.close", "spotify", "close Spotify")], [("remind.set", "at six: eat")], mind.NOT_LATER),  # also when the model left his time out
@@ -2166,7 +2171,7 @@ class Brain(unittest.TestCase):
         fails, cant, asks, real = dict(fails), dict(cant), dict(asks), type(self.hands).do.__get__(self.hands)
         self.hands.did.clear(), self.asked.clear(), self.him.forget_talk()
         self.hands.do = lambda a, w: (False, fails[f"{a} {w}".strip()]) if f"{a} {w}".strip() in fails else real(a, w)
-        self.hands.question = lambda a, w: (False, cant[a]) if a in cant and not self.hands.did else asks.get(a, "")
+        self.hands.question = lambda a, w: (False, cant[a]) if a in cant and (a.startswith("build.") or not self.hands.did) else asks.get(a, "")
         self.addCleanup(self.hands.__dict__.pop, "do", None)
         self.addCleanup(self.hands.__dict__.pop, "question", None)
 
@@ -2545,7 +2550,7 @@ class Brain(unittest.TestCase):
         # a correction that makes it worse doesn't count, the same remark twice ends it, and nothing gets lost even when he never puts it right
         def planned(*tries, left=()):
             answers = [{"wishes": wishes, "rules": rules}, *left, *(json.loads(json.dumps(good | t)) for t in tries)]
-            with unittest.mock.patch.object(site.llm, "form", lambda *a, **k: answers.pop(0)), unittest.mock.patch.object(site, "_lock"), unittest.mock.patch.object(site, "log"):
+            with unittest.mock.patch.object(site.llm, "form", lambda *a, **k: answers.pop(0)), unittest.mock.patch.object(site, "_lock"), unittest.mock.patch.object(site, "_walk"), unittest.mock.patch.object(site, "log"):
                 made = site.plan("a line of his for the guests\nand one for the staff and the director" if left else "x")
             self.assertEqual(answers, [])
             return {p["path"]: (p["who"], p["wishes"]) for p in made["pages"]}, made
@@ -3057,6 +3062,169 @@ def common_no():
     return No
 
 
+class ChainTest(unittest.TestCase):
+    """From his sentence to what the planner gets (30 December 2026). The forms of the model and the plans are made up; test/together.py does the same with the model."""
+
+    def setUp(self):
+        self.enterContext(unittest.mock.patch.dict(mind.SETTINGS, {"sure_enough": 0}))
+
+    def talk(self, *turns, plans=({},), answers=(), front="chrome", busy=""):
+        """turns = (what he says, steps or a whole form of the brain, one after the other when it is a list of forms). Gives (the world, the answers)."""
+        world, forms, said = together.World(json.loads(json.dumps(plans))), [], []
+        world.front, world.answers = front, list(answers)
+
+        def form(messages, schema, *a, **k):
+            if "restyle" in schema.get("properties", {}):
+                return world._form(messages, schema, *a, **k)
+            return forms.pop(0)
+        self.enterContext(world.open())
+        self.enterContext(unittest.mock.patch.object(llm, "form", form))
+        self.enterContext(unittest.mock.patch.object(llm, "words", lambda *a, **k: iter(["Well."])))
+        if busy:
+            common.busy["build"] = busy
+        for text, *made in turns:
+            forms += [one if isinstance(one, dict) else {"meant": "", "kind": "order", "steps": [dict(zip(("do", "what", "said"), s)) for s in one]} for one in made]
+            said.append(world.him.hear(text))
+        return world, said
+
+    def test_what_is_quick_comes_before_the_plan(self):
+        world, _ = self.talk(("pause the music and build me a site for a bakery called Crumbs", [("build.site", "Crumbs, a bakery", "build me a site for a bakery called Crumbs"), ("music.pause", "", "pause the music")]))
+        self.assertEqual([e[1] if e[0] == "did" else e[0] for e in world.events][:2], ["music.pause", "planned"])
+        self.assertNotRegex(world.given(), "pause")  # the planner hears only what is for him
+
+    def test_his_question_about_the_plan_waits_for_the_answer(self):
+        """He asked "Shall patients have accounts?" and began to build in the same breath."""
+        world, said = self.talk(("skip this song and build a site for my dentist where patients book a time", [("music.next", "", "skip this song"), ("build.site", "a dentist, booking", "build a site for my dentist where patients book a time")]),
+                                plans=[{"ask": ["Shall patients have accounts?"]}])
+        self.assertIn("Shall patients have accounts?", said[0])
+        self.assertEqual((world.of("site"), world.of("did")), ([], [("did", "music.next", "")]))
+
+    def test_can_you_build_is_asked_once_and_at_its_turn(self):
+        world, _ = self.talk(("skip this song, and can you build a site for my dentist?", [("music.next", "", "skip this song"), ("build.site", "a dentist", "can you build a site for my dentist?")]))
+        self.assertEqual([e[1] if e[0] == "did" else e[0] for e in world.events], ["music.next", "planned", "asked", "site", "build.site"])
+
+    def test_only_a_plan_waits_for_its_turn(self):
+        """What locks, restarts or turns off is looked at before anything is done, as always: "restart yourself" and what he can't do."""
+        world = together.World([{}])
+        world.cant = {"self.restart": "I'm in the middle of an update, sir."}
+        looked = []
+        world.question = lambda action, what: looked.append((action, len(world.of("did")))) or type(world).question(world, action, what)
+        with world.open(), unittest.mock.patch.object(llm, "form", lambda *a, **k: {"meant": "", "kind": "order", "steps": [{"do": "self.restart", "what": ""}, {"do": "music.pause", "what": ""}]}):
+            said = world.him.hear("restart yourself and pause the music")
+        self.assertIn(("self.restart", 0), looked)
+        self.assertIn("in the middle of an update", said)
+        self.assertEqual(world.of("did"), [("did", "music.pause", "")])
+
+    def test_two_things_to_build(self):
+        world, _ = self.talk(("build me a site for my gym and add a page with prices to the garage site", [("build.site", "a gym", "build me a site for my gym"), ("build.add", "a prices page, in garage", "add a page with prices to the garage site")]))
+        self.assertEqual(len(world.of("planned")), 1)
+        self.assertEqual([a[2] for a in build._after], ["a prices page, in garage"])
+
+    def test_every_order_during_a_job_is_kept(self):
+        self.talk(("add a prices page to the garage", [("build.add", "a prices page, in garage", "")]), ("add a due date to the loans in Library", [("build.add", "a due date for the loans, in Library", "")]), busy="building the gym website")
+        self.assertEqual([a[2] for a in build._after], ["a prices page, in garage", "a due date for the loans, in Library"])
+
+    def test_the_planner_hears_what_he_said_before_the_yes(self):
+        first = "build me something for my florist where people order bouquets for a day and the owner sees the orders on a map"
+        unsure = {"meant": "", "kind": "order", "steps": [{"do": "build.site", "what": "a florist", "said": first}], "sure": 0.3}
+        with unittest.mock.patch.dict(mind.SETTINGS, {"sure_enough": 0.9}):
+            world, said = self.talk((first, unsure, unsure), ("Yes, please.",))
+        self.assertIn("Do you want me to", said[0])
+        self.assertIn("on a map", world.given())
+
+    def test_the_planner_hears_both_halves(self):
+        """He asked back ("What kind of site?"): the answer alone is half of the order."""
+        world, _ = self.talk(("build me one with a calendar and a list of who comes on which day", {"meant": "", "kind": "unclear", "steps": [], "ask": "What kind of site, sir?"}), ("A site for my florist.", [("build.site", "a florist", "A site for my florist.")]))
+        for part in ("calendar", "What kind of site", "florist"):
+            self.assertIn(part, world.given())
+
+    def test_no_with_a_change_is_a_new_plan(self):
+        asked = "can you build me a site for a florist where people order bouquets for a day, with a list of the orders for the owner?"
+        world, _ = self.talk((asked, [("build.site", "a florist, bouquets", asked)], [("build.site", "a florist, without accounts", "without accounts")]), plans=[{}, {}], answers=["No, without accounts", True])
+        self.assertIn("list of the orders", world.given())
+        self.assertIn("without accounts", world.given())
+        self.assertEqual((len(world.of("asked")), len(world.of("site"))), (1, 1))  # he has said what he wants: not asked a second time
+
+    def test_the_project_he_names_for_this(self):
+        world, _ = self.talk(("close the Library project and add a prices page to the garage", [("window.close", "Library", "close the Library project"), ("build.add", "a prices page, in garage", "add a prices page to the garage")]))
+        self.assertEqual([e[1] for e in world.of("change")], ["garage"])
+
+    def test_a_folder_called_like_a_word(self):
+        world, said = self.talk(("make the prices work in the garage site", [("build.add", "make the prices work, in garage", "make the prices work in the garage site")]))
+        self.assertEqual([e[1] for e in world.of("change")], ["garage"], said)
+
+    def test_a_page_is_made_alone_only_when_all_is_on_it(self):
+        """"onto" builds that one page and nothing else: of three wishes one was left."""
+        def plan(*pages):
+            return {"restyle": "", "onto": "/admin", "part": "front", "say": "A chart.", "ask": "", "wishes": [{"wish": "x", "page": p, "does": "shows what is kept"} for p in pages], "steps": [{"part": "front", "wishes": list(range(1, len(pages) + 1)), "do": "Do it."}]}
+        self.talk()  # only for the made-up projects
+        self.enterContext(unittest.mock.patch.dict(files.heard, {"text": "add a chart to the garage"}))
+        for pages, onto in ((("/admin",), "/admin"), (("/admin", "/prices"), "")):
+            with unittest.mock.patch.object(llm, "form", lambda *a, pages=pages, **k: plan(*pages)):
+                build.ask_change("a chart, in garage")
+            self.assertEqual(build._asked["a chart, in garage"]["onto"], onto)
+
+    def test_a_question_that_ends_in_a_bracket(self):
+        self.talk()
+        self.enterContext(unittest.mock.patch.dict(files.heard, {"text": "add a field to the garage"}))
+        plan = {"restyle": "", "onto": "", "part": "front", "say": "A field.", "ask": "Which field? (e.g. genre)", "wishes": [{"wish": "a field", "page": "/book", "does": "keeps or changes something"}], "steps": [{"part": "front", "wishes": [1], "do": "Do it."}]}
+        with unittest.mock.patch.object(llm, "form", lambda *a, **k: plan), self.assertRaisesRegex(common.No, "^Which field\\?$"):
+            build.ask_change("a field, in garage")
+
+    def test_what_a_plan_for_a_change_forgets(self):
+        wishes = [{"wish": w, "page": p, "does": d} for w, p, d in (("a due date", "/loans", "keeps or changes something"), ("late is red", "/loans", "shows what is kept"))]
+        plan = lambda *steps: {"restyle": "", "onto": "", "wishes": wishes, "steps": [{"part": p, "wishes": w, "do": "Do it."} for p, w in steps]}  # noqa: E731
+        self.assertEqual(build._lacks(plan(("back", [1]), ("front", [1, 2])), ["back", "front"]), [])
+        self.assertRegex(build._lacks(plan(("back", [1]), ("front", [1])), ["back", "front"])[0], "No step is for wish 2")
+        self.assertRegex(build._lacks(plan(("front", [1, 2])), ["back", "front"])[0], "in the part back")
+        self.assertRegex(build._lacks(plan(("back", [1]), ("front", [1, 2]), ("front", [9])), ["back", "front"])[0], "Step 3 is for none")
+
+    def test_a_text_that_was_cut_off(self):
+        schema = {"properties": {"say": {"type": "string", "maxLength": 60}}}
+        self.assertEqual(llm._whole({"say": "Readers see the date. Late loans are red, so that no reader c"[:60]}, schema), {"say": "Readers see the date. Late loans are red, so that no reader"})
+        self.assertEqual(llm._whole({"say": "Readers see the date, and late loans are red. So that no 借借借"[:60]}, schema), {"say": "Readers see the date, and late loans are red."})
+        self.assertEqual(llm._whole({"say": "All of it."}, schema), {"say": "All of it."})
+
+    def test_a_plan_is_gone_through(self):
+        """What a wish needs and nothing keeps comes into the tables, and what the page says then goes to the coder."""
+        plan = {"name": "gym", "business": "A gym.", "things": [{"table": "bookings", "fields": ["account_id", "day"]}], "rules": [{"say": "one a day", "table": "bookings", "held": "data"}],
+                "pages": [{"path": "/book", "does": "Book", "who": "account", "uses": [], "wishes": ["member: cancels a booking"]}]}
+        with unittest.mock.patch.object(llm, "form", lambda *a, **k: {"1": {"columns": ["bookings.day", "bookings.status", "nothing.there", "bookings.id"], "works": "It is crossed out.", "stops": [{"when": "too late", "says": "Call us, please."}]}}):
+            site._walk(plan, [{"who": "member", "wish": "cancels a booking"}], None)
+        self.assertEqual(plan["things"][0]["fields"], ["account_id", "day", "status"])
+        self.assertEqual(plan["pages"][0]["uses"], ["bookings"])
+        self.assertEqual(plan["pages"][0]["how"], ['member: cancels a booking. It is crossed out. Too late: "Call us, please."'])
+
+    def test_the_talk_before_is_no_line_of_the_order(self):
+        seen = []
+        def form(messages, *a, **k):
+            seen.append(messages[1]["content"])
+            return {"wishes": [{"line": 1, "who": "guest", "wish": "book", "about": "rooms", "way": "changes", "needs": "admin"}], "rules": []}
+        with unittest.mock.patch.object(llm, "form", form):
+            site._read(f"Build her a site, please.{common.BEFORE}He: My aunt has a hotel.\nYou: Nice.", None)
+        self.assertEqual(len(seen), 1)  # nobody asks him about "lines" that were only talk
+        self.assertIn("1| Build her a site, please.", seen[0])
+        self.assertNotIn("2|", seen[0])
+        self.assertIn("My aunt has a hotel", seen[0])
+
+    def test_a_test_steps_aside_in_the_middle(self):
+        """On 30 December "open chess" took 32 seconds behind a test."""
+        class Wire:
+            closed = 0
+
+            def shutdown(self, how):
+                self.closed += 1
+        for his, asked in ((False, True), (False, False)):
+            wire, over, gone = Wire(), threading.Event(), threading.Event()
+            with unittest.mock.patch.object(llm, "elsewhere", lambda asked=asked: asked):
+                him = threading.Thread(target=llm._leaves, args=(wire, over, gone))
+                him.start()
+                time.sleep(0.25)
+                over.set()
+                him.join(2)
+            self.assertEqual((wire.closed, gone.is_set()), (int(asked), asked))
+
+
 class PopupTest(unittest.TestCase):
     def test_follows_his_voice_and_fades(self):
         import popup
@@ -3081,6 +3249,62 @@ class PopupTest(unittest.TestCase):
         import popup
         with unittest.mock.patch.object(popup.subprocess, "Popen", side_effect=OSError):
             popup.Popup().tell("hearing")
+
+
+class KeptTest(unittest.TestCase):
+    """Only the new Jarvis is tested, and compared with what is kept (user, 1 January 2027)."""
+    def setUp(self):
+        home = tempfile.mkdtemp()
+        self.asked = []
+        for where, name, new in ((kept, "KEPT", f"{home}/kept.json"), (kept, "TABLE", f"{home}/SCORES.md"), (kept, "RESULTS", f"{home}/results"), (kept, "fresh", False), (llm, "PLACE", 1), (datetime, "datetime", datetime.datetime),
+                                 (llm, "form", lambda *a, **k: self.asked.append(a[0]) or {"n": len(self.asked)}), (llm, "words", lambda *a, **k: iter(["So", "."]))):
+            one = unittest.mock.patch.object(where, name, new)
+            one.start()
+            self.addCleanup(one.stop)
+        kept.remember()
+
+    def said(self, work, *a, **k):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            work(*a, **k)
+        return out.getvalue()
+
+    def test_the_same_question_is_not_asked_twice(self):
+        self.assertEqual([llm.form(["a"], {}), llm.form(["a"], {}), llm.form(["b"], {})], [{"n": 1}, {"n": 1}, {"n": 2}])
+        self.assertEqual("".join(llm.words(["a"], 300, print)) + "".join(llm.words(["a"], 300, print)), "So.So.")
+        kept.remember()  # the next test, in a program of its own
+        self.assertEqual(llm.form(["b"], {}), {"n": 2})
+        kept.remember(["fresh"])
+        self.assertEqual(llm.form(["b"], {}), {"n": 3})
+        self.assertEqual(datetime.datetime.now().hour, 15)
+
+    def test_better_and_worse(self):
+        want = {"want": "app.open steam"}
+        self.said(kept.result, "open", {c: (m, want) for c, m in (("a", "right"), ("b", "right"), ("c", "missed"), ("d", "missed"))}, 4)
+        self.said(kept.keep, [])
+        again = {"a": ["missed", "missed"], "b": ["right", "right"], "c": ["right", "missed"]}
+        out = self.said(kept.result, "open", {"a": ("WRONG ACT", want), "b": ("missed", want), "c": ("right", want), "d": ("missed", want), "e": ("right", want)}, 5, again=lambda c: again[c].pop(0))
+        self.assertIn("2 of 4 right, 1 wrong things done, kept 2 of 4 right: 1 better, 1 worse, 1 new ones: 1 of 1 right", out)
+        self.assertIn("WORSE: a (right -> WRONG ACT)", out)
+        self.assertNotIn(": b (", out)  # went wrong once in three times: that is how he is, not what was changed
+        self.assertEqual(again, {"a": [], "b": [], "c": []})
+        self.said(kept.keep, [])
+        with open(kept.TABLE, encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"`open` .*\*\*3 of 5\*\* \| 1 \| 2 of 4 ")
+
+    def test_what_is_wanted_changed(self):
+        self.said(kept.result, "open", {"a": ("right", "one")}, 1)
+        self.said(kept.keep, [])
+        self.assertIn("Nothing is kept", self.said(kept.result, "open", {"a": ("missed", "another")}, 1, again=lambda c: self.fail("asked again")))
+
+    def test_half_a_run_or_an_old_one_is_not_kept(self):
+        self.said(kept.result, "aside", {"secret sentence": ("missed", "x")}, 2)
+        self.assertIn("not all of it", self.said(kept.keep, ["aside"]))
+        self.assertNotIn("secret", self.said(kept.result, "aside", {"another": ("right", "x")}, 2))  # the other half, beside it
+        with unittest.mock.patch.object(kept, "_code", lambda: "another"):
+            self.assertIn("another Jarvis", self.said(kept.keep, ["aside"]))
+        self.assertIn("1 of 2", self.said(kept.keep, ["aside"]))
+        with open(kept.KEPT, encoding="utf-8") as f:
+            self.assertNotIn("secret", f.read())  # nobody may read which ones of those kept aside went wrong
 
 
 if __name__ == "__main__":

@@ -74,6 +74,7 @@ class Jarvis:
 
     def __init__(self, typing):
         self.typing, self.hands, self.status = typing, Hands(), Status()
+        build.meanwhile = self.say
         self.mind = mind.Mind(self.hands, ask=self.ask, speak=self.speak, habits=habits.Habits(f"{STATE}/habits.json", mind.SETTINGS["habit_days"]))
         self.mouth, self.silent, self.spoke, self.words = threading.Lock(), False, False, itertools.cycle(("One moment, sir.", "Let me see, sir.", "Yes, sir."))
         self.last, self.hushed, self.stay = time.time(), False, True
@@ -509,6 +510,7 @@ def main():
     parser.add_argument("--text", action="store_true", help="type instead of talking")
     typing = parser.parse_args().text
     own_name()
+    llm.HIS = True
     lock = None if typing else only_one()  # noqa: F841
     him = Jarvis(typing)
     log(f"STARTED {'typed' if typing else 'with voice'}")
