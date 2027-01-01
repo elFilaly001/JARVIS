@@ -226,10 +226,10 @@ def _to_ask(found):
 def ask_learn(what):
     """A subject he has docs of, or several of them, is clear. Anything else is found out first (wish.py): until 1 January "something new" and "hardware and how they work" were looked for on GitHub, word for word."""
     if not wish.asked():
-        name, tag, _, _ = _subject(what)
+        name, tag, focus, _ = _subject(what)
         if _several(what):
             return ""
-        if tag or _PACKS.search(name):
+        if tag and len(focus.split()) < 4 or _PACKS.search(name):  # "that thing in react where only a part of the page loads" is no subject yet: he doesn't know what it is called
             return question(what)
     return _to_ask(wish.find(what))
 

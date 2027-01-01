@@ -975,6 +975,14 @@ class Brain(unittest.TestCase):
         self.assertTrue(said.startswith("I have no docs to study that from"), said)
         self.assertEqual((said.count("small order"), self.asked, [a for a, _ in self.hands.did]), (1, [], ["self.guide"]))
 
+    def test_he_finds_the_name_of_what_he_only_describes(self):
+        """1 January (user: "does ur sollution cover what i asked for like not know the subject ?"): his description would have been looked up word for word."""
+        hear = self._wish()
+        what = "that thing that hears a clap and turns the light on"
+        self.order(("self.learn", what))
+        self.forms.append({"meant": "", "thing": "sound sensor", "described": True, "code": False, "himself": True, "study": False, "wide": False, "ways": []})
+        self.assertTrue(hear(f"I want to learn {what}").startswith("That's called sound sensor, I think. A processor does"))
+
     def test_learning_to_build_is_no_order_to_build(self):
         """The hint for what he wants built, and the one for learning it, when both are heard."""
         seen = []
@@ -988,8 +996,8 @@ class Brain(unittest.TestCase):
         from workshop import learn
         for text, right in (("I don't know.", True), ("you choose", True), ("I don't know what I'm looking for", True), ("whatever you want", True), ("I don't know, something with code", False), ("the second one", False), ("I don't know what a processor is", False)):
             self.assertEqual(name.leaves(text), right, text)
-        for right, texts in ((True, ("I want to learn something new but I don't know what", "teach me something", "what should I learn next?", "I need to get better at backend stuff, where do I start?", "help me find out what I need to learn")),
-                             (False, ("learn Docker", "what have you learned by yourself?", "what will you study next?", "anything new you learned today?", "did you learn anything?", "stop learning", "learn my voice"))):
+        for right, texts in ((True, ("I want to learn something new but I don't know what", "teach me something", "what should I learn next?", "I need to get better at backend stuff, where do I start?", "help me find out what I need to learn", "where do I start with electronics?", "I want to get into electronics", "I don't know what I'm looking for")),
+                             (False, ("learn Docker", "what have you learned by yourself?", "what will you study next?", "anything new you learned today?", "did you learn anything?", "stop learning", "learn my voice", "where do I start the server?", "I don't know what this song is called", "I want to understand this error"))):
             for text in texts:
                 self.assertEqual("wish" in self.him.orders.hears_of(text), right, text)
         with unittest.mock.patch.object(learn.packages, "installed", dict):

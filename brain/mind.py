@@ -317,6 +317,7 @@ _TWISTED = re.compile(r"\b(?:if|in case|unless|when|whenever|once|until|till|aft
                       r"|\b(?:in|at|for) (?:an? |half (?:an? )?|the )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|hour|minute|morning|evening|noon|midnight)\b", re.I)
 _WHICH = re.compile(r"\b(?:first|second|third|last|other) one\b", re.I)  # "close the first one": he took the last one, and was 100% sure of it (30 December)
 BOUND = {"there", "fault", "flaw", "reset", "job", "wish"}  # what belongs to a window or to what was just said, and what deletes: of these he hears only then, also while he thinks
+_TO_LEARN = re.compile(r"\b(?:learn|learning|study|studying|teach|better|(?:start|begin) with)\b")
 LEARNS = ("self.learn", "self.guide")  # both can ask him back what he would like to learn
 LATER = {"timer.set", "remind.set", "routine.keep"}  # what is done now for another moment
 BUILDS = {"build.site", "build.add", "build.form", "build.crud"}  # what gets a plan first
@@ -708,7 +709,8 @@ class Mind:
         and to "can you learn about hardwares, and where do I start?" a search on GitHub, and a website that doesn't exist. The guide finds it out with him."""
         if "wish" not in self.orders.hears_of(text):
             return
-        if got["kind"] in ("unclear", "question", "talk", "cannot") and not got["steps"] or got["steps"] and all(s["do"] == "self.learned" for s in got["steps"]):
+        plainly = _TO_LEARN.search(examples.plain(text))  # "I don't know what it is called" may be about anything: there he only hears of the guide, and decides himself
+        if not got["steps"] and (got["kind"] == "unclear" or plainly and got["kind"] in ("question", "talk", "cannot")) or got["steps"] and all(s["do"] == "self.learned" for s in got["steps"]):
             got.update(kind="order", steps=[{"do": "self.guide", "what": text}], wrong=False, look=False, asks="", sure=1)
         for step in got["steps"]:
             if step["do"] == "self.learn":
