@@ -9,7 +9,9 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - No online model, no code sent anywhere. Since 1 January 2027 he may search the web by himself (user: "i would love to stay annonimous as much as possible but the 1st one goes"): only through `workshop/web.py`. Ask before any download (name, source, size) and before a principle changes.
 - Never read, print or log `.env*`, keys or passwords. No payments. No shell line made from what a model or a voice said.
 - Git on this PC only, no remote. Commit your own files by name.
-- "It works" is said only of what was run. Quality is a number, not an impression.
+- "It works" is said only of what was run.
+- **Fixing the same issue more than two times in a row? STOP.** Read the whole file it is in and fix every potential issue there in one go, then test once (user, 1 January 2027). No third small change, no further round of trials.
+- **A test is a situation from real life, not a score** (user, 1 January 2027: "i DO not care about scores make sure the test is about a real life situation"): somebody wants something, says it the way people do (unclear, half a sentence, a change of mind), and you look at what he then says and does. Never change him to get a number up, and report what went right and wrong in the situation, not the number.
 - Under 8,000 lines in all (not kept: over it since 27 December, about 18,000 of Python without the tests on 1 January), one subject per file, settings in one file with a comment on each line.
 
 - **Never test with VS Code or a terminal while the user plays or types.** On 27 December a key press for his game landed in `package.json` of a project, and VS Code saves by itself. Open sites and windows only when he agreed.
@@ -191,7 +193,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
   Four kinds of people: everyone, account (a visitor with an account), `staff` (who works there), admin. Before there was no staff: patients could open the page of the doctor, and the coder was told to show each employee only his own rows. `requireStaff()` and `setStaff()` are in both `accounts.ts`, `make-admin.mjs <email> staff` makes one; the judge tries every page as each kind.
   When he is asked something back ("What shall I call the new one?"), his answer is planned together with the order it belongs to (`build._ask_back`), and the brain knows for two minutes what he had asked back (`Mind.missing`; a refusal that ends with "?"): of six such answers one reached the site before, now 11 of 11 answers reach their order.
   Measured with `test/plans.py` (it says in words what is wrong with a plan; `locks` = 33 rules with known columns). 29 December: 9 of 9 plans right with thinking (clinic, school, rental, small twice, Dor once). Before, 7 of 7 bigger ones let visitors with an account on a page of the staff. A plan takes 50 to 95 s, small 60, Dor about 3 minutes.
-  Not tried yet: a whole site built from such a plan. The plan kept in `state/jobs/dor-coppy` is still an old one. Unfinished drafts of that day lie in `state/drafts`.
+  Not tried yet: a whole site built from such a plan. Unfinished drafts of that day lie in `state/drafts`.
 - `mock.py`, `start/mock` (user, 29 December: "just the front with mocked data no database"): `mock` in the plan = no database. Rows in the memory of the server through `lib/mock.ts`, pretended accounts with the same functions as the real ones, and the pages ask only `lib/data`, so a back end can take over there. The trial reads the mocked rows as strictly as tables.
   Before, "no database" was ignored twice, because the plan said "with a small database". Six orders with the model: 6 of 6 right. A site that has a database already can't be turned into a mocked one.
 - `build._of_this`: after a change only the remarks about the pages it touched are repaired.
@@ -361,6 +363,7 @@ One sentence goes: `voice/listen.py` -> `jarvis.py` (`Jarvis.handle`) -> `brain/
 - The checks must refuse the untouched project and accept the right answer (`--answers`) before anything is measured.
 
 ## Tests
+First comes the situation from real life (see the rules above). The batteries of sentences below only show whether a change broke something that worked: their numbers are no goal.
 `README.md` is for people who want to install and use him (user, 28 December: "for ppl who want to use it"): no projects or playlists of the user in it, and a new package, model or file he needs = a new line in its install steps. Which test belongs to which change, and the scores, stand in `test/README.md`. Both change with the code.
 `brain_test.py` writes its log into a folder of its own: before 28 December its made-up lines stood in `state/actions.log`.
 `test/brain_test.py` (8 s, no model) after every change to `brain/`, then `test/new.py` (in the background): at its end it says what got better and what got worse than the results that are kept, sentence by sentence. Nothing may get worse. Then `test/kept.py keep`, which also writes `test/SCORES.md`.
