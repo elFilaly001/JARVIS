@@ -21,7 +21,7 @@ import yaml
 from body.common import BEFORE, MANNER, line as one_of, listed, log, no_sir, same_sound
 from voice import name as spoken
 
-from . import advise, days, examples, known, llm, orders
+from . import advise, days, examples, known, llm, orders, research
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -113,8 +113,8 @@ def aloud(answer):
         answer = re.split(r"^#+ *answer\b.*$", answer, maxsplit=1, flags=re.I | re.M)[-1]
         if _FORM.search(answer):
             return ""
-    answer = re.sub(r"^#+.*$|^\W*(?:LOOK|ADVISE)\W*$", " ", answer, flags=re.M)  # signs for the code: once LOOK was spoken (30 December)
-    return no_sir(" ".join(re.sub(r"[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}|^\s*(?:[-*•]|\d+\.)\s+", "", answer, flags=re.M).split()))
+    answer = re.sub(r"^#+.*$|^\W*(?:LOOK|ADVISE|SEARCH)\W*$", " ", answer, flags=re.M)  # signs for the code: once LOOK was spoken (30 December)
+    return no_sir(" ".join(re.sub(r"[*`]{1,3}(?=\S)|(?<=\S)[*`]{1,3}|(?<!\w)_{1,3}(?=\S)|(?<=\S)_{1,3}(?!\w)|^\s*(?:[-*•]|\d+\.)\s+", "", answer, flags=re.M).split()))
 
 
 def _run_of(text, size=4):
@@ -481,6 +481,8 @@ class Mind:
         self.hands, self.ask, self.tell, self.speak, self.habits = hands, ask, tell, speak, habits
         if habits:
             habits.only(ACTIONS)
+        from workshop import wish  # noqa: PLC0415  (it needs the model, and so this package)
+        wish.outside = self._outside
         self.examples = examples.Examples(learned)
         self.orders = orders.Orders(lambda kind: self.hands.names(kind), SETTINGS["other_names"], SETTINGS["music"])
         self.known = known.Known(os.path.join(os.path.dirname(learned), "known.json") if learned else None)
@@ -496,6 +498,7 @@ class Mind:
         self.strict = False  # focus mode, and he didn't say the name: only a clear order counts, all else is talk in the room
         self.sung = False  # music plays, and he didn't say the name: what is unclear now may be a line of the song
         self.corrected = False  # this sentence was about the one before
+        self.matter = research.Matter()  # what he finds out on the internet and talks through with him
         self.advice, self.advised = advise.Advice(), set()  # what he recommended when nobody told him what to do; the steps whose own question he has just said yes to
         self.late, self.put_off = "", set()  # what he says about a part that he should do at another moment, and which actions that were
         self.lost = self.refused = False  # he answered, and it could not be understood; he said no
@@ -504,6 +507,7 @@ class Mind:
     def forget_talk(self):
         self.said, self.last, self.unsure, self.missing, self.asked_about = [], None, [], None, None
         self.advice.forget()
+        self.matter.forget()
 
     def _fixed(self):
         """The part that never changes: the server reads it once."""
@@ -793,6 +797,7 @@ class Mind:
 
     def _hear(self, text, open_=None):
         done, answer, self.form, self.lost, self.refused, self.late, self.corrected = [], "", None, False, False, "", False
+        self.wished = ""  # what he wants to learn and no docs hold: looked up at the end, when the rest is done
         self.asked, self.unsure, self.failed = self.unsure, [], set()
         self.missed, self.missing = self.missing if self.missing and time.time() - self.missing[3] < 120 else None, None
         self.hands.heard(text)
@@ -826,6 +831,8 @@ class Mind:
         elif (steps := self.quick(order)) or (steps := self.known.steps(orders.short(text))) and self._simple(text, steps):
             steps = [*steps, *(s for s in rest if s not in steps)]
             self.did = steps if self._run(steps, done) else []
+        elif self._may_search() and not open_ and not self.missed and self.matter.near() and (self.matter.asked() or not orders.begins(text)) and (found := self.matter.go_on(self, text)) is not None:  # whatever he says to an open question is an answer, not only yes and no
+            answer = found
         else:
             answer = self._understand(text, done)
         if not self.corrected and not self.instead and not (self.strict and self.form and self.form["kind"] == "noise"):  # talk in the room is no sentence he can correct
@@ -841,8 +848,11 @@ class Mind:
         if self.late == NOT_LATER and self.put_off and self.put_off <= {a for a, *_ in done}:
             self.late = ""  # after the look he did it after all ("if Docker isn't running, start it": 30 December)
         answer = f"{answer} {self.late}".strip()
-        if self.asks and not self.instead and not self.unsure:  # "pause the music and tell me what a closure is"
+        if told_asks := bool(self.asks and not self.instead and not self.unsure):  # "pause the music and tell me what a closure is"
             answer, self.asks, back = self._in_words(self.asks, "question", [answer] * bool(answer), back, more=BESIDE), "", []
+        if self.wished and not self.instead:
+            found = self.matter.begin(self, self.wished, [answer] * bool(answer and not told_asks), back)
+            answer, back = f"{answer} {found}" if answer and told_asks else found, []
         answer = " ".join([*filter(None, [answer]), *back])
         if self.strict and not done and not answer and self.form and self.form["kind"] == "noise":
             return ""  # not for him: it doesn't belong in the talk
@@ -936,6 +946,18 @@ class Mind:
         self.words = {step: f"{self.advice.about}\n(You recommended: {say})"}
         self._unsure([step], [step], question or f"Should I {_orders([step])}?")
         return f"{say} {self.unsure_said}"
+
+    def _outside(self, found):
+        """For wish.py: "" = it is looked up when all else of this sentence is done and said, None = he may not search. With the way he chose: "Teach me something" alone says nothing."""
+        if not self._may_search():
+            return None
+        said, thing = found["said"], found["thing"]
+        self.wished = said if thing.lower() in said.lower() else f"{said.rstrip(' .?!')}: {thing}"
+        return ""
+
+    def _may_search(self):
+        """Never in focus mode without his name, never for a line of a song, and not when he switched it off."""
+        return bool(SETTINGS["search_web"] and not self.strict and not self.sung)
 
     def _leave(self, why, done):
         """He does nothing (more) and says why. In focus mode nobody spoke to him: "I'll close Spotify when the game is over" is no reason to talk into the room."""
@@ -1106,7 +1128,8 @@ class Mind:
         messages[1]["content"] += SEES * bool(re.search(r"\b(?:see|screen|cursor|camera)\b", " ".join([*self.said[-2:], text]), re.I))
         may_look = kind == "question" and again and not self.strict and SETTINGS["sure_enough"]
         signs = ["LOOK"] * bool(may_look) + [advise.SIGN] * bool(advise_ and not self.strict and not self.sung and SETTINGS["sure_enough"])
-        messages[1]["content"] += LOOK * ("LOOK" in signs) + advise.ASKS_FOR_IT * (advise.SIGN in signs) + ONLY_WORDS * once_more
+        signs += [research.SIGN] * self._may_search()
+        messages[1]["content"] += research.ASKS_FOR_IT * (research.SIGN in signs) + LOOK * ("LOOK" in signs) + advise.ASKS_FOR_IT * (advise.SIGN in signs) + ONLY_WORDS * once_more
         pieces = llm.words(messages, SETTINGS["answer_tokens"], self.tell)
         begins = next(pieces, "")
         while any(s.startswith(begins.strip()) and begins.strip() != s for s in signs) and (piece := next(pieces, "")):
@@ -1114,6 +1137,9 @@ class Mind:
         if advise.SIGN in signs and begins.strip().startswith(advise.SIGN):
             pieces.close()
             return advise_() or self._in_words(text, kind, first, last, again, more, once_more)
+        if research.SIGN in signs and begins.strip().startswith(research.SIGN):
+            pieces.close()
+            return self.matter.begin(self, text, first, last)
         if may_look and begins.strip().startswith("LOOK"):  # he was sure that he could answer, and sees now that he can't: "What is still missing in the controller?"
             pieces.close()
             return again("you wanted to answer this from your head, but you said yourself that you have to look first. Which action reads or looks at just that? A thing of his code he names (the login page, the navbar) is a file: file.read with its name", True)

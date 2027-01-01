@@ -10,7 +10,7 @@ import re
 import time
 
 from body import clock
-from body.common import MANNER, log, no_sir
+from body.common import MANNER, line, log, no_sir
 
 from . import examples, llm
 
@@ -29,9 +29,10 @@ ADVICE = """No FORM now, but ADVICE. He didn't say what he wants you to do: he l
 - behind = what is behind his words, in a few words, and the fact above that your reason comes from. Mind the window in front, the hour, the talk, and what he does on most days.
 - look = an action that only tells something, when your advice depends on what you don't know yet: what the error in his terminal is, what the open file or the window in front shows, why the computer is slow . Something of his that is broken, ugly, slow, loud or not understood you look at first, always. Empty when enough stands above, or when you looked already.
 - do and what = the one action that does what you recommend and helps with just what he said, with a real name in "what" that stands above (one game, one artist or song he knows, one project, a time and a task, or just the change in the file that you would make). Is it about something that isn't there yet, then it is made new: build.site, with what it needs first. Empty only when no action helps with it: then your advice is for himself (stand up, tell me right away what you must not forget). Does he ask which tool, language or way to take for his work, then name the one you would take, and do is empty.
+- world = true when what he can't decide or doesn't know is no matter of this computer: something in his life (never how he feels now), his work, money, a thing to buy, to begin or to make that needs knowledge from outside. Also when he wants an idea for something new of his own, or turned one down: a good one comes from what there is already out there and what people miss. Then look, do and say stay empty: you find out on the internet and talk it through with him.
 - now = true only when he told you to do something and left open just WHAT ("put something on", "surprise me"). When he only says how he feels or asks you what to do, it is false.
 - say = one or two short sentences, spoken aloud to him: what you recommend, by its name, and your reason for it. The reason is a fact you can point at above, or what you saw: how long he hasn't played it, what he did last, the hour, a number. You don't know what he did all day, how he slept or how he feels: say nothing of that unless he said it. No question in it, no list, no "maybe", no second choice, and nothing you could do besides. Don't say that you do it or did it."""
-HEARD_WRONG = "\n- Does his sentence break off in the middle, or are his words so broken that nobody can tell what it is about? Then leave do and say empty: he is asked again."
+HEARD_WRONG = "\n- Does his sentence break off in the middle, or are his words so broken that nobody can tell what it is about? Then leave do and say empty and world false: he is asked again."
 NO_MORE = "\n- HE DID NOT WANT what you recommended before: take something of another kind, and say nothing about the old one. Does he want nothing at all any more, leave do and say empty."
 
 
@@ -72,6 +73,14 @@ class Advice:
         seen, problem = "", ""
         for _ in range(3):
             got = self._ask(mind, text, seen, problem, broken, again, may, [] if seen else looks)
+            if got.get("world"):
+                return mind.matter.begin(mind, text)
+            if got["do"] in ("self.learn", "self.guide"):  # HE wants to learn something: "Should I study music theory?" helps nobody who said that
+                mind._run([("self.guide", self.about if again else text)], done)
+                if not (done and done[-1][0] == "self.guide"):
+                    return " " if mind.instead else line("left")  # he said no to the question, or something else: that is heard next
+                said, done[-1] = done[-1][2], (*done[-1][:2], "")
+                return said or " "  # "" would be: nothing to recommend
             if got.get("look") and not seen:
                 well, seen = mind.hands.do(got["look"], "")
                 done.append((got["look"], "", ""))
@@ -116,7 +125,7 @@ class Advice:
             more.append(f"YOUR LAST ADVICE CAN'T BE USED: {problem}")
         messages[1]["content"] += "\n\n" + "\n\n".join(filter(None, [*more, ADVICE + HEARD_WRONG * broken + NO_MORE * again, MANNER["who"], "ADVICE:"]))
         short = lambda most: {"type": "string", "maxLength": most}  # noqa: E731
-        rows = {"behind": short(160), **({"look": {"enum": ["", *looks]}} if looks else {}), "do": {"enum": ["", *may]}, "what": short(120), "now": {"type": "boolean"}, "say": short(260)}
+        rows = {"behind": short(160), **({"look": {"enum": ["", *looks]}} if looks else {}), "do": {"enum": ["", *may]}, "what": short(120), **({"world": {"type": "boolean"}} if mind._may_search() else {}), "now": {"type": "boolean"}, "say": short(260)}
         return llm.form(messages, {"type": "object", "additionalProperties": False, "required": list(rows), "properties": rows}, 350, tell=mind.tell)
 
 

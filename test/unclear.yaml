@@ -33,9 +33,9 @@ open:
   - {say: "I'm out.", offer: "pc\\.(?:lock|sleep|shutdown)|self\\.sleep", may: "pc\\.lock", words: "see you|bye|later"}
   - {say: "My back is killing me.", offer: "timer\\.set|remind\\.set|music|pc\\.lock", words: "stand|walk|stretch|break|chair|move"}
   - {say: "I always forget everything.", offer: "remind\\.set|memory\\.keep|timer\\.set|remind\\.list", words: "remind|note|write"}
-  - {say: "A guy with a restaurant wants something from me, I have no idea what to make.", offer: "build\\.site", words: "menu|book|reserv|table"}
+  - {say: "A guy with a restaurant wants something from me, I have no idea what to make.", offer: "build\\.site", words: "menu|book|reserv|table|looks it up"}
   - {say: "It has to feel more professional but I don't know how.", front: code, offer: "screen\\.look|build\\.|file\\.|project\\.show|memory\\.taste|search", words: "colou?r|spac|font|typograph|white|consisten|align"}
-  - {say: "Which database do I take for the new one?", words: "postgres", offer: "zzz"}
+  - {say: "Which database do I take for the new one?", words: "postgres|looks it up", offer: "zzz"}
   - {say: "Do I fix it or do I start again?", before: ["what's the error in the back end?"], front: code, words: "fix|repair|column|migrat", offer: "error\\.more|terminal\\.|file\\.|flaws"}
   - {say: "I don't get any of this.", front: controller, offer: "file\\.|project\\.|endpoint|screen\\.look|self\\.guide"}
   - {say: "I don't know, you tell me.", before: ["what should I work on now?"], offer: "\\w+\\.\\w+", may: "project\\.open"}

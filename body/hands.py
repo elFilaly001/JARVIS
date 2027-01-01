@@ -55,6 +55,12 @@ class Hands:
         return "\n".join(r for r in rows if r)
 
     @staticmethod
+    def likes():
+        """The same without when and how much. For advice about something else: from the days of his last commits he preached about what lies there unfinished, and out of the bare names he made up what the projects are (1 January 2027)."""
+        rows = {"Games": list(steam.played())[:8], "Artists he hears most": [a for a, *_ in music.heard()][:6], "He builds software himself, with": list(dict.fromkeys(w for folder in projects.projects().values() for w in projects.made_with(folder)))}
+        return "\n".join(f"{k}: {', '.join(v)}" for k, v in rows.items() if v)
+
+    @staticmethod
     def has():
         """What he could play, hear or go on with: what Jarvis chooses from when he recommends something."""
         rows = ["Games, and when he last played them: " + "; ".join(f"{n}, {ago(at) if at else 'never or not known'}" for n, at in steam.played().items()),

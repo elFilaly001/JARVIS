@@ -10,6 +10,7 @@ keeps_as: q8_0              # how exactly he holds what he has read: q8_0 takes 
 talks: 2                    # 2 = he answers you while the workshop goes on writing: his answers take 1.2 to 2.1 s instead of 0.6 to 1.2 then, and nothing it wrote is lost. 1 = one after the other
 rest_at: 75                 # degrees at the hottest spot of the graphics card: Qwen4 pauses in the middle of its work ...
 go_on_at: 65                # ... and goes on where it was when the card is this cool. Lower = cooler and slower
+beside_game: ""             # a small game the model may stay beside, by its number in Steam ("413150" is Stardew Valley). "" = every game gets the whole card
 free_after_minutes: 5       # nobody asked for this long: the card is free again. A game frees it at once
 think: true                 # true = he reasons before every answer: slower
 think_plan: 800             # so many pieces he may think before each step of a plan (which page, which columns); 0 = he fills it in at once, faster and more often wrong

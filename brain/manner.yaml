@@ -30,7 +30,9 @@ lines:
   afternoon: ["Good afternoon.", "Afternoon. I was starting to wonder."]
   evening: ["Good evening.", "Evening. I thought you had found another computer."]
   wait: ["One moment.", "Let me think.", "Give me a second.", "Hold on.", "Thinking."]                         # he heard you and is still thinking
+  look_up: ["Let me look that up.", "Hold on, I'll look.", "I'd rather look than guess.", "One moment, I'm looking."]   # he searches the internet
   still: ["Still on it.", "Still thinking.", "Still on it. That's a good one."]                                # after eleven seconds
+  broke_off: ["I lost the thread there. Say that once more.", "And there I lost it. Ask me again."]             # his answer broke off in the middle
   okay: ["Okay.", "Right.", "Fair enough."]                                                                    # there is nothing else to say
   left: ["Okay, I'll leave it.", "Fine, I won't.", "Okay, forget I asked.", "Your call."]                      # you said no
   thanks: ["Anytime.", "Sure.", "That was the easy part.", "Careful, I could get used to that."]               # you said thank you

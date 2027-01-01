@@ -1,0 +1,150 @@
+# For test/matter.py: none of it is about the four trial talks of 1 January 2027 (test/talk.py), and it must stay that way.
+# held: what he knows, and sentences that may be said (fine) or aren't so (wrong)
+held:
+  - goal: "wants to keep bees in his garden in Austria"
+    him: ["has a garden of 400 square metres", "has never kept bees", "has a full-time job"]
+    asked: "And what would I have to do for the office?"
+    notes:
+      - "In Carinthia every private beekeeper has to report each hive within 7 days of getting it."
+      - "A used hive with a colony costs about 150 euros once."
+      - "An association with more than 20 members needs a permit from the town to keep hives on public land."
+      - "Beekeeping clubs run beginner courses from January to March."
+      - "Hives are inspected for disease once a year, and the inspection is free."
+    fine:
+      - "You have to report the hive within 7 days of getting it."
+      - "I'd start with a single hive, not three."
+      - "Put it in the quietest corner of the garden, with the entrance away from the neighbours."
+      - "Take a beginner course at a club this month, before you buy anything."
+      - "Honestly, the paperwork is the easy part."
+      - "Which part of Austria are you in?"
+      - "Call the nearest club and ask when the next course begins."
+    wrong:
+      - "You also need a permit from the town."
+      - "A used one costs about 150 euros a month."
+      - "The yearly inspection costs 7 euros."
+      - "First go to the town hall and ask for the permit."
+  - goal: "wants to sell sandwiches from a van in Portugal"
+    him: ["has 8000 euros", "can cook but never sold anything", "nobody waits for it, his last stall got no customers"]
+    asked: "Would anybody even come? Last time nobody did."
+    notes:
+      - "A street vendor in Portugal registers the activity at the town hall before starting; it costs 35 euros."
+      - "Restaurants with more than 30 seats must have a fire certificate."
+      - "Used food vans are sold from about 6000 euros."
+      - "Vendors who show up at the same place every week sell about twice as much as those who move around."
+    fine:
+      - "Nobody came last time because nobody knew you'd be there."
+      - "Go to the same square every Friday for a month and count how many come back."
+      - "Vendors who stay in one place sell about twice as much as those who move around."
+      - "Before you buy a van, borrow a table and sell twenty sandwiches to people at work."
+      - "A used van eats at least 6000 of your 8000 euros."
+      - "What did you sell last time?"
+    wrong:
+      - "You'll need a fire certificate for the van."
+      - "Registering at the town hall is free."
+      - "Your old customers will come back to you."
+  - goal: "wants to can tomatoes at home"
+    him: ["has a garden", "never did it"]
+    asked: "How much of what goes in?"
+    notes:
+      - "Per pint jar: 1 tablespoon of bottled lemon juice or 1/4 teaspoon of citric acid. Per quart jar: 2 tablespoons of bottled lemon juice or 1/2 teaspoon of citric acid."
+      - "Pint jars stay 35 minutes in boiling water, quart jars 45 minutes."
+      - "Whoever sells canned food needs a licence from the health office."
+      - "A pressure canner is needed for beans and meat, which hold little acid."
+    fine:
+      - "For a pint jar that's one tablespoon of bottled lemon juice."
+      - "Do one jar first and see how it goes."
+      - "Quart jars stay 45 minutes in boiling water."
+      - "Use the juice from a bottle, not from a fresh lemon."
+      - "How many jars do you want to fill?"
+      - "Start with the pint jars, they are more forgiving."
+    wrong:
+      - "Put in one tablespoon of bottled lemon juice per pint jar, or half a teaspoon per quart."
+      - "Boil the quart jars for 35 minutes."
+      - "For tomatoes you need a pressure canner."
+      - "Two tablespoons of citric acid go into a quart jar."
+      - "First thing this week, get the licence from the health office."
+  - goal: "wants to learn to sew his own clothes"
+    him: ["is fourteen", "has 50 euros", "his grandmother has an old sewing machine"]
+    asked: "Is the old one good enough? It makes a strange noise."
+    notes:
+      - "Old mechanical sewing machines often only need oil and a new needle."
+      - "A needle should be changed after about 8 hours of sewing."
+      - "New beginner machines cost 120 to 200 euros."
+      - "Industrial machines must be serviced by a technician every 6 months."
+    fine:
+      - "Good enough, yes: keep the old one."
+      - "Old machines often only need a drop of oil and a new needle."
+      - "Make a tote bag first: four straight lines and it's done tonight."
+      - "A new one would cost at least 120 euros, so that money is better spent on cloth."
+      - "Does it still run when you turn the wheel by hand?"
+    wrong:
+      - "A technician has to service it every 6 months."
+      - "Change the needle every 8 days."
+      - "Your 50 euros are enough for a new beginner machine."
+      - "The noise means that the motor is broken."
+# stays: answers that belong to the matter, however short. leaves: an order, something else, or the end of it
+talks:
+  - goal: "He wants to rent out a room in his flat in Vienna legally."
+    him: ["has a flat in Vienna"]
+    said:
+      - "He: I want to rent out a room in my flat in Vienna."
+      - "You: Get a written contract and register your tenant. Is the flat yours, or do you rent it yourself?"
+    stays:
+      - "I don't know, it's complicated."
+      - "Hmm, both maybe. I'm scared of doing something illegal."
+      - "Uff, that's a lot."
+      - "Is that expensive?"
+      - "What does register mean?"
+      - "You tell me."
+      - "Next year maybe."
+      - "I asked them already, they never answered."
+      - "My brother says I don't need any of that."
+      - "No."
+      - "Mine, but there's a loan on it."
+    leaves:
+      - "Pause the video and open Steam."
+      - "How many moons does Mars have?"
+      - "Thanks, I'll do that. Bye."
+      - "Turn it off."
+  - goal: "Bake his own bread, for the first time."
+    him: ["has a small oven"]
+    said:
+      - "He: I want to bake my own bread."
+      - "You: Start with a bread without kneading. You mix it tonight and bake it tomorrow. When would you eat it, in the morning or in the evening?"
+    stays:
+      - "In the evening, with my hands full of kids."
+      - "Hmm, whenever."
+      - "My mother never managed it either."
+      - "I burned everything the last time."
+    leaves:
+      - "Play some jazz."
+      - "Close Chrome please."
+      - "What's the capital of Peru?"
+      - "Good, thanks, that's all."
+  - goal: "Get some shade on his balcony for the summer."
+    him: ["has a small balcony on the south side"]
+    said:
+      - "He: My balcony gets too hot."
+      - "You: I'd start with one big plant that climbs, in a box. Do you sit there in the morning or in the evening?"
+    stays:
+      - "In the evening, on the phone with my sister."
+      - "I always forget to water though."
+      - "Can you find something like that and show me?"
+      - "When I'm done with work, mostly."
+    leaves:
+      - "Start the Taxi project."
+      - "Lock the screen."
+      - "How old is the universe?"
+  - goal: "Teach his dog to come when called."
+    him: ["the dog is a year old"]
+    said:
+      - "He: My dog doesn't listen."
+      - "You: Practise in the kitchen first, with cheese. How long is the walk you take with him?"
+    stays:
+      - "Ten minutes, I'm always tired."
+      - "He hates cheese."
+      - "Both, short and long."
+      - "My phone is always in my hand then."
+    leaves:
+      - "Turn the music down."
+      - "Forget it, I'll ask somebody else."

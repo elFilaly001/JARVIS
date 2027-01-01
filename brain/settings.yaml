@@ -1,6 +1,7 @@
 # Everything that can be set about Jarvis's brain.
 examples_shown: 6        # how many of the most similar earlier sentences the model sees with every request
 sure_enough: 0.85         # he acts at once when he is this sure of himself (0 to 1), else he thinks first, about 2 seconds more; so he does with several things in one sentence, and with "if", "not", "later" or a number in it. 0 = he never thinks first
+search_web: true          # he looks things up on the internet by himself and says so ("Let me look that up."). Only his search words go out, without your name, projects, code or files. false = never
 ask_below: 0.55           # still less sure than this after a thought: he asks "Do you want me to ...?" instead of guessing. 0 = he never asks for this reason
 talk_kept: 40            # how many lines of the conversation it sees
 rounds: 4                # decide, do, look at the result, decide again: at most this often for one request

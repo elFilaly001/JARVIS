@@ -19,17 +19,18 @@ from workshop import alone, learn, wish  # noqa: E402
 
 WAYS, BEGUN = r"\bor\b.*\?", r"^(?:[^?]{20,}[.!]){2}"  # he names ways to choose from; he tells where it begins
 EMPTY = r"what (?:would|do) you (?:like|want)|what do you mean|\bsir\b|https?:|www\.|\.com\b|youtube|udemy|coursera|let me know"
+OUT = r"|looks it up on the internet"  # no docs hold it: brain/research.py finds it out and tells him where it begins (talk.py)
 CASES = [
     [("Teach me something.", WAYS, EMPTY), ("I don't know.", BEGUN, EMPTY), ("No, thanks.", ".", r"\?")],
-    [("I want to learn something new but I don't know what.", WAYS, EMPTY), ("The second one.", BEGUN, EMPTY)],
-    [("Can you learn about hardwares and how they work, please? And where do I start learning them, please?", BEGUN, EMPTY + "|build.site")],
-    [("Where do I start with electronics?", BEGUN, EMPTY)],
+    [("I want to learn something new but I don't know what.", WAYS, EMPTY), ("The second one.", BEGUN + OUT, EMPTY)],
+    [("Can you learn about hardwares and how they work, please? And where do I start learning them, please?", BEGUN + OUT, EMPTY + "|build.site")],
+    [("Where do I start with electronics?", BEGUN + OUT, EMPTY)],
     [("I want to learn that thing where a page changes by itself when somebody else changes something.", r"web ?sockets?|server.sent|real.?time|live|sse|subscri", EMPTY)],
     [("How is it called when the page is made on the server and not in the browser? I want to learn that.", r"server.?(?:side|components?|render)|ssr", EMPTY)],
-    [("I want to get better but I don't know at what.", WAYS, EMPTY), ("You choose.", BEGUN + "|study", EMPTY)],
+    [("I want to get better but I don't know at what.", WAYS + OUT, EMPTY), ("You choose.", BEGUN + "|study", EMPTY)],
     [("What should I learn next?", WAYS + "|" + BEGUN, EMPTY)],
     [("I want to learn how to build a site, where do I start?", BEGUN + "|" + WAYS, EMPTY + "|build.site")],
-    [("I want to learn something that has nothing to do with code.", WAYS, EMPTY + r"|react|nest|prisma|docker|typescript|tailwind"), ("None of these. Something with sound.", r"sound|audio|music|acoustic", EMPTY)],
+    [("I want to learn something that has nothing to do with code.", WAYS + OUT, EMPTY + r"|react|nest|prisma|docker|typescript|tailwind"), ("None of these. Something with sound.", r"sound|audio|music|acoustic" + OUT, EMPTY)],
     [("Learn Tailwind.", r"study tailwind", r"\bor\b.*\?")],
     [("Learn something useful for my work.", WAYS + "|study", EMPTY)],
 ]

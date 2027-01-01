@@ -9,7 +9,7 @@ import time
 
 from . import updates
 from . import files
-from .common import HOME, No, asks, busy, does, line, later, listed, log, read, run, size
+from .common import HOME, No, asks, busy, does, line, later, listed, log, read, run, size, system
 
 _POWER, _CALLED = {"sleep": "suspend", "restart": "reboot", "shutdown": "poweroff"}, {"sleep": "go to sleep", "restart": "restart", "shutdown": "shut down"}
 _NAMES = {"code": "VS Code", "claude-desktop": "Claude", "llama-server": "my own model", "ollama": "Ollama", "steamwebhelper": "Steam", "cosmic-comp": "the desktop", "chrome": "Chrome", "node": "Node", "java": "Java"}
@@ -101,6 +101,26 @@ def _ticks():
 def _card():
     cards = [[int(read(f"{d}/{f}").strip() or 0) for f in ("mem_info_vram_total", "mem_info_vram_used", "gpu_busy_percent")] for d in glob.glob("/sys/class/drm/card[0-9]*/device") if os.path.exists(f"{d}/mem_info_vram_total")]
     return max(cards, default=[0, 0, 0])
+
+
+@does("pc.parts")
+def parts(_=""):
+    """What is built into this computer, by name. Only what may be read without a password."""
+    cpu = re.search(r"model name\s*: (.+)", read("/proc/cpuinfo"))
+    cards = [n for n in re.findall(r"deviceName\s*= (.+?)(?: \(.*)?$", run("vulkaninfo", "--summary", seconds=6)[1], re.M) if "llvmpipe" not in n] or \
+        [re.sub(r"^.*\[AMD/ATI\] |^.*?(?:Corporation|Inc\.) ", "", c) for c in re.findall(r"(?:VGA compatible|3D|Display) controller: (.+?)(?: \(rev|$)", run("lspci", seconds=5)[1], re.M)]
+    vram = _card()[0]
+    memory = int(re.search(r"MemTotal:\s+(\d+)", read("/proc/meminfo"))[1]) / 1048576
+    disks = [" ".join(d.split()) for d in run("lsblk", "-dno", "MODEL,SIZE,TRAN", "-e", "7,11,252,251", seconds=5)[1].splitlines() if d.strip()]
+    board = " ".join(read(f"/sys/class/dmi/id/board_{n}").strip() for n in ("vendor", "name")).strip()
+    screens = [f"{re.search(r'Model: (.+)', part)[1].strip()} with {dots} dots at {round(float(rate))} Hz" for part in re.split(r"\n(?=\S+ \(enabled\))", "\n" + re.sub(r"\x1b\[[0-9;]*m", "", run("cosmic-randr", "list", seconds=5)[1]))
+               if "Model:" in part for dots, rate in re.findall(r"(\d+x\d+) @ +([\d.]+) Hz \(current\)", part)] or [m[0] + " dots" for p in glob.glob("/sys/class/drm/card*-*/status") if read(p).strip() == "connected" and (m := read(os.path.dirname(p) + "/modes").split())]
+    rows = [f"the processor is {re.sub(r' (?:[0-9]+|[A-Za-z]+)-Core Processor.*|[(](?:R|TM)[)]', '', cpu[1]).strip()}, with {os.cpu_count()} threads" if cpu else "",
+            f"the graphics card is {listed(dict.fromkeys(cards))}{f' with {round(vram / 1073741824)} GB of its own memory' if vram else ''}" if cards else "",
+            f"there are {min((8, 16, 24, 32, 48, 64, 96, 128, 192), key=lambda n: abs(n - memory - 1))} GB of memory", f"the disks are {listed(disks)}" if disks else "", f"the mainboard is {board}" if board else "", f"the screen is {listed(screens)}" if screens else "",
+            f"the system is {system()}"]
+    text = "; ".join(filter(None, rows))
+    return f"{text[0].upper()}{text[1:]}."
 
 
 @does("pc.health")

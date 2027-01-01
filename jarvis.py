@@ -34,6 +34,7 @@ QUIET_TALK = 7200  # seconds without a word: the conversation is over
 AGAIN = "I didn't catch that. Should I?"  # to an answer he couldn't understand. Always the same words, like every question: a yes that comes late must fit it
 
 
+_UH = re.compile(r"\W*(?:(?:uh+|um+|h+m+|er+|ah+|oh+)\W*)+", re.I)  # no answer to anything
 _TO_HIM = re.compile(r"\b(?:uh+|um+|er+m?|h+m+)\b|^\W*(?:can|could|do|did|will|would|have|are|were) you\b.*\?|^\W*(?:what|which|how|where|why)\b.*\byou\b.*\?", re.I)  # never taken for singing. "Do you have access to ...?" was, on 29 December
 
 
@@ -218,10 +219,17 @@ class Jarvis:
         lines = itertools.chain(first, lines)
         if first and self.voice and not self.hushed:
             self._aloud(lines)
+            if self.hushed:
+                self.mind.matter.turn += 1  # "Jarvis, stop": what he is still finding out ends at its next step
         else:
             collections.deque(lines, maxlen=0)
         if broke and not said:
             raise broke[0]
+        if broke:  # in the middle of it: until 1 January 2027 he just fell silent, and nobody knew why
+            log(f"BROKE OFF after {len(said)} sentences: {type(broke[0]).__name__}: {str(broke[0])[:200]}")
+            said.append(line("broke_off"))
+            if self.voice and not self.hushed:
+                self._aloud([said[-1]])
         self.spoke, text = True, " ".join(said)
         self._keep("Jarvis", text)
         print(f"JARVIS: {text}", flush=True)
@@ -385,6 +393,7 @@ class Jarvis:
                     self.say(line("left"))  # a no got silence, and he couldn't know whether it was heard
             else:
                 offers.append((text, yes))
+                self.mind.matter.aside()  # his next yes is for this question
                 self.offered = time.time()
                 del offers[:-3]
             if answer:
@@ -493,9 +502,9 @@ class Jarvis:
                 if re.search(r"\bthank|\bcheers\b", text, re.I) and random.random() < MANNER["answers_thanks"]:  # now and then: to every one it would be the waiter again
                     self.say(line("thanks"))
                 break
-            if name.NOTHING.match(text) and not offers and not ((self.unheard or self.mind.unsure) and name.answer(text) in ("yes", "nod")):  # "uh", "okay": he goes on listening, without a thought
+            if name.NOTHING.match(text) and not offers and not (self.mind.matter.asked() and not _UH.fullmatch(text)) and not ((self.unheard or self.mind.unsure) and name.answer(text) in ("yes", "nod")):  # "uh", "okay": he goes on listening, without a thought
                 self._keep("You", text)
-                if self.mind.unsure and not self.typing and re.fullmatch(r"\W*(?:(?:uh+|um+|h+m+|er+|ah+|oh+)\W*)+", text, re.I):
+                if self.mind.unsure and not self.typing and _UH.fullmatch(text):
                     like.append(self.ears.like_yes())
                     log(f"ANSWER not understood: {text!r}, like a yes: {like[-1]}")
                     if len(like) == 1:

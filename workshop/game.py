@@ -48,7 +48,7 @@ def _gamemode_active():
     return "is active" in out and "inactive" not in out
 
 
-def game_running():
+def game_running(beside=""):
     """Return a short description of the running game, or None."""
     uid = os.getuid()
     for pid in os.listdir(PROC):
@@ -63,8 +63,10 @@ def game_running():
 
         comm = (_read(base + "/comm") or b"").decode(errors="ignore").strip()
         cmd = _read(base + "/cmdline") or b""
+        if beside and (f"AppId={beside}".encode() in cmd.split(b"\0") or f"SteamAppId={beside}".encode() in (_read(base + "/environ") or b"").split(b"\0")):
+            continue  # the small one: another game beside it still counts
         if comm == "reaper" and b"AppId=" in cmd:
-            return "steam game (reaper)"
+            return f"steam app {cmd.split(b'AppId=')[1].split(bytes(1))[0].split(b' ')[0].decode(errors='ignore')} (reaper)"  # with its number: `beside_game` looks for it
         if comm.startswith("gamescope"):
             return "gamescope"
 

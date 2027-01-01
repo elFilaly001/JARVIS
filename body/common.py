@@ -108,13 +108,14 @@ def read_json(path, default):
 
 def write(path, text):
     """In one step: never half a file. What is in state/ can only be read by him."""
+    new = f"{path}.{os.getpid()}-{threading.get_ident()}.new"  # a name for each: two searches at once took each other's half-written file away, and his answer broke off (1 January 2027)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if path.startswith(STATE) else 0o666)
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if path.startswith(STATE) else 0o666)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     if os.path.exists(path) and not path.startswith(STATE):
-        shutil.copymode(path, path + ".new")
-    os.replace(path + ".new", path)
+        shutil.copymode(path, new)
+    os.replace(new, path)
 
 
 def write_json(path, data):
@@ -229,6 +230,12 @@ def number(text, default=None):
         if m := re.fullmatch(r"(\d+)(?:st|nd|rd|th)", word):
             return int(m[1])
     return default
+
+
+def system():
+    """"Pop!_OS 24.04 LTS, a Linux"."""
+    name = re.search(r'^PRETTY_NAME="?([^"\n]+)', read("/etc/os-release"), re.M)
+    return f"{name[1]}, a Linux" if name else "a Linux"
 
 
 def size(n):

@@ -26,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(HERE)
 sys.path[:0] = [p for p in (HOME, HERE) if p not in sys.path]
 from body import common  # noqa: E402
-from brain import llm  # noqa: E402
+from brain import llm, research  # noqa: E402
 from workshop import model  # noqa: E402
 
 KEPT, TABLE, RESULTS = f"{HERE}/kept.json", f"{HERE}/SCORES.md", f"{HERE}/results"
@@ -50,6 +50,7 @@ def remember(words=()):
     llm.PLACE = int(os.environ.get("PLACE", 1))  # PLACE=0 in front of a test: it takes his own place in the model. Two at a time then, but only while he is switched off
     brain = hashlib.sha1("".join(os.path.basename(str(model.SETTINGS[k])) for k in ("file", "table", "keeps_as")).encode()).hexdigest()[:8]
     os.makedirs(RESULTS, exist_ok=True)
+    research.Matter._turn = lambda *_, **__: "(he looks it up on the internet)"  # whether he wants to is seen here; what he finds changes every day (talk.py)
     common.STATE = tempfile.mkdtemp(prefix="jarvis-test-")  # what is only made up here doesn't belong in his real log
     atexit.register(shutil.rmtree, common.STATE, True)
     path, known = f"{RESULTS}/answers-{brain}.jsonl", {}

@@ -44,6 +44,11 @@ def _ask(path):
         return None
 
 
+def _in_the_way():
+    """The game the card belongs to now, or None. One small game may be named in `beside_game`: there is room for both (user, 1 January 2027: "can you run the tests even the game is running?")."""
+    return game_running(str(SETTINGS["beside_game"] or ""))
+
+
 def up():
     return (_ask("/health") or {}).get("status") == "ok"
 
@@ -58,7 +63,7 @@ def ready(seconds=120, tell=lambda what: None, closed=lambda: False):
     while not up():
         if closed():
             raise NoModel("closed")
-        if game := game_running():
+        if game := _in_the_way():
             tell(f"waiting until the game is over ({game})")
             began = None
         elif began is None:
@@ -112,7 +117,7 @@ def line():
 
 def serve():
     """Runs until nobody needs it. Ends with its child, whatever happens."""
-    if game_running():
+    if _in_the_way():
         return
     os.makedirs(READ, mode=0o700, exist_ok=True)
     server = subprocess.Popen(line())
@@ -132,7 +137,7 @@ def serve():
             slots = None if resting else _ask("/slots")
             if slots is None or any(s.get("is_processing") for s in slots):
                 used, kept = time.time(), False  # loading counts as busy
-            if game := game_running():
+            if game := _in_the_way():
                 print(f"a game started: {game}", flush=True)
                 break
             if not kept and time.time() - used > (SETTINGS["free_after_minutes"] - 1) * 60:

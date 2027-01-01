@@ -55,6 +55,9 @@ class Hands:
         order = [WINDOWS[self.front]] + [t for w, t in WINDOWS.items() if w not in (self.front, "taxi", *THERE, *CODE)]
         return (f"In front: {order[0]}\nAlso open: {'; '.join(order[1:])}\nMusic: Draganov - Lonely Days (paused)\nLast done: " + ("; ".join(self.recent[-4:]) or "nothing yet"))
 
+    def likes(self):
+        return "\n".join(line.split(";")[0] for line in self.has().splitlines()[1:])
+
     def has(self):
         return ("WHAT HE HAS\nGames, and when he last played them: Stardew Valley, today; Red Dead Redemption 2, yesterday; Counter-Strike 2, 3 days ago; Assassin's Creed Syndicate, 31 days ago; Hollow Knight, 33 days ago; Dragon Ball FighterZ, never or not known\n"
                 "Artists he hears most: Draganov, 13 songs, last today; Drake, 11 songs, last 2 days ago; Travis Scott, 10 songs, last yesterday; Tame Impala, 4 songs, last 6 days ago\n"
