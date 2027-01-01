@@ -1,8 +1,12 @@
 """The rules of the brain that must hold whatever the model says. No model is needed: its answers are made up here.   python3 test/brain_test.py"""
+import builtins
 import contextlib
 import datetime
+import dis
+import glob
 import http.server
 import importlib.util
+import inspect
 import io
 import json
 import math
@@ -30,6 +34,7 @@ from workshop import build, site  # noqa: E402
 
 common.STATE = tempfile.mkdtemp()  # what is only made up here doesn't belong in his real actions.log
 clock._FILE, clock._TIMERS = os.path.join(common.STATE, "reminders.json"), os.path.join(common.STATE, "timers.json")  # nor in his real reminders
+PART = []
 llm.FIRST = os.path.join(common.STATE, "first")  # nor may a test take away the sign that he is answering
 
 
@@ -58,6 +63,19 @@ class Brain(unittest.TestCase):
         for row in self.him.examples.rows:
             for step in row["right"]:
                 self.assertIn(step.split()[0], {*mind.ACTIONS, *examples.KINDS})
+
+    def test_every_name_in_the_code_exists(self):
+        """1 January 2027: the weekly look for new versions used a name that only a function inside it had, and nothing showed it before it ran."""
+        def parts(code):
+            yield code
+            for one in code.co_consts:
+                if inspect.iscode(one):
+                    yield from parts(one)
+        for path in sorted(glob.glob(f"{kept.HOME}/*.py") + [p for folder in ("body", "brain", "voice", "workshop") for p in glob.glob(f"{kept.HOME}/{folder}/*.py")]):
+            with open(path, encoding="utf-8") as f:
+                whole = compile(f.read(), path, "exec")
+            known = {i.argval for i in dis.get_instructions(whole) if i.opname in ("STORE_NAME", "STORE_GLOBAL")} | {i.argval for c in parts(whole) for i in dis.get_instructions(c) if i.opname == "STORE_GLOBAL"} | {*dir(builtins), "__file__", "__annotations__"}
+            self.assertFalse({(c.co_name, i.argval) for c in parts(whole) for i in dis.get_instructions(c) if i.opname == "LOAD_GLOBAL" and i.argval not in known}, path)
 
     def test_what_a_project_is_for(self):
         """28 December: "Can you explain to me what this project is for?" got "I'm not certain", and "look at the documentation and code" a talk about the open file."""
@@ -2527,7 +2545,7 @@ class Brain(unittest.TestCase):
                            "how many days until March?": "March is Monday 1 March, in 61 days (8 weeks and 5 days)", "what is a closure?": "", "open the second one": "", "I have an exam in March": "", "the 31st of February": "", "may I open it?": ""}.items():
             self.assertEqual(days.told(text, now), says, text)
         with unittest.mock.patch.dict(files.heard, text="how many days until the first of March?"):
-            self.assertRegex(clock.now(), r"^The first of March is \w+ 1 March( \d{4})?, .*\bsir\.$")
+            self.assertRegex(clock.now(), r"^The first of March is \w+ 1 March( \d{4})?, in \d+ days.*\.$")
             self.assertEqual(clock.calc("days between today and 1 March"), clock.now())
             self.assertEqual(clock.calc("2 + 3"), "That's 5.")
         with unittest.mock.patch.dict(files.heard, text="remind me tomorrow at six to eat, and what time is it?"):
@@ -3619,5 +3637,14 @@ class KeptTest(unittest.TestCase):
             self.assertNotIn("secret", f.read())  # nobody may read which ones of those kept aside went wrong
 
 
+def load_tests(loader, tests, pattern):
+    """"brain_test.py 1/4" = only every fourth test; run.py takes all four parts at once."""
+    if not PART:
+        return tests
+    turn, of = map(int, PART[0].split("/"))
+    return unittest.TestSuite([t for one in tests for t in one][turn - 1::of])
+
+
 if __name__ == "__main__":
+    PART = [sys.argv.pop(1)] if re.fullmatch(r"\d+/\d+", "".join(sys.argv[1:2])) else []
     unittest.main()

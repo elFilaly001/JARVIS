@@ -93,7 +93,7 @@ def check(get=None):
     log(f"VERSIONS looked at {len(libs)}, newer: {', '.join(f'{n} {h} -> {v}' for *_, n, h, v in found)}")
     if not found:
         return "What your projects use is up to date."
-    big = [f"{_said(n)} {number(v)[0]}, you have {number(h)[0]}" for _, major, _, n, h, v in new if major][:3]
+    big = [f"{_said(n)} {number(v)[0]}, you have {number(h)[0]}" for _, major, _, n, h, v in sorted(found, reverse=True) if major][:3]
     rest = len(found) - len(big)
     return f"{'New main versions: ' + '; '.join(big) + '. ' if big else ''}{f'{rest} ' + ('other packages have' if big else 'packages have') + ' something new. ' if rest else ''}I'll learn what changed. Your projects stay as they are."
 

@@ -73,7 +73,7 @@ def _asked(messages, tell, more):
             pass
     model.ready(tell=tell)
     loaded = time.time()
-    body = {"model": model.SETTINGS["model"], "messages": messages, "cache_prompt": True, "id_slot": int((behind or not HIS and PLACE) and model.SETTINGS["talks"] > 1), "chat_template_kwargs": {"enable_thinking": False}, **more}
+    body = {"model": model.SETTINGS["model"], "messages": messages, "cache_prompt": True, "id_slot": min(1 if behind else 0 if HIS else PLACE, model.SETTINGS["talks"] - 1), "chat_template_kwargs": {"enable_thinking": False}, **more}
     line, wire = http.client.HTTPConnection(model.SETTINGS["address"], timeout=600 if behind or more.get("max_tokens", 0) > 2000 else 120), None
     try:
         line.connect()

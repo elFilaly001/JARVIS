@@ -5,7 +5,8 @@ file: ~/Models/qwen4/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf  # the mo
 table: ~/Models/qwen4/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf      # its lookup table (stays on the SSD)
 eyes: ~/Models/qwen4/mmproj-Qwen4-35B-A3B-BF16.gguf                     # for pictures (normal memory)
 context: 65536              # how many tokens it can hold at once; also in models.json
-layers_in_ram: 4            # more = room on the card for other programs, but slower
+layers_in_ram: 0            # more = room on the card for other programs, but slower. 0 = all of him is on the card (since 1 January 2027: a third quicker)
+keeps_as: q8_0              # how exactly he holds what he has read: q8_0 takes half the room of f16, and that room is what lets all of him onto the card
 talks: 2                    # 2 = he answers you while the workshop goes on writing: his answers take 1.2 to 2.1 s instead of 0.6 to 1.2 then, and nothing it wrote is lost. 1 = one after the other
 rest_at: 75                 # degrees at the hottest spot of the graphics card: Qwen4 pauses in the middle of its work ...
 go_on_at: 65                # ... and goes on where it was when the card is this cool. Lower = cooler and slower

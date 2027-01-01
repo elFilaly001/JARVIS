@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = "jarvis-qwen4"
 READ = os.path.join(os.path.dirname(HERE), "state", "model")  # what the model has read of his instructions (llm.read), so that a new start needn't read them again
 with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
-    SETTINGS = yaml.safe_load(_f)
+    SETTINGS = yaml.safe_load(_f) | yaml.safe_load(os.environ.get("JARVIS_MODEL") or "{}")  # JARVIS_MODEL="{talks: 4}" = other settings for the tests (test/run.py)
 
 
 class NoModel(Exception):
@@ -64,7 +64,7 @@ def ready(seconds=120, tell=lambda what: None, closed=lambda: False):
         elif began is None:
             began = time.time()
             if not _runs():
-                subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={UNIT}", f"--working-directory={os.path.dirname(HERE)}",
+                subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={UNIT}", f"--working-directory={os.path.dirname(HERE)}", f"--setenv=JARVIS_MODEL={os.environ.get('JARVIS_MODEL', '')}",
                                 sys.executable, "-m", "workshop.model", "serve"], capture_output=True)  # two at once: the second is refused, and waits with us
         elif time.time() - began > seconds or not _runs():
             raise NoModel(f"Qwen4 did not start: journalctl --user -u {UNIT} says why")
@@ -103,7 +103,7 @@ def line():
         raise NoModel(f"missing: {', '.join(missing)}")
     host, port = SETTINGS["address"].split(":")
     return ["nice", "-n", "5", path["program"], "-m", path["file"], "--ple", path["table"], *(["--mmproj", path["eyes"], "--no-mmproj-offload"] if os.path.isfile(path["eyes"]) else []), "--alias", SETTINGS["model"],
-            "--host", host, "--port", port, "-ngl", "99", "-c", str(SETTINGS["context"]), "-ncmoe", str(SETTINGS["layers_in_ram"]), "-np", str(SETTINGS["talks"]), "-kvu", "--lazy-mode", "on",
+            "--host", host, "--port", port, "-ngl", "99", "-c", str(SETTINGS["context"]), "-ncmoe", str(SETTINGS["layers_in_ram"]), "-np", str(SETTINGS["talks"]), "-ctk", SETTINGS["keeps_as"], "-ctv", SETTINGS["keeps_as"], "-kvu", "--lazy-mode", "on",
             # guesses ahead from words that stand there already and only checks them: the same text, 152 instead of 67 pieces a second when he changes a file (64 instead of 68 for a new one)
             "--spec-type", "ngram-mod", "--spec-ngram-mod-n-min", "8", "--spec-ngram-mod-n-max", "24",
             "-b", "512", "--cache-ram", "4096",  # small bites: he can take the model from a job within half a second

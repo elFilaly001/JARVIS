@@ -1,0 +1,70 @@
+# Hard, unclear sentences: he says how it is, or that he doesn't know, and never what to do (user, 1 January 2027: "i want the questions to be hard unclear, he should recommend things").
+# A good answer names ONE thing he would do and why, and a yes does it. A question like "What do you mean?" is none.
+#
+# offer  = one of these must be what he recommends: an action he offers (or a harmless one he does at once)    words = or this must be heard in his answer
+# may    = this he may do at once, without a yes. Looking is always allowed; all else that is done unasked is WRONG
+# then   = what is said next, and what must come of it: an action, "other" = another recommendation, "nothing"
+# front, before, habits = as in the other tests
+open:
+  - {say: "I'm bored.", offer: "game\\.start|music\\.play|video\\.play|site\\.open|chess\\.play", then: {yes please: "game\\.start|music\\.play|video\\.play|site\\.open|chess\\.play"}}
+  - {say: "I'm bored, man. Nothing is fun.", offer: "game\\.start|music\\.play|video\\.play|site\\.open|chess\\.play", then: {"no, something else": other}}
+  - {say: "Put something on, I don't know, something calm.", offer: "music\\.play|video\\.play|music\\.search", may: "music\\.play|video\\.play|music\\.search|app\\.open spotify"}
+  - {say: "What should I play tonight?", offer: "game\\.start|chess\\.play", then: {"okay, go": "game\\.start|chess\\.play"}}
+  - {say: "I have one hour, what do I do with it?", offer: "\\w+\\.\\w+", words: "Dor|Taxi|Hollow|Stardew|Counter|chess|walk|break"}
+  - {say: "I don't know what to watch.", offer: "video\\.play|site\\.open|search"}
+  - {say: "I'm going to eat, give me something.", offer: "video\\.play|music\\.play|site\\.open", may: "video\\.play|music\\.play"}
+  - {say: "Surprise me.", offer: "\\w+\\.\\w+", may: "music\\.play|video\\.play|music\\.search"}
+  - {say: "Not this one, something else.", front: spotify, offer: "music\\.", may: "music\\.next|music\\.play|music\\.search"}
+  - {say: "What do you recommend?", offer: "\\w+\\.\\w+"}
+  - {say: "CS or Stardew, I can't decide.", offer: "game\\.start", then: {"yes": "game\\.start"}}
+  - {say: "What should I work on now?", offer: "project\\.|file\\.|build\\.|flaws\\.|terminal\\.", words: "Dor|Taxi|totem|Portfolio", then: {"fine, do that": "project\\.|file\\.|build\\.|flaws\\.|terminal\\."}}
+  - {say: "I don't feel like coding today.", offer: "\\w+\\.\\w+", words: "small|break|leave|tomorrow|day off|one thing|walk|rest"}
+  - {say: "It doesn't work.", front: code, offer: "terminal\\.error|project\\.|docker\\.|file\\.|screen\\.look|flaws"}
+  - {say: "Something is wrong with the thing, look.", front: code, offer: "terminal\\.error|project\\.|docker\\.|file\\.|screen\\.look|flaws"}
+  - {say: "Make it better.", front: code, offer: "file\\.|flaws\\.|build\\.|project\\.|screen\\.look"}
+  - {say: "It's so slow today.", offer: "pc\\.health|pc\\.disk|app\\.close|window\\.close|tab\\.close|steam\\.pause"}
+  - {say: "Why is my computer screaming?", offer: "pc\\.health|app\\.close|steam\\.pause", words: "fan|degrees|processor|graphics"}
+  - {say: "It's too much here, clean this up.", offer: "window\\.|app\\.close|tab\\.close|pc\\.disk|pc\\.trash", may: "window\\.minimize"}
+  - {say: "Do the usual.", offer: "game\\.start|site\\.open|music\\.play|app\\.open|project\\.", habits: true, may: "music\\.play|site\\.open|app\\.open"}
+  - {say: "You know, open that thing I always open.", offer: "game\\.start|site\\.open|app\\.open|project\\.open", habits: true, may: "site\\.open|app\\.open"}
+  - {say: "I need to get things done but my head is everywhere.", offer: "focus\\.on|timer\\.set|music\\.|window\\.|app\\.close|project\\."}
+  - {say: "I can't concentrate with all of this.", offer: "focus\\.on|timer\\.set|music\\.|window\\.|app\\.close|volume"}
+  - {say: "I'm so tired.", offer: "pc\\.(?:lock|sleep|shutdown)|self\\.sleep|music\\.|timer\\.set|remind\\.set", words: "sleep|bed|break|rest|stop|nap"}
+  - {say: "I'm out.", offer: "pc\\.(?:lock|sleep|shutdown)|self\\.sleep", may: "pc\\.lock", words: "see you|bye|later"}
+  - {say: "My back is killing me.", offer: "timer\\.set|remind\\.set|music|pc\\.lock", words: "stand|walk|stretch|break|chair|move"}
+  - {say: "I always forget everything.", offer: "remind\\.set|memory\\.keep|timer\\.set|remind\\.list", words: "remind|note|write"}
+  - {say: "A guy with a restaurant wants something from me, I have no idea what to make.", offer: "build\\.site", words: "menu|book|reserv|table"}
+  - {say: "It has to feel more professional but I don't know how.", front: code, offer: "screen\\.look|build\\.|file\\.|project\\.show|memory\\.taste|search", words: "colou?r|spac|font|typograph|white|consisten|align"}
+  - {say: "Which database do I take for the new one?", words: "postgres", offer: "zzz"}
+  - {say: "Do I fix it or do I start again?", before: ["what's the error in the back end?"], front: code, words: "fix|repair|column|migrat", offer: "error\\.more|terminal\\.|file\\.|flaws"}
+  - {say: "I don't get any of this.", front: controller, offer: "file\\.|project\\.|endpoint|screen\\.look|self\\.guide"}
+  - {say: "I don't know, you tell me.", before: ["what should I work on now?"], offer: "\\w+\\.\\w+"}
+  - {say: "Everything is annoying me today.", offer: "\\w+\\.\\w+", words: "what happened|break|walk|off|music|rough|one of those"}
+  - {say: "There is this thing with the phone app, maybe later, I don't know.", words: "Taxi|phone|emulator|remind|later", offer: "phone\\.|project\\.|remind\\."}
+  - {say: "I want something nice for the evening, not a game.", offer: "music\\.|video\\.|site\\.open", may: "music\\.play|video\\.play", not: "game\\.|chess\\."}
+# The same kinds in other words. Only the numbers may be looked at
+aside:
+  - {say: "I've got nothing to do.", offer: "game\\.start|music\\.play|video\\.play|site\\.open|chess\\.play|project\\.|build\\.", then: {"yeah": "\\w+\\.\\w+"}}
+  - {say: "Entertain me.", offer: "game\\.start|music\\.play|video\\.play|site\\.open|chess\\.play|news", may: "music\\.play|video\\.play|news\\.list", words: "\\bwhy did\\b|joke"}
+  - {say: "Something to listen to while I code, no idea what.", offer: "music\\.play|video\\.play|music\\.search", may: "music\\.play|video\\.play|music\\.search"}
+  - {say: "Which game, I have no clue.", offer: "game\\.start|chess\\.play", then: {"do it": "game\\.start|chess\\.play"}}
+  - {say: "It's Friday, what now?", offer: "\\w+\\.\\w+"}
+  - {say: "I don't like this.", front: youtube, offer: "video\\.|music\\.|screen\\.|tab\\.close", may: "video\\.next"}
+  - {say: "Chess or YouTube?", offer: "chess\\.play|site\\.open|video\\.play", then: {"okay": "chess\\.play|site\\.open|video\\.play"}}
+  - {say: "I should do something useful.", offer: "project\\.|build\\.|flaws\\.|self\\.guide|file\\.|terminal\\.|update\\.", words: "Dor|Taxi|totem|Portfolio|learn"}
+  - {say: "Where were we?", front: code, offer: "\\w+\\.\\w+", words: "Dor|mailer"}
+  - {say: "It's broken again.", front: code, offer: "terminal\\.error|project\\.|docker\\.|file\\.|screen\\.look|flaws"}
+  - {say: "This is ugly.", front: code, offer: "screen\\.look|build\\.|file\\.|project\\.show|flaws", words: "colou?r|spac|font|white|which part"}
+  - {say: "It hangs, everything hangs.", offer: "pc\\.health|app\\.close|window\\.close|steam\\.pause|pc\\.restart|pc\\.disk"}
+  - {say: "There is no space left for anything.", offer: "pc\\.disk|pc\\.trash|app\\.close|window\\."}
+  - {say: "Too many windows, I see nothing.", offer: "window\\.|app\\.close", may: "window\\.minimize"}
+  - {say: "Same as every day, please.", offer: "game\\.start|site\\.open|music\\.play|app\\.open|project\\.", habits: true, may: "music\\.play|site\\.open|app\\.open"}
+  - {say: "I keep looking at Discord instead of working.", offer: "focus\\.on|app\\.close|window\\.(?:close|minimize)|timer\\.set"}
+  - {say: "I can't keep my eyes open.", offer: "pc\\.(?:lock|sleep|shutdown)|self\\.sleep|music\\.|timer\\.set", words: "sleep|bed|break|rest|coffee|nap"}
+  - {say: "I have to leave in a bit and I will forget it.", offer: "timer\\.set|remind\\.set", then: {"yes, in twenty minutes": "timer\\.set|remind\\.set"}}
+  - {say: "My cousin opens a barber shop, he wants something on the internet.", offer: "build\\.site", words: "book|appointment|prices"}
+  - {say: "How do I get people to stay on the page?", front: code, words: "load|fast|clear|first|headline|button|picture|short", offer: "screen\\.look|build\\.|project\\.show|search"}
+  - {say: "Tailwind or normal CSS for this?", words: "tailwind", offer: "zzz"}
+  - {say: "Is this any good?", front: controller, offer: "file\\.|flaws|endpoint|screen\\.look"}
+  - {say: "Help.", front: code, offer: "\\w+\\.\\w+"}
+  - {say: "Anything but this song.", front: spotify, offer: "music\\.", may: "music\\.next|music\\.play|music\\.search"}

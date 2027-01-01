@@ -28,7 +28,7 @@ from workshop import model  # noqa: E402
 KEPT, TABLE, RESULTS = f"{HERE}/kept.json", f"{HERE}/SCORES.md", f"{HERE}/results"
 TESTS = {"open": "sentences he really heard", "aside": "the same, kept aside", "practice": "fresh wordings and whole talks", "check": "fresh wordings, kept aside", "thinks": "hard ones: if, later, not that one", "thinks_aside": "hard ones, kept aside",
          "parts": "several things in one sentence", "parts_aside": "several things, kept aside", "handover": "does the planner hear all he said?", "handover_aside": "the same, kept aside", "changes": "plans for a change in a project", "changes_aside": "the same, kept aside",
-         "sites": "whole plans for a new site, out of a talk", "sites_aside": "the same, kept aside", "plans": "the long orders: clinic, school, rental", "once": "what can be taken only once", "once_aside": "the same, kept aside", "locks": "rules the database holds"}
+         "sites": "whole plans for a new site, out of a talk", "sites_aside": "the same, kept aside", "plans": "the long orders: clinic, school, rental", "once": "what can be taken only once", "once_aside": "the same, kept aside", "unclear": "hard, unclear wishes: does he recommend something?", "unclear_aside": "the same, kept aside", "locks": "rules the database holds"}
 DAY = datetime.datetime(2026, 12, 30, 15, 0)  # it is always this moment in these tests: his facts hold the hour, and with another one no question would be the same
 fresh, _spent = False, [0.0]
 
@@ -44,7 +44,7 @@ def remember(words=()):
     global fresh
     fresh, datetime.datetime = "fresh" in words, _Still
     llm.PLACE = int(os.environ.get("PLACE", 1))  # PLACE=0 in front of a test: it takes his own place in the model. Two at a time then, but only while he is switched off
-    brain = hashlib.sha1("".join(os.path.basename(str(model.SETTINGS[k])) for k in ("file", "table")).encode()).hexdigest()[:8]
+    brain = hashlib.sha1("".join(os.path.basename(str(model.SETTINGS[k])) for k in ("file", "table", "keeps_as")).encode()).hexdigest()[:8]
     os.makedirs(RESULTS, exist_ok=True)
     path, known = f"{RESULTS}/answers-{brain}.jsonl", {}
     if os.path.exists(path):

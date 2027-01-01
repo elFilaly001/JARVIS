@@ -6,11 +6,11 @@
   python3 test/new.py open misheard steps      only these groups
   python3 test/new.py thinks     the weak spots of his thinking; "thinks_aside" = the same ones in other words, only the numbers
   python3 test/new.py parts      several things in one sentence, where one is a question, fails or gets a no; "parts_aside" likewise
-  python3 test/new.py open 1/2   only every second sentence, "2/2" the others. All tests share the second place of the model, so two beside each other are no quicker, unless he is switched off and one of them has PLACE=0 in front
+  python3 test/new.py open 1/2   only every second sentence, "2/2" the others. run.py takes all parts of all tests at once
 
 At the end it stands there what is better and what is worse than the results that are kept (kept.py). What he was asked before in just these words is not asked again; "fresh" = it is.
 
-When a sentence is asked, its own example is hidden from him. He learns nothing during the test. It rests between batches: the card stays cool.
+When a sentence is asked, its own example is hidden from him. He learns nothing during the test. The guard in workshop/model.py keeps the card cool.
 """
 import json
 import os
@@ -150,15 +150,12 @@ def main():
         him.strict, hands.fails, hands.cant, hands.asks = False, {}, {}, {}
         return {"did": [neutral(*d) for d in hands.did], "said": said, "asked": list(asked), "seconds": kept.seconds(t), "form": him.form if part in ("open", "practice", "thinks", "parts") else None}
 
-    hottest, rest = 0, time.time()
+    hottest = 0
     for c in cases:
         out[c["say"]] = one(c)
         hottest = max(hottest, model.heat())
         with open(path + ".part", "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=1)
-        if time.time() - rest > 60:  # the card cools down
-            time.sleep(5)
-            rest = time.time()
     os.replace(path + ".part", path)
     print(f"{len(cases)} asked, thought about {len(thoughts)}, crashes {sum(r['said'].startswith('CRASH') for r in out.values())}, hottest {hottest} degrees")
     by = {c["say"]: c for c in cases}
