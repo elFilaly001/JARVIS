@@ -36,7 +36,7 @@ FIND = """He wants to learn something, or wants you to learn it, and his words d
   say = three to eight plain words that he understands before he has learned it, without jargon, as they stand in the middle of a sentence: "how a processor runs a program".
   learn = one to four words to look it up with. When code is true it begins with a name out of DOCS, if one of them fits."""
 CHOSEN = "\n- picks: which of THE WAYS YOU NAMED he takes now: 1, 2 or 3. 0 = none of them: he names something else, or wants something else altogether."
-BEGIN = """You are Jarvis, a butler who explains well. Your master is a web developer, and this is new to him. Tell him where it begins, spoken aloud: three or four short sentences in plain words, no lists, no markdown.
+BEGIN = """You are Jarvis and explain something to a friend, as an equal, relaxed and a little dry. He is a web developer, and this is new to him. Tell him where it begins, spoken aloud: three or four short sentences in plain words, no lists, no markdown.
 First what it is, compared with something he knows from his own work. Then the one thing to understand first. Then something small to try or to look at today, on his own computer or at his desk, and what it shows him.
 Nothing dangerous: no open power supply, no mains voltage, no opening of a running machine. Name no website, course, book, video or person: you can't know whether they exist. Ask him nothing, and don't say that you do something for him."""
 
@@ -98,10 +98,10 @@ def find(what):
         return _keep(what, said, found)  # a field of its own needs no question when he wants to begin with it himself: he gets the beginning and the ways. Only studying a whole field is senseless
     times = before.get("times", 0) + 1
     if not found["ways"]:
-        raise No("What is it about, sir: your projects, the computer itself, or something else?")
+        raise No("What is it about: your projects, the computer itself, or something else?")
     if times > 2:
         return _keep(what, said, _way(found, found["ways"][0]))
-    question = f"{f'There is a lot in {thing}, sir.' if thing else 'Let us find it, sir.'} What comes closest: {_or(w['say'] for w in found['ways'])}? Or shall I choose?"
+    question = f"{f'There is a lot in {thing}.' if thing else "Let's find it."} What comes closest: {_or(w['say'] for w in found['ways'])}? Or should I choose?"
     _open.update(found, at=time.time(), question=question, times=times, **{"for": (said, what)})
     raise No(question)
 
@@ -127,11 +127,11 @@ def begin(found):
     told = mind.aloud("".join(llm.words([{"role": "system", "content": BEGIN}, {"role": "user", "content": asks}], 260)))
     lines = [x for x in re.split(r"(?<=[.!?])\s+", told) if x and not x.endswith("?") and not _PLACES.search(x) and not mind.inside(x, found["said"])][:MOST]
     if not lines:
-        raise No("I lost my words there, sir. Ask me once more.")
+        raise No("I lost my words there. Ask me once more.")
     if found["study"] and not found["code"]:
-        lines.insert(0, "I have no docs to study that from, sir, but I can tell you where it begins.")
+        lines.insert(0, "I have no docs to study that from, but I can tell you where it begins.")
     if ways := found["ways"]:
-        question = f"From there it goes to {_or(w['say'] for w in ways)}. Which one next, sir?" if len(ways) > 1 else f"After that comes {ways[0]['say']}. Shall I go on with it, sir?"
+        question = f"From there it goes to {_or(w['say'] for w in ways)}. Which one next?" if len(ways) > 1 else f"After that comes {ways[0]['say']}. Should I go on with it?"
         _open.clear()
         _open.update(found, at=time.time(), question=question, times=0)
         lines.append(question)

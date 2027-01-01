@@ -15,7 +15,7 @@ wake_look: 0.008                      # a weaker sign than that is looked at wit
 end_silence: 1.0                      # seconds of quiet that end what you say
 first_wait: 1.0                       # after "Jarvis": how long he waits for the rest before he listens for a whole new sentence
 stay_awake: 90                        # seconds he goes on listening after an answer, without his name
-word_after: 1.2                       # seconds he may think before he says "One moment, sir.", so that you know he heard you
+word_after: 1.2                       # seconds he may think before he says "One moment.", so that you know he heard you
 same_voice: 0.3                       # from here on it is your voice (0 to 1); lower = he lets more strangers in, higher = he may refuse you
 voice_seconds: 0.8                    # less speech than this can't be judged and is always let in ("yes")
 voice_lines: ["Open YouTube and play some music.", "Start the garage project, please.", "What takes the space on my disk?", "Close this window and open Chrome.", "Remind me in twenty minutes to call my brother."]   # what you say after him when he learns your voice

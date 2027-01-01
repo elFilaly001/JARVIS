@@ -20,7 +20,7 @@ WHOLE = re.compile(r"^\W*(?:(?:please|jarvis|can you|could you)\W+)*(?:skip(?: t
                    r"lock the (?:screen|computer)|what time is it|stop talking|go to sleep|restart yourself|close (?:this|the) tab)(?:\W+(?:please|sir|now))*\W*$", re.I)  # complete orders: no need to wait for more
 
 _FILLER = {"please", "jarvis", "sir", "now", "the", "a", "it", "that", "and", "for", "me", "my", "of", "you", "can"}
-_EMPTY = set("shall i do does want to s t m d ll really way need not good fine okay ok thanks thank today later yet never all right worries problem mind just is was be nothing anything else one this so uh um oh well no yes man".split())  # adds nothing to a yes or a no
+_EMPTY = set("shall should shouldn i do does want to s t m d ll really way need not good fine okay ok thanks thank today later yet never all right worries problem mind just is was be nothing anything else one this so uh um oh well no yes man".split())  # adds nothing to a yes or a no
 _ORDERS = set("open close start run play stop skip pause resume switch go search turn set show make restart update learn add remove delete build create change install click put take".split())
 ALL = re.compile(r"^\W*(?:(?:yes|yeah|okay|please)\W+)*(?:both|all|everything)(?: of (?:them|it|that))?(?:\W+(?:please|sir))*\W*$", re.I)  # to two things in one question
 NONE = re.compile(r"^\W*(?:neither|none)(?: of (?:them|it|that))?(?:\W+(?:please|sir))*\W*$", re.I)
@@ -66,7 +66,7 @@ def without(text):
 
 
 def _parts(question):
-    """The words that only one half of a question has: "Shall I start Docker, then study Tailwind" -> [{docker, start}, {tailwind, study}]."""
+    """The words that only one half of a question has: "Should I start Docker, then study Tailwind" -> [{docker, start}, {tailwind, study}]."""
     parts = [set(re.findall(r"\w+", p)) - _FILLER - _EMPTY for p in re.split(r", then | and ", question.lower())]
     return [p - set().union(*(o for o in parts if o is not p)) for p in parts] if len(parts) > 1 else []
 

@@ -49,24 +49,24 @@ def keep(what):
     short, _, order = what.partition(":")
     short, order = plain(short), " ".join(order.split()).strip(" .")
     if not short or not order:
-        raise No("Say it like this, sir: when I say movie time, open Netflix.")
+        raise No("Say it like this: when I say movie time, open Netflix.")
     if not set(short.split()) <= set(plain(heard.get("text", "")).split()):
-        raise No("I'm not sure about the short name, sir. Say it once more?")
+        raise No("I'm not sure about the short name. Say it once more?")
     if len(short) < 4 or len(short.split()) > 6 or orders.fixed(short) or name.answer(short) in ("yes", "no", "nod") or name.BYE.match(short) or name.NOTHING.match(short):
-        raise No(f"{short.capitalize()} means something else already, sir. Choose another name.")
+        raise No(f"{short.capitalize()} means something else already. Choose another name.")
     if _NEVER.search(order):
-        raise No("I don't keep passwords, keys or numbers like that, sir.")
+        raise No("I don't keep passwords, keys or numbers like that.")
     rows = every()
     if len(rows) >= MOST and short not in rows:
-        raise No("I have forty of those already, sir. Take one out first.")
+        raise No("I have forty of those already. Take one out first.")
     _save({**rows, short: order[:300]})
-    return f"Noted, sir. When you say {short}, I'll {order}."
+    return f"Got it. When you say {short}, I'll {order}."
 
 
 @does("routine.list")
 def tell(_=""):
     rows = every()
-    return " ".join(f"{n.capitalize()}: {o}." for n, o in list(rows.items())[:6]) if rows else "You haven't taught me any yet, sir."
+    return " ".join(f"{n.capitalize()}: {o}." for n, o in list(rows.items())[:6]) if rows else "You haven't taught me any yet."
 
 
 @does("routine.forget")
@@ -74,6 +74,6 @@ def forget(what):
     rows = every()
     near = [n for n in rows if n == plain(what)] or difflib.get_close_matches(plain(what), list(rows), 1, 0.6)
     if not near:
-        raise No(f"Which one, sir: {listed(list(rows)[:5])}?" if rows else "You haven't taught me any yet, sir.")
+        raise No(f"Which one: {listed(list(rows)[:5])}?" if rows else "You haven't taught me any yet.")
     _save({n: o for n, o in rows.items() if n != near[0]})
-    return f"Forgotten, sir: {near[0]}."
+    return f"Gone from my head: {near[0]}."

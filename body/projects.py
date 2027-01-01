@@ -23,9 +23,9 @@ def pick(name):
     """(name, folder) of the project he means: the one named, or the one in front of him in VS Code."""
     name = name if name and name != "current" else vscode.current()
     if name in making and name not in projects():
-        raise No(f"The {name.replace('-', ' ')} website isn't finished yet, sir. I'll tell you when it is.")
+        raise No(f"The {name.replace('-', ' ')} website isn't finished yet. I'll tell you when it is.")
     if name not in projects():
-        raise No("Which project, sir?")
+        raise No("Which project?")
     return name, projects()[name]
 
 
@@ -79,7 +79,7 @@ def address(folder):
 def open_project(name):
     vscode.open_project(name := pick(name)[0])
     if not until(lambda: vscode.windows_of(name), 25, 0.3):
-        raise No(f"The window of {name} didn't open, sir.")
+        raise No(f"The window of {name} didn't open.")
     return ""
 
 
@@ -87,7 +87,7 @@ def open_project(name):
 def show_project(name):
     name, folder = pick(name)
     if not (url := until(lambda: address(folder), 45 if time.time() - _started.get(name, 0) < 120 else 0, 1)):
-        raise No(f"{name} isn't running, sir.")
+        raise No(f"{name} isn't running.")
     apps._chrome(url)
     return ""
 
@@ -95,13 +95,13 @@ def show_project(name):
 @does("project.list")
 def list_projects(_=""):
     names = list(projects())
-    return f"You have {len(names)} projects, sir: {listed(names[:12])}{' and more' if len(names) > 12 else ''}."
+    return f"You have {len(names)} projects: {listed(names[:12])}{' and more' if len(names) > 12 else ''}."
 
 
 @does("project.running")
 def running_projects(_=""):
     found = [f"{name} on port {listed(ports)}" for name, ports in running().items()]
-    return f"{'; '.join(found)}, sir." if found else "None of your projects is running, sir."
+    return f"{'; '.join(found)}." if found else "None of your projects is running."
 
 
 def made_with(folder):
@@ -118,7 +118,7 @@ def info(name):
     name, folder = pick(name)
     made, there = made_with(folder), parts(folder)
     kinds = listed([{"back": "a back end", "front": "a front end"}[k] for k in there])
-    return f"{name} {'has ' + kinds if kinds else 'has nothing I can start'}{', made with ' + listed(made) if made else ''}, sir."
+    return f"{name} {'has ' + kinds if kinds else 'has nothing I can start'}{', made with ' + listed(made) if made else ''}."
 
 
 @does("project.learn")
@@ -129,7 +129,7 @@ def learn(name):
     tree = sorted(os.path.relpath(os.path.join(here, d), folder) for here, dirs, _ in os.walk(folder) if here.count("/") - folder.count("/") < 3 for d in dirs
                   if not re.search(r"node_modules|^\.|^(?:dist|build|generated)$|/\.", d) and "node_modules" not in here and "/." not in here[len(folder):])
     write_json(f"{STATE}/projects/{name}.json", {"made_with": made_with(folder), "parts": {k: os.path.relpath(f, folder) for k, f in parts(folder).items()}, "scripts": scripts, "folders": tree[:200], "at": time.strftime("%Y-%m-%d")})
-    return f"I know how {name} is built now, sir: {listed(made_with(folder)[:6]) or 'no libraries I know'}."
+    return f"I know how {name} is built now: {listed(made_with(folder)[:6]) or 'no libraries I know'}."
 
 
 @does("workspace.create")
@@ -137,11 +137,11 @@ def workspace(name):
     name, folder = pick(name)
     path = os.path.join(folder, f"{re.sub(r'[^A-Za-z0-9 _-]', '', name)}.code-workspace")
     if os.path.exists(path):
-        raise No(f"{name} has a workspace file already, sir.")
+        raise No(f"{name} has a workspace file already.")
     inside = sorted({os.path.relpath(f, folder) for f in parts(folder).values()}) or ["."]
     with open(path, "x", encoding="utf-8") as f:
         f.write(json.dumps({"folders": [{"path": p} for p in inside], "settings": {}}, indent=2))
-    return f"The workspace file of {name} is ready, sir."
+    return f"The workspace file of {name} is ready."
 
 
 # ---- starting and stopping ----
@@ -150,7 +150,7 @@ _started = {}
 
 def _back_up(folder, seconds=60):
     if not until(lambda: ports_of(folder), seconds, 1):
-        raise No("The back end didn't come up, sir. Its terminal says why, and I left the front end off.")
+        raise No("The back end didn't come up. Its terminal says why, and I left the front end off.")
 
 
 def _phone_meant(name, folder):
@@ -163,7 +163,7 @@ def _phone_meant(name, folder):
         return True
     if re.search(r"\b(?:web ?site|site|web|front|back|server)\b", said):
         return False
-    raise No(f"The website or the phone app of {name}, sir?")
+    raise No(f"Which part of {name}, the website or the phone app?")
 
 
 @asks("project.start")
@@ -173,7 +173,7 @@ def ask_start(name):
     if _phone_meant(name, folder):
         return phone.ask(name)
     if not parts(folder) and not phone.app_of(folder):
-        raise No(f"I see nothing in {name} that I can start, sir.")
+        raise No(f"I see nothing in {name} that I can start.")
     return ""
 
 
@@ -198,9 +198,9 @@ def start(name):
         if kind == "back":
             _back_up(there[kind])
         elif not until(lambda: ports_of(there["front"]), 45, 1):
-            raise No(f"The front end of {name} didn't come up, sir. Its terminal says why.")
+            raise No(f"The front end of {name} didn't come up. Its terminal says why.")
     _started[name] = time.time()
-    return "" if done else f"{name} is running already, sir."
+    return "" if done else f"{name} is running already."
 
 
 def _bases(folder):
@@ -214,7 +214,7 @@ def _bases(folder):
 def ask_stop(name):
     name, folder = pick(name)
     if not ports_of(folder) and not any(map(_of, _bases(folder))):
-        raise No(f"Nothing of {name} is running, sir.")
+        raise No(f"Nothing of {name} is running.")
     return ""
 
 
@@ -234,7 +234,7 @@ def stop(name):
         phone.stop()  # it came with the app, and it goes with it: six gigabytes of memory
     if left := until(lambda: not ports_of(folder), 5, 0.3) or ports_of(folder):
         if left is not True:
-            raise No(f"Something of {name} still listens on port {listed(left)}, sir. It isn't in a terminal of VS Code, so I can't stop it.")
+            raise No(f"Something of {name} still listens on port {listed(left)}. It isn't in a terminal of VS Code, so I can't stop it.")
     return ""
 
 
@@ -262,7 +262,7 @@ def restart(name):
         for n in vscode.running(LINES[kind], there[kind], name):
             vscode.interrupt(n, name)
         if not until(lambda: not ports_of(there[kind]), 5, 0.3):
-            raise No(f"The {kind} end of {name} still runs, sir. It isn't in a terminal of VS Code, so I can't stop it.")
+            raise No(f"The {kind} end of {name} still runs. It isn't in a terminal of VS Code, so I can't stop it.")
     return start(name)
 
 
@@ -275,7 +275,7 @@ def terminal_of(what):
         return found[-1]
     stopped = [n for n, s in enumerate(vscode.shells(name) or [], 1) if vscode.folder_of(s) == os.path.realpath(there[kind])]  # it fell over: its terminal is at the prompt again
     if not stopped:
-        raise No(f"I see no terminal with the {kind} end of {name}, sir.")
+        raise No(f"I see no terminal with the {kind} end of {name}.")
     return stopped[0]
 
 
@@ -283,7 +283,7 @@ def _line(kind, name, need="back"):
     name, folder = pick(name)
     there = parts(folder)
     if need and need not in there:
-        raise No(f"{name} has no {need} end, sir.")
+        raise No(f"{name} has no {need} end.")
     return name, there
 
 
@@ -292,11 +292,11 @@ def install(name):
     name, there = _line("install", name, "")
     folders = list(dict.fromkeys(there.values()))
     if not folders:
-        raise No(f"I see no package file in {name}, sir.")
+        raise No(f"I see no package file in {name}.")
     for folder in folders:
         locks = [f for f in ("yarn.lock", "bun.lock", "bun.lockb") if os.path.exists(os.path.join(folder, f))]
         if locks:
-            raise No(f"{name} uses {locks[0].split('.')[0]}, sir, not pnpm, so I left it alone.")
+            raise No(f"{name} uses {locks[0].split('.')[0]}, not pnpm, so I left it alone.")
         vscode.type_line(LINES["install"], folder, name)
     return ""
 
@@ -305,7 +305,7 @@ def install(name):
 def studio(name):
     name, there = _line("studio", name)
     if not os.path.isdir(os.path.join(there["back"], "prisma")):
-        raise No(f"{name} has no Prisma, sir.")
+        raise No(f"{name} has no Prisma.")
     vscode.type_line(LINES["studio"], there["back"], name)
     return ""
 
@@ -314,18 +314,18 @@ def _to_migrate(kind, name):
     """(name, folder of its back end, its docker), when there is a database that runs."""
     name, there = _line(kind, name)
     if not os.path.isdir(os.path.join(there["back"], "prisma")):
-        raise No(f"{name} has no Prisma, sir, so there is nothing to migrate.")
+        raise No(f"{name} has no Prisma, so there is nothing to migrate.")
     base = docker_of(projects()[name], there)
     if not base:
-        raise No(f"I can't see which database {name} uses, sir: it isn't in a Docker on my list. Type {LINES['migrate'].split(' --name')[0]} there yourself.")
+        raise No(f"I can't see which database {name} uses: it isn't in a Docker on my list. Type {LINES['migrate'].split(' --name')[0]} there yourself.")
     if not _all_up(base):
-        raise No(f"The database of {name} isn't running, sir. Start its Docker first.")
+        raise No(f"The database of {name} isn't running. Start its Docker first.")
     return name, there["back"], base
 
 
 @asks("terminal.migrate")
 def ask_migrate(name):
-    return f"This changes the tables in the database of {_to_migrate('migrate', name)[0]}. Shall I run the migration, sir?"
+    return f"This changes the tables in the database of {_to_migrate('migrate', name)[0]}. Should I run the migration?"
 
 
 def _same(folder):
@@ -355,12 +355,12 @@ def _typed(kind, name, folder):
 def migrate(name):
     name, folder, _ = _to_migrate("migrate", name)
     if not _typed("migrate", name, folder):
-        return "The migration isn't finished, sir. Look at its terminal, it may be asking you something."
+        return "The migration isn't finished. Look at its terminal, it may be asking you something."
     if _same(folder):
-        return f"The database of {name} is up to date, sir."
+        return f"The database of {name} is up to date."
     if not os.path.isdir(os.path.join(folder, "prisma", "migrations")):
-        raise No(f"Nothing was migrated, sir. {name} has no migrations yet, so Prisma wants to reset the database first, and that deletes all its data. Say reset the database if you want that.")
-    raise No(f"The migration didn't go through, sir: the tables of {name} still differ from its schema. The reason is in that terminal.")
+        raise No(f"Nothing was migrated. {name} has no migrations yet, so Prisma wants to reset the database first, and that deletes all its data. Say reset the database if you want that.")
+    raise No(f"The migration didn't go through: the tables of {name} still differ from its schema. The reason is in that terminal.")
 
 
 def _own_base(name, folder, base):
@@ -372,14 +372,14 @@ def _own_base(name, folder, base):
     for box in _of(base) if where else ():
         if re.search(rf":{where[2]}$", _docker("port", box), re.M):
             return box, where[1]
-    raise No(f"I'm not sure that the database of {name} is the one on this computer, sir, so I won't reset it.")
+    raise No(f"I'm not sure that the database of {name} is the one on this computer, so I won't reset it.")
 
 
 @asks("terminal.reset")
 def ask_reset(name):
     name, folder, base = _to_migrate("reset", name)
     _own_base(name, folder, base)
-    return f"This deletes all the data in the database of {name} and builds its tables anew. I keep a copy first. Shall I reset it, sir?"
+    return f"This deletes all the data in the database of {name} and builds its tables anew. I keep a copy first. Should I reset it?"
 
 
 def _copy(name, box, base):
@@ -394,7 +394,7 @@ def _copy(name, box, base):
             done = False
     if not done or b"database dump complete" not in open(path, "rb").read()[-400:]:
         os.remove(path)
-        raise No(f"I couldn't make a copy of the database of {name}, sir, so I didn't touch it.")
+        raise No(f"I couldn't make a copy of the database of {name}, so I didn't touch it.")
     return path
 
 
@@ -404,10 +404,10 @@ def reset(name):
     path = _copy(name, *_own_base(name, folder, base))
     log(f"COPY of the database of {name}: {path}")
     if not _typed("reset", name, folder):
-        return "The reset isn't finished, sir. Look at its terminal, it may be asking you something."
+        return "The reset isn't finished. Look at its terminal, it may be asking you something."
     if not _same(folder):
-        raise No("The reset didn't go through, sir. The reason is in that terminal, and I have a copy of the data.")
-    return f"The database of {name} is reset, sir. Its tables fit the schema now, and they are empty."
+        raise No("The reset didn't go through. The reason is in that terminal, and I have a copy of the data.")
+    return f"The database of {name} is reset. Its tables fit the schema now, and they are empty."
 
 
 # ---- Docker ----
@@ -423,8 +423,8 @@ def _engine(start=False):
         run("pkexec", "systemctl", "start", "docker", seconds=90)
         if until(lambda: _docker("info", "--format", "{{.ServerVersion}}"), 30, 1.5):
             return
-        raise No("Docker isn't running, sir, and I couldn't start it. Say it again and give your password in the box.")
-    raise No("Docker isn't running, sir.")
+        raise No("Docker isn't running, and I couldn't start it. Say it again and give your password in the box.")
+    raise No("Docker isn't running.")
 
 
 def docker_of(folder, there):
@@ -453,7 +453,7 @@ def _compose():
         return "docker compose"
     if run("docker-compose", "version")[0]:
         return "docker-compose"
-    raise No("Docker Compose isn't installed, sir.")
+    raise No("Docker Compose isn't installed.")
 
 
 def _which(name):
@@ -469,7 +469,7 @@ def _which(name):
     there = [n for n, f in DOCKER.items() if os.path.isdir(f)]
     if len(there) == 1:
         return there[0]
-    raise No(f"Which one, sir: {listed(there)}?")
+    raise No(f"Which one: {listed(there)}?")
 
 
 def _project_of(name):
@@ -482,14 +482,14 @@ def _containers_up(name, project):
         return ""
     vscode.type_line(f"{_compose()} --project-directory '{DOCKER[name]}' up", DOCKER[name], project)
     if not until(lambda: _all_up(name), 60, 1.5):
-        raise No("The database didn't come up, sir. Its terminal says why, or it is still downloading.")
+        raise No("The database didn't come up. Its terminal says why, or it is still downloading.")
     return name
 
 
 @does("docker.start")
 def docker_start(what):
     name = _which(what)
-    return "" if _containers_up(name, _project_of(name)) else f"The containers of {name} are up already, sir."
+    return "" if _containers_up(name, _project_of(name)) else f"The containers of {name} are up already."
 
 
 @does("docker.stop")
@@ -498,10 +498,10 @@ def docker_stop(what):
     name = _which(what)
     _engine()
     if not _of(name):
-        raise No(f"No container of {name} is running, sir.")
+        raise No(f"No container of {name} is running.")
     done = subprocess.run([*_compose().split(), "stop"], cwd=DOCKER[name], capture_output=True, text=True, timeout=120)
     if done.returncode or _of(name):
-        raise No(f"The containers of {name} didn't stop, sir.")
+        raise No(f"The containers of {name} didn't stop.")
     return ""
 
 
@@ -518,4 +518,4 @@ def docker_restart(what):
 def docker_status(_=""):
     _engine()
     names = _docker("ps", "--format", "{{.Names}}").split()
-    return f"Docker is running, sir, with {listed(names)}." if names else "Docker is running, sir, but no container is up."
+    return f"Docker is running, with {listed(names)}." if names else "Docker is running, but no container is up."

@@ -97,7 +97,7 @@ def start(_=""):
     if not windows.bring(_here) and not _behind():
         launch(*SETTINGS["apps"]["chrome"]["open"].split(), PAGE)
         if not until(lambda: _here(windows.front()), 12, 0.3):
-            raise No("The page of Chess.com didn't open, sir.")
+            raise No("The page of Chess.com didn't open.")
         time.sleep(2)  # the panel with the button comes a moment after the page
     window, spot = windows.front(), None
     for _i in range(3):
@@ -106,10 +106,10 @@ def start(_=""):
         time.sleep(1.5)
         window = windows.front()
     if not spot:
-        raise No("The page is open, sir, but I see no start button. Is a game running already?")
+        raise No("The page is open, but I see no start button. Is a game running already?")
     (x0, y0, x1, y1), shape = spot
     look.tap(window, shape, (x0 + x1) / 2, (y0 + y1) / 2)
     gone = lambda: not _here(now := windows.front()) or not any(abs(b[0] - x0) < 9 and abs(b[1] - y0) < 9 for b in buttons(look._pixels(now)))
     if not until(gone, 3, 0.5):
-        return "I pressed it, sir. It may still look for an opponent."
+        return "I pressed it. It may still look for an opponent."
     return ""

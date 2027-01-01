@@ -105,10 +105,10 @@ def _open(window, button):
 def _change(what, want):
     song = music.playing()
     if not song:
-        raise No("Nothing is playing in Spotify, sir.")
+        raise No("Nothing is playing in Spotify.")
     was = windows.front()
     if not windows.bring(lambda w: windows.is_app(w, "spotify")):
-        raise No("Spotify has no window open, sir.")
+        raise No("Spotify has no window open.")
     time.sleep(0.5)
     window, open_ = windows.front(), False
     try:
@@ -116,46 +116,46 @@ def _change(what, want):
         bar = [t for t in things if t[0] == "button" and t[6].startswith("Now playing: ")]
         button = _button(bar, "Add to playlist", "Add to " + LIKED)
         if not button:
-            raise No("I don't see the playlist button of Spotify, sir, so I changed nothing.")
+            raise No("I don't see the playlist button of Spotify, so I changed nothing.")
         fresh = button[1] != "Add to playlist"  # it is in no list of his at all
         if fresh and not want:
-            raise No(f"{song['title']} is in none of your playlists, sir.")
+            raise No(f"{song['title']} is in none of your playlists.")
         if fresh:
             _press(window, button)
             button = until(lambda: _button([t for t in _things(window) if t[6].startswith("Now playing: ")], "Add to playlist"), 4, 0.3)
             if not button:
-                raise No("Spotify didn't take it, sir.")
+                raise No("Spotify ignored me.")
         if not (open_ := _open(window, button)):
-            raise No("The list of your playlists didn't open, sir.")
+            raise No("The list of your playlists didn't open.")
         if (now := music.playing()) is None or now["id"] != song["id"]:
-            raise No("The song changed just now, sir, so I changed nothing. Say it once more.")
+            raise No("The song changed just now, so I changed nothing. Say it once more.")
         if not what:  # out of the one it is in
             _, seen = _look_for(window, "")
             ticked = [n for n, r in seen.items() if r[6] == "checked"]
             mine = [n for n in ticked if n != LIKED] or ticked
             if len(mine) != 1:
-                raise No(f"Out of which one, sir? It is in {' and '.join(mine)}." if mine else f"{song['title']} is in none of your playlists, sir.")
+                raise No(f"Out of which one? It is in {' and '.join(mine)}." if mine else f"{song['title']} is in none of your playlists.")
             what = mine[0]
         row, _ = _look_for(window, what)
         if not row:
-            raise No(f"I don't see a playlist of yours called {what}, sir.")
+            raise No(f"I don't see a playlist of yours called {what}.")
         name = row[1]
         if (row[6] == "checked") == want and not (fresh and name == LIKED) and (cancel := _button(_things(window), "Cancel")):
             _press(window, cancel)  # nothing to do? Look again in a new menu: right after a new song a tick was once an old one (28 December)
             time.sleep(0.4)
             if not (open_ := _open(window, button)) or not (row := _look_for(window, name)[0]):
-                raise No("The list of your playlists didn't open, sir.")
+                raise No("The list of your playlists didn't open.")
         if (row[6] == "checked") == want and not (fresh and name == LIKED):
-            return f"{song['title']} {'was in' if want else 'is not in'} {name}{' already' if want else ''}, sir."
+            return f"{song['title']} {'was in' if want else 'is not in'} {name}{' already' if want else ''}."
         if not _set(window, name, want) or fresh and name != LIKED and not _set(window, LIKED, False):
-            raise No("Spotify didn't take it, sir.")
+            raise No("Spotify ignored me.")
         fresh = False
         if done := _button(_things(window), "Done"):
             _press(window, done)
             if not until(lambda: not _menu(_things(window)), 4, 0.3):
-                raise No("Spotify didn't take it, sir.")
+                raise No("Spotify ignored me.")
             open_ = False
-        return f"{song['title']} is {'in' if want else 'out of'} {name} now, sir."
+        return f"{song['title']} is {'in' if want else 'out of'} {name} now."
     finally:
         # Cancel takes back what was ticked in this menu. Only a song that went into the liked songs on the way has to come out again, and that needs Done.
         if open_:
@@ -170,7 +170,7 @@ def _change(what, want):
 @does("music.add")
 def add(what):
     if not what.strip():
-        raise No("Into which playlist, sir?")
+        raise No("Into which playlist?")
     return _change(what, True)
 
 

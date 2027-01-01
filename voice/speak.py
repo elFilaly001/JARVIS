@@ -13,13 +13,13 @@ import time
 
 import numpy as np
 
-from body.common import No, STATE, read_json, write_json
+from body.common import MANNER, No, STATE, read_json, write_json
 
 from . import duck
 from .listen import MODELS, SETTINGS
 
 RATE = 24000
-USUAL = ("Yes, sir?", "Very well, sir.", "I didn't hear you, sir. Shall I?", "I'm back, sir.", "Ready when you are, sir.", "One moment, sir.", "What do you mean, sir?", "Yes, sir.", "Let me see, sir.", "Still on it, sir.")  # made once and kept: they start at once
+USUAL = ("I didn't catch that. Should I?", "What do you mean?", *(one for rows in MANNER["lines"].values() for one in rows if "{" not in one))  # made once and kept: they start at once
 _SAY = [(re.compile(rf"(?<![\w-]){re.escape(k)}(?![\w-])", re.I), v) for k, v in SETTINGS["say_as"].items()]
 
 
@@ -74,7 +74,7 @@ class Voice:
     def change(self, what):
         speed, volume = {"slower": (-0.1, 0), "faster": (0.1, 0), "louder": (0, 0.12), "softer": (0, -0.12)}.get(what, (0, 0))
         if not speed and not volume:
-            raise No("Slower, faster, louder or softer, sir?")
+            raise No("Slower, faster, louder or softer?")
         self.speed, self.volume = round(min(1.4, max(0.7, self.speed + speed)), 2), round(min(1.0, max(0.1, self.volume + volume)), 2)
         write_json(f"{STATE}/voice.json", {"speed": self.speed, "volume": self.volume})
 

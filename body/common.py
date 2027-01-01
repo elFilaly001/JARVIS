@@ -4,13 +4,14 @@
     def next_song(what): ...     it returns what to say, "" when he can see or hear it himself
     raise No("why not")          it was not done, and this is what is said
     later("...")                 something to say when he is free: a timer, a build that is finished
-    later("Shall I ...?", yes)   the same with a question: yes() is done after his yes, now or later ("yes, bring it over")
+    later("Should I ...?", yes)  the same with a question: yes() is done after his yes, now or later ("yes, bring it over")
     later(text, yes, then)       then() = when he has heard it; with a question, when he said no to it. A text that is a function is made when it is said: "" = not any more
 """
 import difflib
 import glob
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -27,6 +28,8 @@ with open(os.path.join(HERE, "settings.yaml"), encoding="utf-8") as _f:
     SETTINGS = yaml.safe_load(_f)
 with open(os.path.join(ROOT, "brain", "settings.yaml"), encoding="utf-8") as _f:
     NAMES = yaml.safe_load(_f)
+with open(os.path.join(ROOT, "brain", "manner.yaml"), encoding="utf-8") as _f:
+    MANNER = yaml.safe_load(_f)  # how he talks
 
 DO, QUESTION = {}, {}
 making = []  # the website that is being built: it has a name already, but no folder in Documents yet
@@ -62,7 +65,7 @@ def later(text, yes=None, then=None):
 def behind(name, saying, work):
     """Run work() in the background. `saying`: "measuring the disk", the answer to "what are you doing?"."""
     if name in busy:
-        raise No(f"I'm still {busy[name]}, sir.")
+        raise No(f"I'm still {busy[name]}.")
     busy[name] = saying
 
     def run():
@@ -73,7 +76,7 @@ def behind(name, saying, work):
             later(str(why))
         except Exception as problem:
             log(f"FAILED {name}: {type(problem).__name__}: {str(problem)[:200]}")
-            later(f"I had to stop {saying}, sir. Something went wrong, it is in my log.")
+            later(f"I had to stop {saying}: something broke. It's in my log.")
         finally:
             busy.pop(name, None)
     threading.Thread(target=run, name=name, daemon=True).start()
@@ -144,7 +147,7 @@ def with_node():
 def launch(*parts):
     """Start a program that lives on its own."""
     if not shutil.which(parts[0]):
-        raise No(f"{os.path.basename(parts[0])} is not installed, sir.")
+        raise No(f"{os.path.basename(parts[0])} is not installed.")
     subprocess.Popen(parts, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=HOME)
 
 
@@ -157,6 +160,29 @@ def until(test, seconds, every=0.1):
 
 
 # ---- words ----
+_said = {}
+
+
+def _pick(key, rows):
+    """Another wording than the last time. A test puts the first one here."""
+    _said[key] = random.choice([r for r in rows if r != _said.get(key)] or rows)
+    return _said[key]
+
+
+def line(key, **names):
+    """One of the short things he says by himself, from brain/manner.yaml."""
+    return _pick(key, MANNER["lines"][key]).format(**names)
+
+
+_SIR = re.compile(r"^\s*sir,\s+(?=\w)|(?:,\s*|\b(yes|no|sure|right|okay|sorry|well|thanks|morning|afternoon|evening|night)\s+)sir\b(?=\s*(?:[.,!?:;]|$))", re.I)
+
+
+def no_sir(text):
+    """Without the "sir" the model puts in by itself (user, 1 January: "jarvis still talks like waiter or slave"). "Sir Isaac Newton" stays."""
+    out = _SIR.sub(lambda m: m[1] or "", text)
+    return out if out[:1] == text[:1] else out[:1].upper() + out[1:]
+
+
 def _bones(name):
     """The consonants of a name, those that sound alike as one: "Team Team Paula", "Teim Man Pala" and "Tame Impala" are nearly the same then."""
     name = re.sub(r"tch|ch|sh", "t", re.sub(r"\W+", "", name.lower())).replace("ph", "f")

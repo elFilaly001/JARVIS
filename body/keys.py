@@ -36,7 +36,7 @@ class _Device:
         try:
             self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
         except OSError:
-            raise No("I can't reach the keyboard device, sir.") from None
+            raise No("I can't reach the keyboard device.") from None
         fcntl.ioctl(self.fd, _SET_EV, 1)
         for code in keys:
             fcntl.ioctl(self.fd, _SET_KEY, code)
@@ -91,7 +91,7 @@ def send(shortcut, title=""):
         board.wait()
         now = windows.front()
         if not windows.is_app(now, app) or flat(title) not in flat(now["title"]):
-            raise No(f"{app.capitalize() if app != 'vscode' else 'VS Code'} isn't in front, sir, so I pressed nothing.")
+            raise No(f"{app.capitalize() if app != 'vscode' else 'VS Code'} isn't in front, so I pressed nothing.")
         codes = [_KEYS[n] for n in names]
         for value, order in ((1, codes), (0, codes[::-1])):
             for code in order:
@@ -103,12 +103,12 @@ def _checked(window, x, y, screen):
     """The spot must lie inside `window`, one of CLICKS, still in front with the same title."""
     now = windows.front()
     if not now or (now["app"], now["title"]) != (window["app"], window["title"]):
-        raise No("Another window came to the front, sir, so I pressed nothing.")
+        raise No("Another window came to the front, so I pressed nothing.")
     if not any(windows.is_app(now, app) and title.search(now["title"]) for app, title in CLICKS):
-        raise No("I only click in Spotify, Steam, YouTube and Chess.com, sir.")
+        raise No("I only click in Spotify, Steam, YouTube and Chess.com.")
     left, top, width, height = now["geom"] or (0, 0, *screen)
     if not (left <= x < left + width and top <= y < top + height and 0 <= x < screen[0] and 0 <= y < screen[1]):
-        raise No("That spot is outside the window, sir.")
+        raise No("That spot is outside the window.")
     return now
 
 

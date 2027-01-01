@@ -44,12 +44,12 @@ def _get(url, most=20_000_000):
                 parts.append(part)
                 size += len(part)
                 if size > most or time.time() > end:
-                    raise No("Chess.com is too slow just now, sir. That's their server.")
+                    raise No("Chess.com is too slow just now. That's their server.")
         return json.loads(b"".join(parts))
     except urllib.error.HTTPError as problem:
-        raise No(f"Chess.com said no, sir: error {problem.code}.") from None
+        raise No(f"Chess.com said no: error {problem.code}.") from None
     except (OSError, ValueError):
-        raise No("I couldn't reach Chess.com, sir.") from None
+        raise No("I couldn't reach Chess.com.") from None
 
 
 def _by_number(kind, n):
@@ -58,9 +58,9 @@ def _by_number(kind, n):
     got = _get(f"https://www.chess.com/callback/{kind}/game/{n}", 400_000).get("game") or {}
     heads = got.get("pgnHeaders") or {}
     if got.get("isFinished") is not True:
-        raise No("That game is still going, sir, so I won't look at it. Ask me when it's over.")
+        raise No("That game is still going, so I won't look at it. Ask me when it's over.")
     if not {str(heads.get(c, "")).lower() for c in ("White", "Black")} & set(NAMES):
-        raise No("That isn't one of your games, sir.")
+        raise No("That isn't one of your games.")
     game, board = chess.pgn.Game(), chess.Board()
     game.headers.update({k: str(heads[k]) for k in ("White", "Black", "Result") if k in heads})
     node, code = game, str(got.get("moveList", ""))
@@ -71,7 +71,7 @@ def _by_number(kind, n):
             b = a + (8 if a >= 48 else -8) + (b - 1) % 3 - 1
         move = chess.Move(a, b, promotion=promotes)
         if move not in board.legal_moves:
-            raise No("I couldn't read the moves of that game, sir.")
+            raise No("I couldn't read the moves of that game.")
         node = node.add_variation(move)
         board.push(move)
     return game
@@ -89,7 +89,7 @@ def _latest(count):
                 break
         rows += mine
     if not rows:
-        raise No("I found no finished games of yours, sir.")
+        raise No("I found no finished games of yours.")
     return [chess.pgn.read_game(io.StringIO(pgn)) for _, pgn in sorted(rows)[-count:]]
 
 
@@ -144,7 +144,7 @@ def _against(who):
     near = lambda g: max(difflib.SequenceMatcher(None, flat(who), flat(g.headers.get(c, ""))).ratio() for c in ("White", "Black") if g.headers.get(c, "").lower() not in NAMES)
     best = max(reversed(games), key=near)
     if near(best) < 0.6:
-        raise No(f"I see no game against {who} in your last {len(games)}, sir.")
+        raise No(f"I see no game against {who} in your last {len(games)}.")
     return best
 
 
@@ -193,9 +193,9 @@ def review(who=""):
     game = _game(who)
     result = game.headers.get("Result", "*") if game else "*"
     if result not in _RESULT:
-        raise No("That game isn't finished, sir, so I won't look at it.")
+        raise No("That game isn't finished, so I won't look at it.")
     if not _side(game):
-        raise No("I can't see which side you played, sir. The game must carry your name on Chess.com.")
+        raise No("I can't see which side you played. The game must carry your name on Chess.com.")
     with _engine() as engine:
         found = _mistakes(game, engine, SETTINGS["chess"]["seconds"], 120)
         count, stood, course = _course(game, engine)
@@ -208,9 +208,9 @@ def review(who=""):
                  f"Talk about ONE moment at a time, ask what his idea was, go on when he says next:\n{course}\nBig mistakes of his:{'' if top else ' none'}\n" + "\n".join(
         f"- move {m['number']}: he played {m['played']}. Better: {m['better']}. The answer to his move: {m['answer'] or 'nothing special'}. It cost about {m['loss'] / 100:.0f} pawns. Kind: {KINDS[m['kind']][0]}. To take along: {KINDS[m['kind']][1]}." for m in top))
     if not top:
-        return f"{end} against {other}, sir{f': you resigned after {count} moves' if gave_up else f', in {count} moves'}. I found no big mistake, and at the end {stood}."
+        return f"{end} against {other}{f': you resigned after {count} moves' if gave_up else f', in {count} moves'}. I found no big mistake, and at the end {stood}."
     first = top[0]
-    return f"{end} against {other}, sir. {'One moment is' if len(top) == 1 else f'{len(top)} moments are'} worth a look. Move {first['number']}: you played {first['played']}. What was your idea there?"
+    return f"{end} against {other}. {'One moment is' if len(top) == 1 else f'{len(top)} moments are'} worth a look. Move {first['number']}: you played {first['played']}. What was your idea there?"
 
 
 def talk(now=None):
@@ -234,9 +234,9 @@ def scan(what):
                     kinds[m["kind"]] += 1
                     worst.setdefault(m["kind"], m)
         if not kinds:
-            return f"I went through your last {len(games)} games, sir, and nothing keeps coming back. Well played."
+            return f"I went through your last {len(games)} games, and nothing keeps coming back. Well played."
         kind, times = kinds.most_common(1)[0]
         _talk.update(at=time.time(), text=f"A look at his last {len(games)} chess games, {wins} won. Mistakes by kind: " + "; ".join(f"{KINDS[k][0]}: {n} times" for k, n in kinds.most_common()) + f". To train: {KINDS[kind][1]}. Add no other chess facts.")
-        return f"In your last {len(games)} games, sir, the mistake that comes back most is {KINDS[kind][0]}: {times} times. To train: {KINDS[kind][1]}."
+        return f"In your last {len(games)} games, the mistake that comes back most is {KINDS[kind][0]}: {times} times. To train: {KINDS[kind][1]}."
     behind("chess", f"going through your last {count} games", work)
-    return f"I'm going through your last {count} games, sir. It takes a minute or two."
+    return f"I'm going through your last {count} games. It takes a minute or two."

@@ -38,7 +38,7 @@ def _after(what):
 
 def _begin(what, lines):
     if running():
-        raise No("An update is running already, sir.")
+        raise No("An update is running already.")
 
     def work():
         with open(_LOG, "w", encoding="utf-8") as log:
@@ -51,20 +51,20 @@ def _begin(what, lines):
                     text = read(_LOG)
                     why = "the password box was cancelled" if code in (126, 127) and parts[0] == "pkexec" else next((said for rx, said in _WHY if re.search(rx, text)), "its log says why, in state/update.log")
                     _last.update(what=what, said=f"failed: {why}", at=time.time())
-                    raise No(f"The update of {what} failed, sir: {why}.")
+                    raise No(f"The update of {what} failed: {why}.")
         _last.update(what=what, said="went well", at=time.time())
-        return f"The update of {what} is done, sir.{_after(what)}"
+        return f"The update of {what} is done.{_after(what)}"
     os.makedirs(STATE, exist_ok=True)
     behind("update", f"updating {what}", work)
-    return "Your password goes in the box that opens, sir." if any(line.startswith("pkexec") for line in lines) else "I'll tell you when it's done, sir."
+    return "Your password goes in the box that opens." if any(line.startswith("pkexec") for line in lines) else "I'll tell you when it's done."
 
 
 @asks("update.system")
 def ask_system(_=""):
     if running():
-        raise No("An update is running already, sir.")
+        raise No("An update is running already.")
     n = len(_packages("upgrade"))
-    return f"I'll update the whole system and the Flatpak apps{f': {n} packages that I know of' if n else ''}. Shall I, sir?"
+    return f"I'll update the whole system and the Flatpak apps{f': {n} packages that I know of' if n else ''}. Should I?"
 
 
 @does("update.system")
@@ -75,10 +75,10 @@ def system(_=""):
 @asks("update.full")
 def ask_full(_=""):
     if running():
-        raise No("An update is running already, sir.")
+        raise No("An update is running already.")
     new = _packages("full-upgrade")
     kernel = " with a new kernel" if any(n.startswith("linux-image-") for n in new) else ""
-    return f"I'll update everything{f': {len(new)} packages that I know of{kernel}' if new else ''}, and the Flatpak apps. Shall I, sir?"
+    return f"I'll update everything{f': {len(new)} packages that I know of{kernel}' if new else ''}, and the Flatpak apps. Should I?"
 
 
 @does("update.full")
@@ -90,12 +90,12 @@ def full(_=""):
 def ask_app(name):
     said = SETTINGS["say"].get(name, name)
     if name in SETTINGS["update_themselves"]:
-        raise No(f"{said} updates itself when it starts, sir.")
+        raise No(f"{said} updates itself when it starts.")
     if name not in SETTINGS["update_app"]:
-        raise No(f"I can't update {said or 'that'} on its own, sir. I can update the whole system.")
+        raise No(f"I can't update {said or 'that'} on its own. I can update the whole system.")
     if running():
-        raise No("An update is running already, sir.")
-    return f"Shall I update only {said}, sir?"
+        raise No("An update is running already.")
+    return f"Should I update only {said}?"
 
 
 @does("update.app")
@@ -108,8 +108,8 @@ def app(name):
 def status(_=""):
     if running():
         text = read(_LOG)
-        return f"It's still running, sir, {'installing now' if re.search(r'^(?:Unpacking|Setting up)', text, re.M) else 'downloading' if 'Get:' in text else 'and may be waiting for your password'}."
-    return f"The update of {_last['what']} {_last['said']}, sir." if _last["what"] else "I haven't updated anything since I started, sir."
+        return f"It's still running, {'installing now' if re.search(r'^(?:Unpacking|Setting up)', text, re.M) else 'downloading' if 'Get:' in text else 'and may be waiting for your password'}."
+    return f"The update of {_last['what']} {_last['said']}." if _last["what"] else "I haven't updated anything since I started."
 
 
 def morning(early, now=None):

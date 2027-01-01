@@ -65,13 +65,13 @@ def _go(asked):
 def terminal_error(what):
     """Of the back end, the front end, a number, or the terminal he looks at."""
     if not vscode.is_code(windows.front()) and not windows.bring(vscode.is_code):
-        raise No("VS Code isn't open, sir.")
+        raise No("VS Code isn't open.")
     if n := projects.terminal_of(what):
         vscode.focus_terminal(str(n))
         time.sleep(0.6)  # until it is drawn
     window, rgb = look.picture()
     if not vscode.is_code(window):
-        raise No("Another window came to the front, sir, so I couldn't look at the terminal.")
+        raise No("Another window came to the front, so I couldn't look at the terminal.")
     return tell(rgb, projects.projects().get(vscode.current(), ""), files.heard["text"])
 
 
@@ -79,7 +79,7 @@ def tell(rgb, folder, asked):
     got = read(rgb)
     _last.update(at=time.time(), text="", place=None)
     if len(got["error"].strip()) < 8:
-        return "That terminal shows no error, sir."
+        return "That terminal shows no error."
     _last["place"] = place = _place(folder, got["places"]) if folder else None
     code = files.around(*place) if place else ""
     _last["text"] = f"THE ERROR IN HIS TERMINAL\n{files.mask('terminal.log', got['error'])}" + (f"\n\nTHE CODE IT NAMES, {code}" if code else "")
@@ -90,7 +90,7 @@ def tell(rgb, folder, asked):
 @does("error.more")
 def more(_=""):
     if not fresh():
-        raise No("Which error, sir? Ask me to look into the terminal first.")
+        raise No("Which error? Ask me to look into the terminal first.")
     _last["at"] = time.time()
     _go(files.heard["text"])
     return files.say(_last["text"], files.heard["text"])

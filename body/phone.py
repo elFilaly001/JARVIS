@@ -44,7 +44,7 @@ def on():
 def _virtual():
     names = [n for n in run(f"{SDK}/emulator/emulator", "-list-avds")[1].split("\n") if re.fullmatch(r"\w[\w.-]{0,60}", n)]
     if not names:
-        raise No("There is no virtual phone on this computer, sir. Make one in Android Studio first.")
+        raise No("There is no virtual phone on this computer. Make one in Android Studio first.")
     return names[0]
 
 
@@ -66,7 +66,7 @@ def _tab(project, done):
         vscode.press("pick", ["workbench.action.acceptSelectedQuickOpenItem"], project)
         if until(done, 3, 0.2):
             return
-    raise No("The tab of the emulator didn't open, sir.")
+    raise No("The tab of the emulator didn't open.")
 
 
 def _phone_on(project):
@@ -74,7 +74,7 @@ def _phone_on(project):
         return
     name = _virtual()
     if (free := int(re.search(r"MemAvailable:\s+(\d+)", read("/proc/meminfo"))[1]) / 1048576) < 6:
-        raise No(f"Only {int(free)} gigabytes of memory are free, sir, and the emulator needs six. Close something big first.")
+        raise No(f"Only {int(free)} gigabytes of memory are free, and the emulator needs six. Close something big first.")
     if glob.glob(f"{HOME}/.vscode/extensions/codectyl.vscode-embedded-avd-*/package.json"):
         for _ in range(2):
             _tab(project, lambda: _inside() or vscode.shown()[0] == name)
@@ -84,7 +84,7 @@ def _phone_on(project):
     else:
         vscode.type_line(EMULATOR.format(name), projects()[project], project)
     if not until(_on, 180, 2):
-        raise No("The phone didn't start, sir. Look at its tab in VS Code.")
+        raise No("The phone didn't start. Look at its tab in VS Code.")
 
 
 def _android(app):
@@ -116,12 +116,12 @@ def _join(app):
 def _which(name):
     """(project, folder of its app). Without a name: the one in front, or the only one with an app."""
     if name and name != "current" and not (name in projects() and app_of(projects()[name])):
-        raise No(f"{name} has no phone app I can run, sir.")
+        raise No(f"{name} has no phone app I can run.")
     name = name if name in projects() else vscode.current()
     if name not in projects() or not app_of(projects()[name]):
         have = [n for n, f in projects().items() if app_of(f)]
         if len(have) != 1:
-            raise No("Which project, sir?")
+            raise No("Which project?")
         name = have[0]
     return name, app_of(projects()[name])
 
@@ -152,9 +152,9 @@ def start(name):
     from . import projects as parts
     name, app = _which(name)
     if len(_phones()) > 1:
-        raise No("More than one phone is connected, sir, and the app needs exactly one.")
+        raise No("More than one phone is connected, and the app needs exactly one.")
     if not os.path.isdir(f"{app}/node_modules"):
-        raise No(f"The packages of the {name} app aren't installed, sir.")
+        raise No(f"The packages of the {name} app aren't installed.")
     if back := _back(app):
         if base := parts.docker_of(back, {"back": back}):
             parts._containers_up(base, name)
@@ -166,7 +166,7 @@ def start(name):
     if not metro():
         vscode.type_line(METRO, app, name)
         if not until(metro, 60, 1):
-            raise No("Metro didn't come up, sir. Its terminal says why.")
+            raise No("Metro didn't come up. Its terminal says why.")
     vscode.type_line(ANDROID, app, name)
     before = _adb("shell", "pidof", _android(app)).strip()
 
@@ -175,16 +175,16 @@ def start(name):
         until(lambda: not vscode.running(ANDROID, app, name), 1500, 3)
         time.sleep(3)
         if (now := _adb("shell", "pidof", _android(app)).strip()) and now != before:
-            return f"The {name} app is open on the phone, sir." if _join(app) else f"The {name} app is open, sir, but it doesn't reach Metro, so changes in the code won't show."
-        raise No(f"The {name} app didn't open, sir. Its terminal says why.")
+            return f"The {name} app is open on the phone." if _join(app) else f"The {name} app is open, but it doesn't reach Metro, so changes in the code won't show."
+        raise No(f"The {name} app didn't open. Its terminal says why.")
     behind("phone", f"building the {name} app", build)
-    return "The app is being built, sir. The first time takes a few minutes."
+    return "The app is being built. The first time takes a few minutes."
 
 
 @does("phone.stop")
 def stop(_=""):
     if not _phones():
-        raise No("No emulator is running, sir.")
+        raise No("No emulator is running.")
     name = _virtual()
     if _inside():
         project = next((p for p in projects() if app_of(projects()[p]) and vscode.windows_of(p)), vscode.current())
@@ -202,5 +202,5 @@ def stop(_=""):
                 windows.bring(lambda w: vscode.shows(w, project))
                 vscode.interrupt(n, project)
     if not until(lambda: not _phones(), 40, 0.5):
-        raise No("The emulator is still on, sir.")
+        raise No("The emulator is still on.")
     return ""

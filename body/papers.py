@@ -34,8 +34,8 @@ def _papers():
 
 def _refused(path):
     if files._PRIVATE.search(path) or re.search(r"secret|password|credential|token|recovery.?code", os.path.basename(path), re.I):
-        return "That file can hold passwords or keys, so I won't read it, sir."
-    return "" if any(os.path.realpath(path).startswith(PLACES[p] + "/") for p in _READ) else "That file is outside what I may read, sir."
+        return "That file can hold passwords or keys, so I won't read it."
+    return "" if any(os.path.realpath(path).startswith(PLACES[p] + "/") for p in _READ) else "That file is outside what I may read."
 
 
 def find(what):
@@ -65,17 +65,17 @@ def text_of(path):
             with zipfile.ZipFile(path) as z:
                 part = "word/document.xml" if path.lower().endswith(".docx") else "content.xml"
                 if z.getinfo(part).file_size > 30_000_000:
-                    raise No("That file is too big for me, sir.")
+                    raise No("That file is too big for me.")
                 text = "\n".join("".join(p.itertext()) for p in xml.fromstring(z.read(part)).iter() if p.tag.endswith(("}p", "}h")))
         else:
             with open(path, encoding="utf-8", errors="replace") as f:
                 text = f.read(3_000_000)
     except (OSError, KeyError, zipfile.BadZipFile, xml.ParseError, subprocess.SubprocessError):
-        raise No(f"I can't open {os.path.basename(path)}, sir.") from None
+        raise No(f"I can't open {os.path.basename(path)}.") from None
     if not re.search(r"\w{3}", text):
-        raise No("There's no text in that file, sir, only pictures of it.")
+        raise No("There's no text in that file, only pictures of it.")
     if "PRIVATE KEY-----" in text:
-        raise No("There's a private key in that file, sir, so I won't read it.")
+        raise No("There's a private key in that file, so I won't read it.")
     return files.mask(path, re.sub(r"\n{3,}", "\n\n", text))
 
 
@@ -94,7 +94,7 @@ def read(path):
     text, whole = excerpt(text_of(path), question)
     _last.update(path=path, at=time.time())
     note = "" if whole else "\n(This is a long file: only the parts that fit the question are here. Say so when it matters.)"
-    return files._tell(question + note, os.path.basename(path), text) or "I can't make anything of it, sir."
+    return files._tell(question + note, os.path.basename(path), text) or "I can't make sense of it."
 
 
 # ---- folders ----
@@ -102,7 +102,7 @@ def folder(name):
     low = flat(name)
     real = next((p for n, p in PLACES.items() if low and (low in n or n in low)), "") or next((f for n, f in projects().items() if flat(n) == low), "") or (HOME if low in ("home", "homefolder") else "")
     if not real or not os.path.isdir(real):
-        raise No("Which folder, sir: Documents, Downloads, Desktop, Pictures, Music, Videos, or one of your projects?")
+        raise No("Which folder: Documents, Downloads, Desktop, Pictures, Music, Videos, or one of your projects?")
     return real
 
 
@@ -111,13 +111,13 @@ def contents(name):
     here = folder(name)
     rows = [e for e in os.scandir(here) if e.name[0] != "."]
     if not rows:
-        return f"{os.path.basename(here)} is empty, sir."
+        return f"{os.path.basename(here)} is empty."
     own = [e for e in rows if e.is_file(follow_symlinks=False)]
     newest = sorted(rows, key=lambda e: -e.stat(follow_symlinks=False).st_mtime)[:4]
     real = lambda e: e.stat().st_blocks * 512  # a download that is not finished says it is bigger
     big = max(own, key=real, default=None)
     say = lambda n: re.sub(r"[-_.]+", " ", n).strip()[:60]
-    return (f"{len(own)} files and {len(rows) - len(own)} folders, sir. The newest: {listed(say(e.name) for e in newest)}."
+    return (f"{len(own)} files and {len(rows) - len(own)} folders. The newest: {listed(say(e.name) for e in newest)}."
             + (f" The biggest file is {say(big.name)} with {size(real(big))}." if big and real(big) > 100_000_000 else ""))
 
 

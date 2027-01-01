@@ -4,7 +4,7 @@ import re
 import threading
 
 from . import windows
-from .common import HOME, No, does, later, launch, listed, read, until
+from .common import HOME, No, does, later, launch, line, listed, read, until
 
 _ROOT = f"{HOME}/.local/share/Steam"
 _PAUSED, _LOADING = 512, 256 | 1024 | 1048576 | 2097152 | 4194304
@@ -37,26 +37,26 @@ def games():
 @does("game.start")
 def start(name):
     if name not in (known := games()):
-        raise No(f"{name or 'That game'} isn't in your Steam library here, sir.")
+        raise No(f"{name or 'That game'} isn't in your Steam library here.")
     launch("steam", f"steam://rungameid/{known[name]}")
     threading.Thread(target=_came, args=(name,), daemon=True).start()
-    return f"{name} is starting. I'll be quiet while you play."
+    return line("game", game=name)
 
 
 def _came(name):
     """Looks whether a game came. Steam asks things sometimes, or brings an update first, and then nothing happens on the screen."""
     from workshop import game  # noqa: PLC0415  (the workshop needs the body first)
     if not until(game.game_running, 180, 3):
-        later(f"{name} isn't running yet, sir. Steam may be asking you something.")
+        later(f"{name} isn't running yet. Steam may be asking you something.")
 
 
 @does("game.download")
 def download(name):
     number = games().get(name, 0)
     if not number or number >= 2 ** 32:
-        raise No(f"I can only download games Steam knows here, sir, and {name or 'that'} isn't one.")
+        raise No(f"I can only download games Steam knows here, and {name or 'that'} isn't one.")
     launch("steam", f"steam://install/{number}")
-    return "Steam may ask you to confirm it, sir."
+    return "Steam may ask you to confirm it."
 
 
 @does("steam.page")
@@ -64,7 +64,7 @@ def page(what):
     known = next((p for p in _PAGES if p in what.lower()), "library")
     launch("steam", f"steam://{_PAGES[known]}")
     if not windows.show("steam", 30):
-        raise No("Steam didn't come to the front, sir.")
+        raise No("Steam didn't come to the front.")
     return ""
 
 
@@ -75,4 +75,4 @@ def status(_=""):
         flags, done, whole = (int(row.get(k) or 0) for k in ("StateFlags", "BytesDownloaded", "BytesToDownload"))
         if flags & (_PAUSED | _LOADING):
             said.append(f"{row['name']} is {'paused' if flags & _PAUSED else 'downloading'}{f' at {100 * done // whole} percent' if whole else ''}")
-    return f"{listed(said)}, sir." if said else "Steam isn't downloading anything, sir."
+    return f"{listed(said)}." if said else "Steam isn't downloading anything."

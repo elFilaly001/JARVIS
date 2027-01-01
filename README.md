@@ -150,13 +150,13 @@ The settings in this repo are those of the person who made him. Change these bef
 | folders with a database he may start and stop | `docker:` in [body/settings.yaml](body/settings.yaml) |
 | other words for a name | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |
 
-Your projects need no setting: every folder in `~/Documents` is one. He calls you "sir".
+Your projects need no setting: every folder in `~/Documents` is one. He talks to you like a friend, not like a butler: [brain/manner.yaml](brain/manner.yaml) says how.
 
 **For quick clicks** in Spotify and Chrome, let Jarvis open them, or start them with `--force-renderer-accessibility`. Without it he has to look at the screen, which takes about 12 seconds and not 2.
 
 ## Your first five minutes
 
-1. Wait for "Ready when you are, sir."
+1. Wait for a short "Ready." or "I'm up." (he doesn't always say the same).
 2. Say **"Jarvis, open YouTube"**. A small circle glides in at the right of the screen: he hears you.
 3. Go on without his name. He listens for 90 seconds after each answer: "play lofi", "volume 40".
 4. Ask about your work: "open the shop project and start it" (shop = a folder in `~/Documents`), "what is this project for?".
@@ -227,7 +227,7 @@ All he can do stands in [brain/actions.yaml](brain/actions.yaml), one line each.
 
 ## Good to know
 
-- **When he asks.** What you order clearly he does at once. He asks "Shall I ..., sir?" when it can't be undone, needs the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts. You can also take a part ("only the first one") or ask for something else ("no, open Chrome").
+- **When he asks.** What you order clearly he does at once. He asks "Should I ...?" when it can't be undone, needs the internet, goes into your project, or when he isn't sure what you said. A "yes" up to 40 seconds late still counts. You can also take a part ("only the first one") or ask for something else ("no, open Chrome").
 - **Games and calls.** His microphone is closed and Qwen4 leaves the graphics card until you are done.
 - **How fast**, measured on the PC he was made on. "Open" or "close" and a name takes about a second. Half of what he has to think about comes within 1.8 seconds. After five quiet minutes Qwen4 leaves the card, and the next question waits 8 to 15 seconds for it.
 - **Heat.** Qwen4 pauses when the card reaches 75 degrees and goes on at 65.
@@ -287,7 +287,7 @@ The coding agent (Pi) works in a cage: it sees a copy of one project and nothing
 | He does the wrong thing | say "no, I meant ...". It is kept in `state/examples.yaml`, which you can change |
 | He doesn't react | look at the robot in the top bar: a game, a call or sleep closes his microphone. Call him twice within half a minute: the second time he always comes |
 | He hears you badly or ignores you | open `state/talk.txt`. "(not for me?)" = he wasn't sure it was his name; "(another voice?)" = he thinks it wasn't you; "(focus, left alone)" and "(focus, you sang)" = in focus mode it didn't sound like an order. Then say "learn my voice" again |
-| "Something went wrong there, sir. It's in my log." | `state/actions.log`, the last lines. If he crashed: `state/jarvis.log` |
+| "Something went wrong there. It's in my log." | `state/actions.log`, the last lines. If he crashed: `state/jarvis.log` |
 | He says nothing sensible, or Qwen4 doesn't start | `journalctl --user -u jarvis-qwen4` says why: often a missing file or too little memory on the card |
 | "a package isn't on this computer yet" | do part 2 of [step 3](#step-3-let-him-build-websites) |
 | He is slow | the lines with TOOK in `state/actions.log` say where the time went |
@@ -306,6 +306,7 @@ After a change say "restart yourself". If the new code doesn't load, he keeps th
 | You want | Change |
 |---|---|
 | another voice, speed, how long he listens, the circle off | [voice/settings.yaml](voice/settings.yaml) |
+| how he talks: his character, how funny he is, and the short things he says ("One moment.", "Good night.") | [brain/manner.yaml](brain/manner.yaml) |
 | a new app or site | `apps:` or `sites:` in [body/settings.yaml](body/settings.yaml), and its name in the same list in [brain/settings.yaml](brain/settings.yaml) |
 | a new playlist | `music:` in the same two files |
 | another word for a name ("code" = VS Code) | `other_names:` in [brain/settings.yaml](brain/settings.yaml) |

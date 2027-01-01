@@ -12,7 +12,7 @@ def brief(_=""):
     night = datetime.datetime.combine(datetime.date.today() + datetime.timedelta(days=1), datetime.time()).timestamp()
     rows = read_json(clock._FILE, [])
     today = [r for r in rows if r["at"] < night]
-    said = [f"It's {time.strftime('%A')}, {time.strftime('%H:%M')}, sir."]
+    said = [f"It's {time.strftime('%A')}, {time.strftime('%H:%M')}."]
     said.append("Today: " + "; ".join(f"{clock._clock(r['at'])}, {r['text']}" for r in today[:4]) + "." if today else f"No reminders today{f'; the next is {clock._clock(rows[0]["at"])}, {rows[0]["text"]}' if rows else ''}.")
     from workshop import alone  # noqa: PLC0415  (the workshop needs the body first)
     if told := alone.news():

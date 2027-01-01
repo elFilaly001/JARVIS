@@ -198,10 +198,10 @@ def _meant(name, folder, heaps, said):
 @asks("flaws.find")
 def ask_find(name):
     if "flaws" in busy:
-        raise No(f"I'm still {busy['flaws']}, sir.")
+        raise No(f"I'm still {busy['flaws']}.")
     name, folder = projects.pick(name)
     if not _code(folder):
-        raise No(f"I see no code in {name}, sir.")
+        raise No(f"I see no code in {name}.")
     return ""
 
 
@@ -215,7 +215,7 @@ def find(name):
     _now["stop"] = False
     behind("flaws", f"looking for flaws in {name}", lambda: _work(name, folder, homes, every, heaps))
     minutes = max(1, round(sum(len(inside) for _, inside in heaps) * 20 / 60))
-    return f"I'll go through {'all of ' + name if len(heaps) > 6 else name + ', ' + str(len(heaps)) + ' part' + 's' * (len(heaps) != 1)}, sir. About {minutes} minute{'s' * (minutes != 1)}."
+    return f"I'll go through {'all of ' + name if len(heaps) > 6 else name + ', ' + str(len(heaps)) + ' part' + 's' * (len(heaps) != 1)}. About {minutes} minute{'s' * (minutes != 1)}."
 
 
 def _work(name, folder, homes, every, heaps):
@@ -236,9 +236,9 @@ def _work(name, folder, homes, every, heaps):
     found.update(at=time.time(), name=name, rows=rows)
     log(f"FLAWS {name}: {len(rows)} in {len(heaps)} parts, {time.time() - began:.0f} s")
     if not rows:
-        return "" if _now["stop"] else f"I went through {name} and found nothing that I can prove is wrong, sir. That is no promise."
+        return "" if _now["stop"] else f"I went through {name} and found nothing I can prove is wrong. That's not a promise."
     bad, one = sum(f["serious"] for f in rows), rows[0]
-    said = f"I found {len(rows)} flaw{'s' * (len(rows) != 1)} in {name}, sir{', ' + str(bad) + ' of them serious' if bad and len(rows) > 1 else ''}. The first: {one['what'].rstrip('.')}. Shall I show them?"
+    said = f"I found {len(rows)} flaw{'s' * (len(rows) != 1)} in {name}{', ' + str(bad) + ' of them serious' if bad and len(rows) > 1 else ''}. The first: {one['what'].rstrip('.')}. Should I show them?"
     later(said, show)
     return ""
 
@@ -256,14 +256,14 @@ def fresh():
 
 def stop():
     _now["stop"] = True
-    return "I'll stop after this part, sir."
+    return "I'll stop after this part."
 
 
 @does("flaws.more")
 def more(what):
     """About one of them, from its code; or the line itself in VS Code."""
     if not found["rows"]:
-        raise No("I haven't looked for flaws yet, sir.")
+        raise No("I haven't looked for flaws yet.")
     said, rows = files.heard["text"] or what, found["rows"]
     listed_ = "\n".join(f"{n}. {f['what']} ({f['place']}, line {f['line']})" for n, f in enumerate(rows, 1))
     got = _think([{"role": "system", "content": "A developer asks about the flaws that were found in his code. number: the one he means, 0 = all of them. show: does he want to SEE it, its line, its file or the list, or have it opened? tell: does he ask something that needs an answer in words?"},

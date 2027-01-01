@@ -72,7 +72,7 @@ def check(get=None):
     with ThreadPoolExecutor(6) as many:
         answers = dict(zip(used, many.map(ask, used)))
     if used and not any(answers.values()):
-        raise No("I couldn't reach npm to look for new versions, sir.")
+        raise No("I couldn't reach npm to look for new versions.")
     for name, package in used.items():
         if not (newest := answers[name]):
             continue
@@ -92,10 +92,10 @@ def check(get=None):
     alone._plan(with_news)
     log(f"VERSIONS looked at {len(libs)}, newer: {', '.join(f'{n} {h} -> {v}' for *_, n, h, v in found)}")
     if not found:
-        return "What your projects use is up to date, sir."
+        return "What your projects use is up to date."
     big = [f"{_said(n)} {number(v)[0]}, you have {number(h)[0]}" for _, major, _, n, h, v in new if major][:3]
     rest = len(found) - len(big)
-    return f"{'New main versions, sir: ' + '; '.join(big) + '. ' if big else ''}{f'{rest} ' + ('other packages have' if big else 'packages have') + ' something new. ' if rest else ''}I'll learn what changed. Your projects stay as they are."
+    return f"{'New main versions: ' + '; '.join(big) + '. ' if big else ''}{f'{rest} ' + ('other packages have' if big else 'packages have') + ' something new. ' if rest else ''}I'll learn what changed. Your projects stay as they are."
 
 
 def _said(name):
@@ -219,7 +219,7 @@ def study(row, stop, get=None):
     if not lessons:
         return _done(name, newest, "")
     practice.keep(tag, tag, [{**x, "of": newest, "new": True} for x in lessons])
-    return _done(name, newest, f"I learned {len(lessons)} {'things' if len(lessons) > 1 else 'thing'} that {'are' if len(lessons) > 1 else 'is'} new in {_said(name)} {short(newest)}, sir.")
+    return _done(name, newest, f"I learned {len(lessons)} {'things' if len(lessons) > 1 else 'thing'} that {'are' if len(lessons) > 1 else 'is'} new in {_said(name)} {short(newest)}.")
 
 
 def _done(name, newest, said):

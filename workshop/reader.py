@@ -124,7 +124,7 @@ def _list(get, url):
             return json.loads(get(url, 6_000_000)).get("tree", [])
         except ValueError:
             continue
-    raise No("The list of the docs arrived broken, sir.")
+    raise No("The list of the docs arrived broken.")
 
 
 def pages(tag, seen, get, choose, source=None):
@@ -139,7 +139,7 @@ def pages(tag, seen, get, choose, source=None):
                 raise
             continue
     else:
-        raise No("I couldn't get the list of its docs, sir.")
+        raise No("I couldn't get the list of its docs.")
     # of a long file there are more parts to read; a short one is read once
     done = {}
     for name in seen:

@@ -57,7 +57,7 @@ def _player(what):
     before = music._player(name)[1]
     music._player(name, {"On": "Off", "Off": "On", "None": "Playlist"}.get(before, "None"))
     if not until(lambda: music._player(name)[1] != before, 3, 0.2):
-        raise No("Spotify didn't take it, sir.")
+        raise No("Spotify ignored me.")
     return True
 
 
@@ -92,7 +92,7 @@ def _window(what):
     if now and _page(now):
         return now
     if not named or not (now := windows.bring(lambda w: _page(w) == named)):
-        raise No("I only click in YouTube, Spotify and Chess.com, sir, and none of them is in front.")
+        raise No("I only click in YouTube, Spotify and Chess.com, and none of them is in front.")
     time.sleep(0.6)
     return windows.front() or now
 
@@ -165,7 +165,7 @@ def _still(window, before, cut, box):
     """Does the spot look as it did in the picture? He may have scrolled since."""
     now = windows.front()
     if not now or (now["app"], now["title"]) != (window["app"], window["title"]):
-        raise No("Another window came to the front, sir, so I pressed nothing.")
+        raise No("Another window came to the front, so I pressed nothing.")
     rgb, (x0, y0, x1, y1) = look._pixels(window)[cut:], box
     return rgb.shape == before.shape and float(abs(rgb[y0:y1, x0:x1].astype(np.int16) - before[y0:y1, x0:x1]).mean()) < 20
 
@@ -188,7 +188,7 @@ def only_a_row(before, after, y):
 
 def _press(window, rgb, cut, box):
     if not _still(window, rgb, cut, box):
-        raise No("The page moved while I was looking, sir, so I pressed nothing. Say it once more.")
+        raise No("The page moved while I was looking, so I pressed nothing. Say it once more.")
     x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     tap = lambda twice=False: look.tap(window, (rgb.shape[0] + cut, rgb.shape[1]), x, y + cut, twice)
     song = music.playing() if _page(window) == "spotify" else None
@@ -198,14 +198,14 @@ def _press(window, rgb, cut, box):
         now = windows.front()
         return not now or now["title"] != window["title"] or (new := look._pixels(now)[cut:]).shape != rgb.shape or float(abs(new[::4, ::4].astype(np.int16) - rgb[::4, ::4]).mean()) > 0.15
     if not until(changed, 4, 0.4):
-        raise No("I pressed it, sir, but nothing changed.")
+        raise No("I pressed it, but nothing changed.")
     if _page(window) == "spotify":
         time.sleep(0.4)
         now = windows.front()  # its title is the name of the song as soon as one plays: then it has worked
         if now and now["title"] == window["title"] and only_a_row(rgb, look._pixels(window)[cut:], y):
             tap(twice=True)
             if not until(lambda: (now := music.playing()) and now["on"] and (not song or not song["on"] or now["id"] != song["id"]), 5, 0.3):
-                raise No("I marked the song, sir, but it didn't start.")
+                raise No("I marked the song, but it didn't start.")
     return ""
 
 
@@ -233,7 +233,7 @@ def play_song(pick, seconds=8):
         x, y, w, h = button[2:6]
         _press(window, rgb, cut, (x, y - cut, x + w, y + h - cut))
         if not until(right, 5, 0.3):
-            raise No(f"I pressed play on {title[2]}, sir, but it didn't start.")
+            raise No(f"I pressed play on {title[2]}, but it didn't start.")
         return True
     return False
 
@@ -241,12 +241,12 @@ def play_song(pick, seconds=8):
 @does("screen.click")
 def click(what):
     if not what.strip():
-        raise No("On what, sir?")
+        raise No("Click on what?")
     window = _window(what)
     if _page(window) == "chess.com" and _BOARD.search(what):
-        raise No("Say the move itself, sir, like: knight to f3.")
+        raise No("Say the move itself, like: knight to f3.")
     if _MONEY.search(what) or _MINE.search(what):
-        raise No("Anything with money, an account or deleting you press yourself, sir.")
+        raise No("Money, accounts and deleting things: that click is yours.")
     if _page(window) == "youtube" and len(what.split()) < 6 and (key := next((k for rx, k in _KEYS if re.search(rx, what, re.I)), "")):
         keys.send(key, "youtube")
         return ""
@@ -258,13 +258,13 @@ def click(what):
     elif box := find(rgb, what):
         may, words = check(rgb, box, what)
     else:
-        raise No("I don't see that on the page, sir.")
+        raise No("I don't see that on the page.")
     if may == "other":
-        raise No(f"I only found {words or 'something else'}, sir, and that isn't it.")
+        raise No(f"I only found {words or 'something else'}, and that isn't it.")
     if may == "no":
-        raise No(f"I found {words or 'it'}, sir, but money, accounts, adverts and deleting I leave to you.")
+        raise No(f"I found {words or 'it'}, but money, accounts, adverts and deleting I leave to you.")
     if may == "ask":
-        later(f"I found {words or 'a sign without words'}, sir. Shall I press it?", lambda: _press(window, rgb, cut, box))
+        later(f"I found {words or 'a sign without words'}. Should I press it?", lambda: _press(window, rgb, cut, box))
         return ""
     return _press(window, rgb, cut, box)
 

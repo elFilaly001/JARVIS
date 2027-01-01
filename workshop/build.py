@@ -75,15 +75,15 @@ def stop(_=""):
         return flaws.stop()
     learning = any(n in busy for n in ("learn", "alone"))
     if not learning and "build" not in busy:
-        raise No("I'm not building or learning anything, sir.")
+        raise No("I'm not building or learning anything.")
     if learning and ("build" not in busy or re.search(r"\b(?:learn|study)", files.heard["text"], re.I)):  # until 1 January what he learned by himself could not be stopped at all
         from . import alone  # noqa: PLC0415  (it needs this file first)
         alone.enough()
-        return "I'll stop there, sir."
+        return "I'll stop there."
     _now["stopped"] = True
     if _now["step"]:
         _now["step"].stop()
-    return "I'll stop there, sir."
+    return "I'll stop there."
 
 
 class Work:
@@ -423,11 +423,11 @@ class Site(Work):
         name = self.asked["name"].replace("-", " ")
         if found["problems"]:
             n = len(found["problems"])
-            return f"The {name} website is there, sir, but {'one thing is' if n == 1 else f'{n} things are'} not right yet. {'' if n == 1 else 'The first: '}{_plain(found['problems'][0])}. {'' if n == 1 else 'The rest is in its jarvis.md. '}Shall I start it?"
+            return f"The {name} website is there, but {'one thing is' if n == 1 else f'{n} things are'} not right yet. {'' if n == 1 else 'The first: '}{_plain(found['problems'][0])}. {'' if n == 1 else 'The rest is in its jarvis.md. '}Should I start it?"
         if found["untested"]:  # opened well, but what it is made for was never seen to work: that is not "ready"
-            return f"The {name} website is there, sir, and its pages open. But I couldn't try this rule: {found['untested'][0].rstrip('.')}. So look at that yourself first. Shall I start it?"
+            return f"The {name} website is there, and its pages open. But I couldn't try this rule: {found['untested'][0].rstrip('.')}. So look at that yourself first. Should I start it?"
         rule = next((r["say"] for r in self.asked["rules"] if any(t.startswith(r["say"]) for t in found["tested"])), "")
-        return f"The {name} website is ready, sir. Every page opens and every form saves{f'; {rule[0].lower() + rule[1:].rstrip(".")}' if rule else ''}. Shall I start it?"
+        return f"The {name} website is ready. Every page opens and every form saves{f'; {rule[0].lower() + rule[1:].rstrip(".")}' if rule else ''}. Should I start it?"
 
 
 def _plain(problem):
@@ -448,11 +448,11 @@ def _go(work_, done):
         return done()
     except Stopped:
         work_.save()
-        return f"I've stopped working on {work_.name.replace('-', ' ')}, sir. What is done so far is kept."
+        return f"I've stopped working on {work_.name.replace('-', ' ')}. What is done so far is kept."
     except Refused as why:
         work_.save()
         log(f"WORKSHOP {work_.name} refused: {why}")
-        return f"I had to stop with {work_.name.replace('-', ' ')}, sir: {_spoken(why)}. The rest is in my log."
+        return f"I had to stop with {work_.name.replace('-', ' ')}: {_spoken(why)}. The rest is in my log."
     finally:
         making.clear()
         _now.update(at="", left=0, step=None)
@@ -467,17 +467,17 @@ def _free(again=None):
     if "build" in busy:
         if again:
             _after[:] = [x for x in _after if x[1:] != again] + [(files.heard["text"] or again[1], *again)]  # until 30 December the second one threw the first away
-        raise No(f"I'm still {busy['build']}, sir. {'I will come back to this when that is done.' if again else 'One thing at a time.'}")
+        raise No(f"I'm still {busy['build']}. {'I will come back to this when that is done.' if again else 'One thing at a time.'}")
 
 
 def _sure(plan):
     """The question before a job. An order is an order: only "can you build ...?" may have been a mere question."""
-    return f"{plan} Shall I, sir?" if files.heard["text"].partition(BEFORE)[0].rstrip().endswith("?") else ""
+    return f"{plan} Should I?" if files.heard["text"].partition(BEFORE)[0].rstrip().endswith("?") else ""
 
 
 def _begun(plan):
     """What he says when he begins. Without a question before it, he tells what he understood: "stop building" is still possible."""
-    return "I'm on it, sir." if _sure(plan) else f"{plan} I'm on it, sir."
+    return "I'm on it." if _sure(plan) else f"{plan} I'm on it."
 
 
 def next_order():
@@ -492,10 +492,10 @@ def next_order():
         later(str(why))
         return
     if question:
-        later(f"You asked for one more thing, sir. {question}", lambda: DO[action](what))
+        later(f"You asked for one more thing. {question}", lambda: DO[action](what))
         return
     try:
-        later(f"Now the other thing you asked for, sir. {DO[action](what)}")
+        later(f"Now the other thing you asked for. {DO[action](what)}")
     except No as why:
         later(str(why))
 
@@ -518,7 +518,7 @@ def _planned(what):
         said = f"{_back['said']}\nYou asked him: {_back['question']}\nHe answered: {said}\n(If that is no answer but another website, only the last one counts.)"
     if said not in _asked:
         _asked.clear()
-        meanwhile("Let me plan the website first, sir. That takes about a minute.")
+        meanwhile("Let me plan the website first. That takes about a minute.")
         _asked[said] = site.plan(said)
     return said, _asked[said]
 
@@ -530,7 +530,7 @@ def ask_site(what):
     if asked["ask"] and "\nYou asked him: " not in said:
         _ask_back(said, " ".join(asked["ask"]))
     if os.path.lexists(f"{DOCUMENTS}/{asked['name']}"):
-        _ask_back(said, f"There is a project called {asked['name']} already, sir. What shall I call the new one?")
+        _ask_back(said, f"There is a project called {asked['name']} already. What should I call the new one?")
     return _sure(_site_said(asked))
 
 
@@ -560,7 +560,7 @@ def _start(him):
         text = him.report()
         later(text, lambda: projects.start(him.asked["name"]))
     behind("build", f"building the {him.name.replace('-', ' ')} website", lambda: _go(him, finished))
-    return "I'm on it, sir."
+    return "I'm on it."
 
 
 GO_ON = f"{STATE}/go_on"  # he restarted himself while he was building: then nobody has to say yes once more
@@ -595,17 +595,17 @@ def _which_half(what):
     if named := next((n for n in there if f" {_words(n)} " in said), ""):
         return named
     if other := next((n for n in folders() if n != "time" and f" {_words(n)} " in said), ""):  # "this time" is no project
-        raise No(f"{other} isn't an unfinished website, sir.")
+        raise No(f"{other} isn't an unfinished website.")
     if name:
         part = [n for n in there if set(name.split()) <= set(_words(n).split())]  # "the hotel"
         named = part[0] if len(part) == 1 else max(there, key=lambda n: same_sound(name, n), default="")
         if not named or len(part) != 1 and not same_sound(name, named):
-            raise No(f"I have no unfinished website called {name}, sir.")
+            raise No(f"I have no unfinished website called {name}.")
         return named
     if spoken_of() and _asked_of["name"] in there:
         return _asked_of["name"]
     if len(there) != 1:
-        raise No(f"Which one, sir: {listed(n.replace('-', ' ') for n in there)}?" if there else "No website is half done, sir.")
+        raise No(f"Which one: {listed(n.replace('-', ' ') for n in there)}?" if there else "No website is half done.")
     return there[0]
 
 
@@ -632,12 +632,12 @@ def drop(what):
     """Into the trash, so that it can be taken back."""
     name = _which_half(what)
     if _words(name) in map(_words, making):
-        raise No("I'm building that one right now, sir. Say stop building first.")
+        raise No("I'm building that one right now. Say stop building first.")
     called = name.replace("-", " ")
     if not run("gio", "trash", f"{JOBS}/{name}", seconds=60)[0]:
-        raise No(f"I couldn't put the {called} website in the trash, sir.")
+        raise No(f"I couldn't put the {called} website in the trash.")
     offers[:] = [o for o in offers if f"The {called} website isn't finished" not in o[0]]
-    return f"The unfinished {called} website is in the trash, sir."
+    return f"The unfinished {called} website is in the trash."
 
 
 def unfinished():
@@ -654,7 +654,7 @@ def unfinished():
 
             def question():
                 _asked_of.update(name=name, at=time.time())
-                return f"The {name.replace('-', ' ')} website isn't finished, sir: {_how_far(was['steps'])}. Shall I go on with it?"
+                return f"The {name.replace('-', ' ')} website isn't finished: {_how_far(was['steps'])}. Should I go on with it?"
             later(question, lambda: _start(_kept(name)), lambda: _leave(name))
             return
 
@@ -710,7 +710,7 @@ def _parts(folder):
     if not found and os.path.isfile(f"{folder}/package.json"):
         found = {"front": folder}
     if not found:
-        raise No("I see no website or back end in that project, sir.")
+        raise No("I see no website or back end in that project.")
     return found
 
 
@@ -746,7 +746,7 @@ def ask_change(what):
         log(f"PLAN {name}: {' / '.join(left)}"[:900])
     asked = read_json(f"{parts[got['part']]}/docs/plan.json", {})
     if names == ["login"] and asked.get("login") and not got["restyle"] and not any(w["does"] == "repairs something" for w in got["wishes"]):
-        raise No(f"{name} has a login already, sir. Say change the login page when you want another one.")
+        raise No(f"{name} has a login already. Say change the login page when you want another one.")
     if "?" in got["ask"] and not got["restyle"] and "\nYou asked him: " not in said:  # which look is his to choose: he asked for another one, not for a talk about it. "Which field? (e.g. genre)" ended with a bracket, and he began without knowing it (30 December)
         raise No(got["ask"][:got["ask"].rindex("?") + 1])
     _asked.clear()
@@ -931,26 +931,26 @@ def _change(plan):
                 shutil.rmtree(f"{job.folder}/.trial", ignore_errors=True)
             made.append((part, job, [f"{rel} ({what})" for rel, what in job.changes().items()]))
     except Stopped:
-        return "I've stopped, sir. Nothing of it went into your project."
+        return "I've stopped. Nothing of it went into your project."
     except Refused as why:
         log(f"WORKSHOP {plan['name']} refused: {why}")
-        return f"I had to stop, sir: {_spoken(why)}. Your project is as it was."
+        return f"I had to stop: {_spoken(why)}. Your project is as it was."
     finally:
         _now.update(at="", left=0, step=None)
     if not any(changes for _, _, changes in made):
-        return f"I made no change in {plan['name']}, sir{f': {_spoken(notes[0])}' if notes else ''}."
+        return f"I made no change in {plan['name']}{f': {_spoken(notes[0])}' if notes else ''}."
     path = f"{STATE}/changes/{plan['name']}.diff"
     write(path, "\n\n".join(f"### {rel}\n{job.difference(rel)}" for _, job, _ in made for rel in job.changes()) + "\n")
     _offer.update(plan=plan, made=made, path=path)
     if plan.get("restyle") and not notes:
         said = bring()
         site.moved(plan["name"], plan["restyle"], plan.get("layout"))
-        return f"The page {plan['restyle']} of {plan['name']} has its new design, sir. {said}"
+        return f"The page {plan['restyle']} of {plan['name']} has its new design. {said}"
     count = [w for _, job, _ in made for w in job.changes().values()]
     own = any(os.path.exists(f"{job.project}/docs/plan.json") for _, job, _ in made)
     said = listed(f"{count.count(k)} {'file' if count.count(k) == 1 else 'files'} {v}" for k, v in (("new", "new"), ("changed", "changed"), ("gone", "taken away")) if count.count(k))
     wrong = f" It is not right yet: {notes[0]}." if notes else " It compiles, and every page and form works." if own else " It compiles."
-    later(f"The work on {plan['name']} is done, sir: {said}.{wrong} Shall I bring it into your project?", bring)
+    later(f"The work on {plan['name']} is done: {said}.{wrong} Should I bring it into your project?", bring)
     return ""
 
 
@@ -960,7 +960,7 @@ _offer = {}
 @does("build.show")
 def show(_=""):
     if not _offer:
-        raise No("There is no finished change waiting, sir.")
+        raise No("There is no finished change waiting.")
     launch("code", "-r", "-g", _offer["path"])
     return ""
 
@@ -968,7 +968,7 @@ def show(_=""):
 def bring():
     """After his yes: all of it, or nothing."""
     if not _offer:
-        raise No("There is no finished change waiting, sir.")
+        raise No("There is no finished change waiting.")
     plan, made = _offer["plan"], _offer["made"]
     kept = {}
     try:
@@ -992,14 +992,14 @@ def bring():
                             f.write(old)
                 raise
     except (Refused, OSError) as why:
-        raise No(f"I left your project as it is, sir: {why}.") from None
+        raise No(f"I left your project as it is: {why}.") from None
     files.keep(f"what I made in {plan['name']}", plan["folder"], kept)
     schema = any("schema.prisma" in rel for rel in kept)
     _note(plan)
     for _, job, _ in made:
         job.close()
     _offer.clear()
-    return "It's in, sir. You can say undo it." + (" The database needs a migration before it works: say run the migration." if schema else "")
+    return "It's in. Say undo it if you hate it." + (" The database needs a migration before it works: say run the migration." if schema else "")
 
 
 def _note(plan):
@@ -1018,7 +1018,7 @@ def ask_backend(what):
     _free(("build.backend", what))
     name, folder = _project(what)
     if "back" in projects.parts(folder):
-        raise No(f"{name} has a back end already, sir. Say what it should do more.")
+        raise No(f"{name} has a back end already. Say what it should do more.")
     return _sure(_back_said(name))
 
 
@@ -1032,7 +1032,7 @@ def build_backend(what):
     name, folder = _project(what)
     target = f"{folder}-back"
     if os.path.lexists(target):
-        raise No(f"There is a folder {name}-back already, sir.")
+        raise No(f"There is a folder {name}-back already.")
 
     def make():
         start = f"{HERE}/start/nest"
@@ -1058,10 +1058,10 @@ def build_backend(what):
             site.install(target)
         except Refused as why:
             log(f"WORKSHOP {name}-back refused: {why}")
-            return f"The back end did not work out, sir: {_spoken(why)}. The rest is in my log."
+            return f"The back end did not work out: {_spoken(why)}. The rest is in my log."
         subprocess.run(["git", "init", "-q"], cwd=target, capture_output=True, timeout=20)
         files.keep(f"the back end {name}-back", target, {}, new_folder=True)
         shutil.rmtree(os.path.dirname(base), ignore_errors=True)
-        return f"The back end of {name} is there, sir, with a login. Add its folder to docker in body/settings.yaml, start its database, and say run the migration. Then tell me what it should keep."
+        return f"The back end of {name} is there, with a login. Add its folder to docker in body/settings.yaml, start its database, and say run the migration. Then tell me what it should keep."
     behind("build", f"making the back end of {name}", make)
     return _begun(_back_said(name))

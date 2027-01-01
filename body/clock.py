@@ -10,7 +10,7 @@ from fractions import Fraction
 from brain import days
 
 from . import files
-from .common import No, STATE, does, later, listed, number, read_json, write_json
+from .common import No, STATE, does, later, line, listed, number, read_json, write_json
 
 _timers = {}  # {when it ends: what he calls it}. Two of ten minutes are two
 _half = {}  # the reminder of which he said only the hour, or only what for
@@ -41,9 +41,9 @@ def said(n):
 def timer(what):
     length = seconds(what) or (round(when(what)[0] - time.time()) if re.search(r"\bat\b|clock", what, re.I) and when(what)[0] else number(what, 0) * 60)  # "a timer for ten o'clock"
     if not 1 <= length <= 86400:
-        raise No("For how long, sir?")
+        raise No("For how long?")
     _set(time.time() + length, said(length))
-    return f"{said(length)}, sir."
+    return f"{said(length)}, starting now."
 
 
 def _set(end, name):
@@ -57,7 +57,7 @@ def _set(end, name):
 def _rung(end):
     """What he says when it is over; "" = it was stopped meanwhile."""
     name = _timers.get(end)
-    return name and (f"Your timer of {name} is over, sir." if time.time() - end < LATE else f"Your timer of {name} was over at {_clock(end)}, sir.")
+    return name and (line("timer", name=name) if time.time() - end < LATE else f"Your timer of {name} was over at {_clock(end)}.")
 
 
 def _off(end):
@@ -68,14 +68,14 @@ def _off(end):
 @does("timer.cancel")
 def cancel(_=""):
     if not _timers:
-        raise No("No timer is running, sir.")
+        raise No("No timer is running.")
     text = files.heard["text"]
     every = list(_timers) if re.search(r"\b(?:all|both|every|timers)\b", text, re.I) else []
     fits = every or [end for end, name in _timers.items() if seconds(text) and name == said(seconds(text))] or list(_timers)[-1:]  # the one he names, else the one he set last
     names = [_timers[end] for end in fits]
     for end in fits:
         _off(end)
-    return f"The timer{'s' * (len(names) > 1)} of {listed(names)} {'are' if len(names) > 1 else 'is'} off, sir."
+    return f"The timer{'s' * (len(names) > 1)} of {listed(names)} {'are' if len(names) > 1 else 'is'} off."
 
 
 def timers():
@@ -133,12 +133,13 @@ def remind(what):
         at, text = when(f"{half['text'].replace(':', ' ')} {what}")  # with the day he had said: "on saturday: call mom" - "At what time, sir?" - "at ten"
         text = re.sub(r"^\W*(?:(?:to|about|that)\b\s*)?|[\s:,.]+$", "", " ".join(text.split()), flags=re.I) if at else ""
     if at and at <= time.time():
-        raise No("That time is over, sir. When shall I remind you?")
+        raise No("That's in the past already. When should I remind you?")
     if not at or not text:
         _half.update({"until": time.time() + 120} | ({"at": at} if at else {"text": what}))
-        raise No("What shall I remind you of, sir?" if at else "At what time, sir?" if missing == "hour" else "When, sir?")
+        raise No("What should I remind you of?" if at else "At what time?" if missing == "hour" else "When?")
     write_json(_FILE, sorted([*read_json(_FILE, []), {"at": at, "text": text}], key=lambda r: r["at"]))
-    return f"{_clock(at)}, sir."
+    day = _clock(at)
+    return f"I'll remind you {'at ' if day[0].isdigit() else '' if day.startswith('tomorrow') else 'on '}{day}: {text}."  # with the task: a word heard wrongly is noticed now, not when it rings
 
 
 def _clock(at):
@@ -150,28 +151,28 @@ def _clock(at):
 @does("remind.list")
 def reminders(_=""):
     rows = read_json(_FILE, [])
-    return "; ".join(f"{_clock(r['at'])}: {r['text']}" for r in rows[:6]) + "." if rows else "No reminders, sir."
+    return "; ".join(f"{_clock(r['at'])}: {r['text']}" for r in rows[:6]) + "." if rows else "No reminders."
 
 
 @does("remind.cancel")
 def forget(what):
     rows = read_json(_FILE, [])
     if not rows:
-        raise No("There are no reminders, sir.")
+        raise No("There are no reminders.")
     words = set(re.findall(r"\w{3,}", what.lower())) - {"the", "reminder", "reminders", "about", "that", "this", "one", "last", "current", "for", "next", "first", "only", "today"}
     at = when(what)[0]  # "the one at seven"
     fits = rows if "all" in words or not words and not at and len(rows) == 1 else [r for r in rows if at and abs(r["at"] - at) < 60] or [r for r in rows if at and not days.named(what) and min((r["at"] - at) % 43200, (at - r["at"]) % 43200) < 60] or [r for r in rows if words & set(re.findall(r"\w{3,}", r["text"].lower()))]
     if not fits or len(fits) > 1 and "all" not in words:
-        raise No(f"{'Which one, sir' if len(rows) > 1 else 'I have only this one, sir'}: {listed(r['text'] for r in rows[:5])}{'?' if len(rows) > 1 else '.'}")
+        raise No(f"{'Which one' if len(rows) > 1 else 'I have only this one'}: {listed(r['text'] for r in rows[:5])}{'?' if len(rows) > 1 else '.'}")
     write_json(_FILE, [r for r in rows if r not in fits])
-    return f"I took {'it' if len(fits) == 1 else 'them'} off the list, sir: {listed(r['text'] for r in fits[:5])}."  # nothing of it can be seen, so he says what is gone
+    return f"I took {'it' if len(fits) == 1 else 'them'} off the list: {listed(r['text'] for r in fits[:5])}."  # nothing of it can be seen, so he says what is gone
 
 
 def _reminded(r):
     """What he says; "" = it was taken away while it waited. It stays in the file until he has heard it."""
     if r not in read_json(_FILE, []):
         return ""
-    return f"A reminder, sir: {r['text']}." if time.time() - r["at"] < LATE else f"A reminder for {_clock(r['at'])}, sir: {r['text']}."
+    return line("reminder", what=r["text"]) if time.time() - r["at"] < LATE else f"A reminder for {_clock(r['at'])}: {r['text']}."
 
 
 def _heard(r):
@@ -195,14 +196,14 @@ def _counted():
     """"How many days until the tenth?" is no sum and more than the time: the answer, or ""."""
     text = files.heard["text"]
     counted = days.told(text) if re.search(r"\b(?:days?|dates?|weeks?|long|until|till|when)\b", text, re.I) else ""
-    return f"{counted[0].upper()}{counted[1:]}, sir.".replace("; ", ", and ") if counted else ""
+    return f"{counted[0].upper()}{counted[1:]}.".replace("; ", ", and ") if counted else ""
 
 
 @does("time")
 def now(_=""):
     if counted := _counted():
         return counted
-    return time.strftime("It's %H:%M, sir, %A %d %B.").replace(" 0", " ")
+    return time.strftime("It's %H:%M, %A %d %B.").replace(" 0", " ")
 
 
 # ---- sums: numbers and signs only, never eval ----
@@ -249,7 +250,7 @@ def _times(what):
 @does("calc")
 def calc(what):
     if answer := _times(what):
-        return f"That's {answer}, sir."
+        return f"That's {answer}."
     text = re.sub(r"(\d+(?:\.\d+)?)\s*(?:%|percent)\s*(?:of|\*|x)", r"(\1/100)*", what.lower())
     text = re.sub(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", r"(\1/100)", text)
     text = re.sub(r"sqrt\s*(?:of\s*)?\(?\s*([\d.]+)\s*\)?", r"((\1)**0.5)", re.sub(r"(?<=\d),(?=\d{3})", "", text))
@@ -258,12 +259,12 @@ def calc(what):
     try:
         v = _value(ast.parse(text, mode="eval").body)
     except ZeroDivisionError:
-        return "Nothing can be divided by zero, sir."
+        return "Nobody divides by zero, not even me."
     except (ValueError, SyntaxError, KeyError, TypeError, OverflowError):
         if counted := _counted():
             return counted
-        raise No("I couldn't work that out, sir.") from None
+        raise No("I couldn't work that out.") from None
     if v.denominator == 1 and abs(v) < 10 ** 15:
-        return f"That's {int(v):,}, sir."
+        return f"That's {int(v):,}."
     short = f"{float(v):,.4g}" if abs(v) < 1 or abs(v) >= 10 ** 15 else f"{float(v):,.2f}".rstrip("0").rstrip(".")
-    return f"That's {'' if Fraction(short.replace(',', '')) == v else 'about '}{short}, sir."
+    return f"That's {'' if Fraction(short.replace(',', '')) == v else 'about '}{short}."

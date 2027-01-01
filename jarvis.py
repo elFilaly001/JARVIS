@@ -11,6 +11,7 @@ import contextlib
 import fcntl
 import itertools
 import os
+import random
 import re
 import signal
 import subprocess
@@ -21,7 +22,7 @@ import traceback
 
 import popup
 from body import clock, common, focus, music, panel, updates, watch
-from body.common import DO, No, ROOT, STATE, busy, log, offers, waiting
+from body.common import DO, MANNER, No, ROOT, STATE, busy, line, log, offers, waiting
 from body.hands import Hands
 from body.memory import _NEVER as PRIVATE
 from brain import habits, llm, mind
@@ -30,6 +31,7 @@ from workshop import alone, build, learn, model  # noqa: F401  (learn brings its
 
 TALK = f"{STATE}/talk.txt"  # what was said, for the icon's "Show what was said". The last 400 lines, only for his eyes
 QUIET_TALK = 7200  # seconds without a word: the conversation is over
+AGAIN = "I didn't catch that. Should I?"  # to an answer he couldn't understand. Always the same words, like every question: a yes that comes late must fit it
 
 
 _TO_HIM = re.compile(r"\b(?:uh+|um+|er+m?|h+m+)\b|^\W*(?:can|could|do|did|will|would|have|are|were) you\b.*\?|^\W*(?:what|which|how|where|why)\b.*\byou\b.*\?", re.I)  # never taken for singing. "Do you have access to ...?" was, on 29 December
@@ -77,7 +79,7 @@ class Jarvis:
         self.typing, self.hands, self.status = typing, Hands(), Status()
         build.meanwhile = self.say
         self.mind = mind.Mind(self.hands, ask=self.ask, speak=self.speak, habits=habits.Habits(f"{STATE}/habits.json", mind.SETTINGS["habit_days"]))
-        self.mouth, self.silent, self.spoke, self.words = threading.Lock(), False, False, itertools.cycle(("One moment, sir.", "Let me see, sir.", "Yes, sir."))
+        self.mouth, self.silent, self.spoke = threading.Lock(), False, False
         self.last, self.hushed, self.stay = time.time(), False, True
         self.first = None  # when the first word of this answer was spoken
         self.ears = self.voice = None
@@ -103,25 +105,25 @@ class Jarvis:
     def sleep(self, _=""):
         text = self.hands.heard_text()
         minutes = round(clock.seconds(text) / 60) or (self.settings["sleep_minutes"] if self.ears else 60)
-        self.say(f"Very well, sir. Asleep until {time.strftime('%H:%M', time.localtime(time.time() + minutes * 60))}.")  # before the microphone closes
+        self.say(f"Okay. Asleep until {time.strftime('%H:%M', time.localtime(time.time() + minutes * 60))}.")  # before the microphone closes
         quiet.sleep(minutes)
         self.stay = False
         return ""
 
     def report(self, _=""):
         if busy:
-            return f"I'm {common.listed(busy.values())}, sir. {build.progress()}".strip()
+            return f"I'm {common.listed(busy.values())}. {build.progress()}".strip()
         for _, action, what, well in reversed(self.hands.recent):
             if action.startswith("self.") or mind.only_looks(action):
                 continue  # asked twice, the last thing was this very question
-            return f"Nothing at the moment, sir. The last thing was to {mind.told(action, what)}{'' if well else ', and that did not work'}."
-        return "Nothing at the moment, sir."
+            return f"Nothing at the moment. The last thing was to {mind.told(action, what)}{'' if well else ', and that did not work'}."
+        return "Nothing at the moment."
 
     def sound_like(self, what):
         if not self.voice:
-            raise No("I'm not speaking now, sir.")
+            raise No("I'm not speaking now.")
         self.voice.change(what.strip().lower())
-        return "Like this, sir?"
+        return "Like this?"
 
     def not_him(self, sound):
         """Somebody else spoke. What was heard stands in the talk, so that a mistake can be seen."""
@@ -131,9 +133,9 @@ class Jarvis:
     def my_voice(self, what):
         """He says five sentences after me; only the numbers of his voice are kept."""
         if not self.ears:
-            raise No("I can't hear you now, sir. You are typing.")
+            raise No("I can't hear you now. You are typing.")
         if re.search(r"every|any|forget|other|stop|all", what, re.I):
-            return "I listen to everybody again, sir." if self.ears.who.forget() else "I listen to everybody already, sir."
+            return "I listen to everybody again." if self.ears.who.forget() else "I listen to everybody already."
         from voice.who import speech
         sounds, before = [], self.ears.who.voice
         self.voice.keep_low(True)
@@ -141,26 +143,26 @@ class Jarvis:
         try:
             for n, line in enumerate(self.settings["voice_lines"]):
                 for again in (False, True):
-                    self.say(f"{'Once more' if again else 'Say after me, sir' if not n else 'And'}: {line}")
+                    self.say(f"{'Once more' if again else 'Say after me' if not n else 'And'}: {line}")
                     sound = None if self.hushed else self.ears.take(self.must_stop, 8)
                     if self.hushed or name.answer(self.ears.words(sound)) == "no":
-                        raise No("Very well, sir. I didn't learn it.")
+                        raise No("Okay, I didn't learn it.")
                     if speech(sound) >= 1:
                         sounds.append(sound)
                         break
             if len(sounds) < 4:
-                raise No("I didn't hear enough of you, sir. Try it when it's quiet.")
+                raise No("I didn't hear enough of you. Try it when it's quiet.")
             if not self.ears.who.learn(sounds):
-                raise No("Those didn't sound like one voice, sir. Try it when it's quiet, without music.")
+                raise No("Those didn't sound like one voice. Try it when it's quiet, without music.")
             before = self.ears.who.voice
-            return "I know your voice now, sir. Other voices I'll ignore."
+            return "I know your voice now. Other voices I'll ignore."
         finally:
             self.ears.who.voice = before
             self.voice.keep_low(False)
 
     def accept(self, _=""):
         if not offers:
-            raise No("I have nothing open to say yes to, sir.")
+            raise No("I have nothing open to say yes to.")
         offer = offers[-1]
         said = offer[1]() or ""  # when it can't be done now ("Docker isn't running"), it stays open
         offers[:] = [o for o in offers if o is not offer]
@@ -169,12 +171,12 @@ class Jarvis:
     def restart(self, _=""):
         """The same program anew, with the code as it is on the disk now; but only if that code loads."""
         if "update" in common.busy:
-            raise No("I'm in the middle of an update, sir. I'll restart when it's done, if you say it again.")
+            raise No("I'm in the middle of an update. I'll restart when it's done, if you say it again.")
         done = subprocess.run([sys.executable, "-c", "import jarvis"], cwd=ROOT, capture_output=True, text=True, timeout=90)
         if done.returncode:
             log(f"RESTART refused: {done.stderr.strip().splitlines()[-1][:200]}")
-            raise No("My new code has a mistake in it, sir, so I kept the old one running. It's in my log.")
-        self.say("Back in a moment, sir.")
+            raise No("My new code has a mistake in it, so I kept the old one running. It's in my log.")
+        self.say(line("restart"))
         if "build" in common.busy:
             common.write(build.GO_ON, "")
         if self.ears:
@@ -187,6 +189,7 @@ class Jarvis:
         self.silent = False
         if not text:
             return
+        text = common.no_sir(text)
         self._keep("Jarvis", text)
         print(f"JARVIS: {text}", flush=True)
         self._aloud(text)
@@ -211,7 +214,7 @@ class Jarvis:
             except Exception as problem:  # it is read in the thread of the voice: brought back here
                 broke.append(problem)
         lines = each()
-        first = [*itertools.islice(lines, 1)]  # waited for here, so that "One moment, sir." can still be said
+        first = [*itertools.islice(lines, 1)]  # waited for here, so that "One moment." can still be said
         lines = itertools.chain(first, lines)
         if first and self.voice and not self.hushed:
             self._aloud(lines)
@@ -236,7 +239,7 @@ class Jarvis:
         if self.mind.strict:
             return []
         self.silent = True
-        timers = [threading.Timer(self.settings["word_after"] * (1 if named else 2), word, [next(self.words)]), threading.Timer(11, word, ["Still on it, sir."])]
+        timers = [threading.Timer(self.settings["word_after"] * (1 if named else 2), word, [line("wait")]), threading.Timer(11, word, [line("still")])]
         for t in timers:
             t.daemon = True
             t.start()
@@ -267,7 +270,7 @@ class Jarvis:
 
     def _asked(self, question):
         like = []  # per answer that wasn't understood: did it sound like a yes?
-        for again in ("", "I didn't hear you, sir. Shall I?"):
+        for again in ("", AGAIN):
             self.say(again or question)
             if self.hushed:
                 return False
@@ -319,7 +322,7 @@ class Jarvis:
             _, text, self.sure = open_one  # he said yes, only too late
         self.unheard, self.order = None, text
         if away > 5 * 3600:
-            self.say(f"Good {'morning' if 4 < (hour := time.localtime().tm_hour) < 12 else 'afternoon' if hour < 18 else 'evening'}, sir.")
+            self.say(line("morning" if 4 < (hour := time.localtime().tm_hour) < 12 else "afternoon" if 11 < hour < 18 else "evening"))
         self.first = None
         timers, began = self._heard_you(named), time.time()
         try:
@@ -329,11 +332,11 @@ class Jarvis:
                 answer, self.mind.form["kind"] = "", "noise"
         except model.NoModel as why:
             log(f"NO MODEL: {why}")
-            answer = "My brain didn't start, sir. The reason is in my log."
+            answer = "My brain didn't start. The reason is in my log."
         except Exception as problem:
             traceback.print_exc()
             log(f"BROKEN sentence: {type(problem).__name__}: {str(problem)[:200]}")
-            answer = "Something went wrong in my head, sir. It's in my log."
+            answer = "Something went wrong in my head. It's in my log."
         finally:
             self.silent, self.sure, self.order = False, "", ""
             if open_one and not self.unheard and self.mind.form and self.mind.form["kind"] == "noise":
@@ -377,6 +380,8 @@ class Jarvis:
                 self.mind.said.append("(he said no)")
                 if then:
                     then()
+                if not answer:
+                    self.say(line("left"))  # a no got silence, and he couldn't know whether it was heard
             else:
                 offers.append((text, yes))
                 self.offered = time.time()
@@ -394,7 +399,7 @@ class Jarvis:
         except Exception as problem:
             traceback.print_exc()
             log(f"BROKEN offer: {type(problem).__name__}: {str(problem)[:200]}")
-            said, well = "Something went wrong there, sir. It's in my log.", False
+            said, well = "Something went wrong there. It's in my log.", False
         log(f"{'DONE' if well else 'NO'} after his yes to: {text[:80]}")
         return said
 
@@ -422,7 +427,7 @@ class Jarvis:
             if asleep:
                 log("AWAKE")
                 threading.Thread(target=model.remember, daemon=True).start()  # a game needed the memory
-                self.say("I'm back, sir.")
+                self.say(line(f"after_{asleep}"))
                 asleep = ""
             self.status.set("waiting")
             try:
@@ -484,6 +489,8 @@ class Jarvis:
                 text = self._go_on(text)
             if name.BYE.match(text):
                 self._keep("You", text)
+                if re.search(r"\bthank|\bcheers\b", text, re.I) and random.random() < MANNER["answers_thanks"]:  # now and then: to every one it would be the waiter again
+                    self.say(line("thanks"))
                 break
             if name.NOTHING.match(text) and not offers and not ((self.unheard or self.mind.unsure) and name.answer(text) in ("yes", "nod")):  # "uh", "okay": he goes on listening, without a thought
                 self._keep("You", text)
@@ -491,7 +498,7 @@ class Jarvis:
                     like.append(self.ears.like_yes())
                     log(f"ANSWER not understood: {text!r}, like a yes: {like[-1]}")
                     if len(like) == 1:
-                        self.say("I didn't hear you, sir. Shall I?")
+                        self.say(AGAIN)
                     elif like == [True, True]:
                         self.handle("yes", False)
             else:
@@ -561,10 +568,10 @@ def main():
     try:
         if not typing:
             threading.Thread(target=him._warm, daemon=True).start()
-        him.say("Ready when you are, sir.")
+        him.say(line("ready"))
         him.typed() if typing else him.heard()
     except (KeyboardInterrupt, EOFError):
-        print("\nGoodbye, sir.")
+        print("\nSee you.")
 
 
 if __name__ == "__main__":

@@ -60,6 +60,6 @@ def about(name):
         rows.append(f"## {title}\n{text[:min(EACH, left)]}")
         left -= len(rows[-1])
     if not rows:
-        raise No(f"I found nothing in {name} that says what it is for, sir.")
+        raise No(f"I found nothing in {name} that says what it is for.")
     # what he said comes second: "yes, look at the code" alone got him a talk about the file that was open (28 December)
-    return files._tell(f"{QUESTION.format(name=name)}\" He put it like this: \"{files.heard['text']}", f"The project {name}", "\n\n".join(rows)) or f"I can't make anything of {name}, sir."
+    return files._tell(f"{QUESTION.format(name=name)}\" He put it like this: \"{files.heard['text']}", f"The project {name}", "\n\n".join(rows)) or f"I can't make sense of {name}."

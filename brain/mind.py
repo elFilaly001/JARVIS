@@ -18,7 +18,7 @@ import time
 
 import yaml
 
-from body.common import BEFORE, listed, log, same_sound
+from body.common import BEFORE, MANNER, line as one_of, listed, log, no_sir, same_sound
 from voice import name as spoken
 
 from . import days, examples, known, llm, orders
@@ -68,11 +68,12 @@ What matters:
 CLAIM = re.compile(r"\bI(?:'ll| will|'ve| have| did| just)?(?: just| now| already| right away)? (?:open|clos|play|(?:re)?start|stopp?|skipp?|turn|mut|(?:un)?lock|remov|switch|updat|go(?=ing)|went|go to|delet|creat|add|sav|set|run|ran|paus|studi|learn|install)(?:ed|d|ied|ing|ning|ping|e)?\b", re.I)  # "I opened it", "I'll play it"
 NOTED = re.compile(r"^\W*(?:(?:duly|well|very well|of course|understood|certainly)\W+)*noted\b|\bI(?:'ve| have) (?:made a note|noted)\b|\bI(?:'ll| will) (?:\w+ )?(?:remember|keep .{1,40} in mind|make a note)\b", re.I)  # he forgets it as soon as the talk is over (30 December)
 # "I'll kill whatever holds those ports" was said, and nothing was done (27 December). Only what is no action may follow "I'll".
-PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|need|(?:have|take|give)(?! (?:(?:it|that|this|them) )?(?:a|an|another|one more) (?:\w+ )?(?:look|peek|glance|try|go|shot|check)\b)|bet|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
-TALK = """No form now: ANSWER him yourself, in words. It is spoken aloud: one to three short sentences, plain words, no lists, no markdown, no emoji. Dry, warm, a little like a butler; use contractions; never end with an offer to help. Answer only what he asked, and add nothing he did not ask for. Say nothing about this computer, his projects or what you did that is not in the text above. If you don't know, say so. Speech-to-text may have written a wrong word: answer what he most likely meant after the talk above."""
+PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|allow me to)(?: just| now| also| gladly| happily| then)* (?!(?:be|wait|tell|let|leave|keep|stay|stand|never|not|always|say|admit|need|(?:have|take|give)(?! (?:(?:it|that|this|them) )?(?:a|an|another|one more) (?:\w+ )?(?:look|peek|glance|try|go|shot|check)\b)|bet|guess|forgive|blame|judge|spare|explain|put (?:it|this|that)|try|pretend|know|think|assume|confess|grant|miss|live|manage|survive|see you|hear|listen)\b)\w+", re.I)
+# Who he is stands in manner.yaml and comes behind these two
+TALK = """No form now: ANSWER him yourself, in words. It is spoken aloud: one to three short sentences, plain words, no lists, no markdown, no emoji. Never end with an offer to help. First the right answer; wit may sit in your wording, never in an extra sentence, none with errors, losses or an annoyed listener. Answer only what he asked, and add nothing he did not ask for. Say nothing about this computer, his projects or what you did that is not in the text above. If you don't know, say so. Speech-to-text may have written a wrong word: answer what he most likely meant after the talk above."""
 
 
-CHAT = """No form now: he is chatting with you. Answer in words, spoken aloud: two to four short natural sentences, no lists, no markdown, no emoji. Dry, warm, a little like a butler. React to what he said, give your own view, and sometimes ask him something back. If you see a risk in what he plans, warn him once. Don't invent things about his computer or projects."""
+CHAT = """No form now: he is chatting with you. Answer in words, spoken aloud: two to four short natural sentences, no lists, no markdown, no emoji. React to what he said, give your own view, and sometimes ask him something back. Never end with an offer to help. If you see a risk in what he plans, warn him once. Don't invent things about his computer or projects."""
 
 
 # Only when he speaks of playlists: 28 December he was told there are no links for them.
@@ -97,6 +98,11 @@ ONLY_WORDS = "\n\nWrite only the words you say aloud to him: no form, no field n
 LOOK = " But when it asks about something of his that you can only know by looking, and what you would have to see does not stand above (his code, a file, a page, a terminal), write only the word LOOK."
 
 
+# "Discord is open, so you are free to chat. I will be here if you need me for anything else" (29 December): a waiter says that. Only behind a real answer, never the whole of it
+SERVES = re.compile(r"\blet me know if you(?:'d| would)? (?:need|want|like|have)\b|\b(?:if|when(?:ever)?|should) you need (?:me|anything|any help|help|a hand)\b|\banything else (?:I can|you(?:'d| would)? (?:need|like|want))\b|\bat your (?:service|disposal)\b"
+                    r"|\b(?:how|what) (?:else )?(?:can|may|could) I (?:help|assist|do for you)\b|\b(?:happy|glad|pleased|here|ready) to (?:help|assist|serve)\b|\bfeel free to (?:ask|reach|call)\b|\bas you wish\b|\bmy pleasure\b", re.I)
+
+
 _FORM = re.compile(r"\b(?:meant|kind|steps)\b\W{0,6}[:=]|^#+ *form\b", re.I | re.M)
 
 
@@ -108,7 +114,7 @@ def aloud(answer):
         if _FORM.search(answer):
             return ""
     answer = re.sub(r"^#+.*$|^\W*LOOK\W*$", " ", answer, flags=re.M)  # LOOK is a sign for the code: once it was spoken (30 December)
-    return " ".join(re.sub(r"[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}|^\s*(?:[-*•]|\d+\.)\s+", "", answer, flags=re.M).split())
+    return no_sir(" ".join(re.sub(r"[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}|^\s*(?:[-*•]|\d+\.)\s+", "", answer, flags=re.M).split()))
 
 
 def _run_of(text, size=4):
@@ -126,10 +132,10 @@ def inside(line, asked=""):
 
 
 OR_CANNOT = '. Does no action do just what he wants, then kind is "cannot"'  # without it he looked for a step until he had one: "install VLC" became the update of an app (30 December)
-NOT_LATER = "I can only do things right away, sir, not later. Tell me when it's time."
-NOT_SO = "That isn't the case, sir, so I left it."
-NOT_KNOWN = "I can't tell whether that is so, sir, so I left it."
-NOT_DONE = "I haven't done anything for that yet, sir. What should I do?"
+NOT_LATER = "I can only do things right away, not later. Tell me when it's time."
+NOT_SO = "That isn't the case, so I left it."
+NOT_KNOWN = "I can't tell whether that is so, so I left it."
+NOT_DONE = "I haven't done anything yet. What do you want me to do?"
 
 
 def _true(line, deeds):
@@ -144,7 +150,7 @@ def _true(line, deeds):
     return False
 
 
-def sentences(pieces, nothing="Very well, sir.", asked="", deeds=()):
+def sentences(pieces, nothing="Okay.", asked="", deeds=()):
     """An answer as whole sentences, as soon as each is written. What may not be spoken is left out: his form, his instructions, and "I did it" when nothing was done. `asked`: what he had said; deeds: what he did lately, when he is asked about that."""
     gave, claimed = 0, False
     for line in _lines(pieces):
@@ -152,6 +158,8 @@ def sentences(pieces, nothing="Very well, sir.", asked="", deeds=()):
             break  # and the model needn't write the rest
         if (CLAIM.search(line) or PROMISE.search(line) or NOTED.search(line)) and not _true(line, deeds):  # one by one: a sentence that may not be spoken doesn't take the others with it
             claimed = True
+        elif gave and SERVES.search(line):
+            continue
         elif line := aloud(line):
             gave += 1
             yield line
@@ -592,7 +600,7 @@ class Mind:
         steps, can_not = [s for s in steps if s not in twice], {s: q for s, q in zip(light, asked) if isinstance(q, tuple)}
         open_ = {s: q for s, q in zip(light, asked) if s not in twice and s not in can_not and (q or level[s[0]] == "ask") and s not in self.agreed}
         missed, left = {}, []  # step: did it fail? (else he said no); what was left because of one that failed
-        if open_ and not self._yes(len(open_) == 1 and next(iter(open_.values())) or f"Shall I {_orders(open_)}, sir?", steps, open_):
+        if open_ and not self._yes(len(open_) == 1 and next(iter(open_.values())) or f"Should I {_orders(open_)}?", steps, open_):
             if self.instead:
                 return False
             missed = dict.fromkeys(open_, False)  # no to these, and to no other
@@ -607,7 +615,7 @@ class Mind:
             if own or plans or question and n:  # "stop Docker and start it": what could not be done before may be possible now
                 question = self.hands.question(action, what)
                 if isinstance(question, str) and (own or question and step not in self.agreed or level[action] == "ask"):
-                    question = question or f"Shall I really {_order(action, what)}, sir?"
+                    question = question or f"Should I really {_order(action, what)}?"
                     if own and (bad := " ".join(w for a, x, w in done if missed.get((a, x)) and w)):  # he hears of it before he says yes: "VS Code has a file you haven't saved, sir. Shall I really turn the computer off?"
                         question, done[:] = f"{bad} {question}", [(a, x, "" if missed.get((a, x)) else w) for a, x, w in done]
                     if not self._yes(question, steps[n:], [step], own):
@@ -793,7 +801,7 @@ class Mind:
         if plain == "yes":  # just that, and not a new thought: 28 December he asked three times about Prisma Studio, because the steps came out a little different each time
             self.did = self.asked if self._run(self.asked, done) else []
         elif plain == "no":
-            answer, self.asks = "Very well, sir.", ""
+            answer, self.asks = one_of("left"), ""
         elif open_ and (left := self._other(text)):
             self.agreed = open_[2] & {left}
             self.did = [left] if self._run([left], done) else []
@@ -801,7 +809,7 @@ class Mind:
             if said == "yes":
                 self.did = [self.missed[:2]] if self._run([self.missed[:2]], done) else []
             else:
-                answer = "Very well, sir."
+                answer = one_of("left")
         elif steps := self.hands.direct(text):  # "knight to f3": the clock is running
             self._run(steps, done)
         elif long := self.hands.routine(text) or self.hands.routine(orders.short(text)):  # "movie time": he hears the sentence that stands behind it
@@ -816,9 +824,9 @@ class Mind:
             self.last = (text, self._before())
         self.open = self.open if self.instead else None
         if self.lost and not answer:
-            answer = "I couldn't make out your answer, sir, so I left it."
+            answer = "I couldn't make out your answer, so I left it."
         elif self.refused and not answer and not done:
-            answer = "Very well, sir."
+            answer = one_of("left")
         told = sorted(dict.fromkeys(w for _, _, w in done if w), key=lambda w: w.endswith("?"))  # what he asks comes last
         back = [told.pop()] if told and told[-1].endswith("?") else []
         answer = " ".join([*told, *filter(None, [answer])])
@@ -903,7 +911,7 @@ class Mind:
         return bool(re.search(r"\b(?:said|say|told)\b", text, re.I)) or all(sounds_like(a, w, before) for a, w in steps)
 
     def _unsure(self, steps, about):
-        self.unsure, self.unsure_at, self.unsure_said = steps, time.time(), f"Do you want me to {_orders(about)}, sir?"
+        self.unsure, self.unsure_at, self.unsure_said = steps, time.time(), f"Do you want me to {_orders(about)}?"
         self.asked_about = self._asks_about(steps, self.unsure_said)
         return self.unsure_said
 
@@ -968,7 +976,7 @@ class Mind:
                 got["wrong"] = False  # he answers, he doesn't correct: nothing to learn from the sentence before
                 if got["kind"] in ("noise", "unclear") and not done and not spoken.BUT.search(text):
                     if spoken.NO.search(text):
-                        return "Very well, sir."
+                        return one_of("left")
                     if spoken.YES.search(text):  # a yes with a word he heard wrongly
                         got.update(kind="order", steps=[{"do": a, "what": w} for a, w in self.open[0]])
             if self.strict and not done and (got["kind"] != "order" or tries):
@@ -983,7 +991,7 @@ class Mind:
                 got["kind"] = "question"
                 return "" if done else self._in_words(text, "question", more=CANNOT)
             if got["kind"] == "unclear" and not done:
-                return self._back(whole, got["ask"] if got["ask"].strip().endswith("?") else "What do you mean, sir?")
+                return self._back(whole, no_sir(got["ask"]) if got["ask"].strip().endswith("?") else "What do you mean?")
             if got["wrong"] and not got["steps"] and not done and not problem:
                 problem = "he corrects you, so he still wants it done: give the steps"
                 continue
@@ -994,7 +1002,7 @@ class Mind:
             steps, problem = self._checked(_as_he_sees_it(got["steps"]), done)
             self.words = self._own([*got["steps"], {"do": "", "what": "", "said": got.get("asks", "")}], text)
             if problem and (tries := tries + 1) > 1:
-                return self._back(whole, "I'm not sure what you mean, sir. Which one?")
+                return self._back(whole, "I'm not sure what you mean. Which one?")
             if problem:
                 problem += OR_CANNOT * bool(may)
                 continue
@@ -1017,11 +1025,11 @@ class Mind:
                 steps = [x for x in steps if x not in (self.open[2] or given) or sounds_like(*x, text)]
             again_said = bool(re.search(r"\b(?:said|meant|mean|told)\b", text, re.I)) and not re.search(r"\bnot\b|n't\b|\bnever\b", text, re.I) and all(sounds_like(*x, text) for x in steps)  # "No, I said the taxi project", when he was asked about just that one: a yes, said crossly
             if given and spoken.NO.search(text) and sorted(steps) == sorted(given) and not again_said:  # "no" and all of it the same: that can't be what he wants
-                return "Very well, sir."
+                return one_of("left")
             self.agreed = self.open[2] & set(steps) if self.open else set()  # "only the first one" is a yes to that one
             insists = steps == self.asked  # "yes", or "on the window in front": the same question once more leads nowhere
             if insists and not again_said and {"no", "nope", "not", "don"} & set(examples.plain(text).split()):
-                return "Very well, sir."
+                return one_of("left")
             if self.strict and not done and not (steps and all(self._surely(a, w, text) for a, w in steps)):
                 got["kind"] = "noise"
                 return ""
@@ -1039,7 +1047,7 @@ class Mind:
                 problem = f"you did exactly that just now ({', '.join(' '.join(s) for s in steps)}), and he is not content. Did he mean another one? If his words name just that once more, give the same steps again"
                 continue
             if again and not all(sounds_like(a, w, text) for a, w in steps):  # "No, I said open the garage" opened Taxi twice
-                return "I'm not sure what you mean, sir. Which one?"
+                return "I'm not sure what you mean. Which one?"
             went = self._run(steps, done)
             self.did = steps if went else []
             if got["wrong"] and self.last and not again:
@@ -1051,7 +1059,7 @@ class Mind:
             if got["wrong"]:
                 self.corrected = True  # it was about the sentence before: a second "no" is about that one too
             if not went:
-                return "" if done or self.instead or self.lost else "Very well, sir."
+                return "" if done or self.instead or self.lost else one_of("left")
             if not got["look"]:
                 return ""
         if done:
@@ -1066,7 +1074,7 @@ class Mind:
         if counted := days.told(text):
             messages[1]["content"] += f"\n\nCounted on the calendar, this is certain: {counted}."
         deeds = [d for row in re.findall(r"^Last done: (.+)$", messages[1]["content"], re.M) for d in row.split("; ")] if _DID.search(text) else []
-        messages[1]["content"] += "\n\n" + (CHAT if kind == "talk" else TALK) + YOU_DID * bool(deeds) + (PLAYLISTS if re.search(r"\bplay ?lists?\b", text, re.I) else "") + more
+        messages[1]["content"] += "\n\n" + (CHAT if kind == "talk" else TALK) + f" {MANNER['who']}" + f" {MANNER['humour']}" * (kind == "talk") + YOU_DID * bool(deeds) + (PLAYLISTS if re.search(r"\bplay ?lists?\b", text, re.I) else "") + more
         messages[1]["content"] += SEES * bool(re.search(r"\b(?:see|screen|cursor|camera)\b", " ".join([*self.said[-2:], text]), re.I))
         may_look = kind == "question" and again and not self.strict and SETTINGS["sure_enough"]
         messages[1]["content"] += LOOK * bool(may_look) + ONLY_WORDS * once_more
@@ -1077,7 +1085,7 @@ class Mind:
         if may_look and begins.strip().startswith("LOOK"):  # he was sure that he could answer, and sees now that he can't: "What is still missing in the controller?"
             pieces.close()
             return again("you wanted to answer this from your head, but you said yourself that you have to look first. Which action reads or looks at just that? A thing of his code he names (the login page, the navbar) is a file: file.read with its name", True)
-        nothing = "I can't do that, sir." if more == CANNOT else "I lost my words there, sir. Ask me once more?" if text.rstrip().endswith("?") else "Very well, sir."
+        nothing = "I can't do that." if more == CANNOT else "I lost my words there. Ask me again?" if text.rstrip().endswith("?") else one_of("okay")
         said = sentences(itertools.chain([begins], pieces), nothing, text, deeds)
         opening = next(said)
         if opening == nothing and not once_more:

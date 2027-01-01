@@ -15,14 +15,14 @@ def problems():
     """{what: what to say}"""
     found, disk = {}, shutil.disk_usage("/")
     if disk.free < disk.total * 0.07:
-        found["disk"] = f"The disk is nearly full, sir: {size(disk.free)} left. Ask me what takes the space."
+        found["disk"] = f"The disk is nearly full: {size(disk.free)} left. Ask me what takes the space."
     rows = dict(line.split(":", 1) for line in read("/proc/meminfo").splitlines())
     if (free := int(rows["MemAvailable"].split()[0]) * 1024) < 1_200_000_000:
-        found["memory"] = f"The memory is nearly full, sir: only {size(free)} left."
+        found["memory"] = f"The memory is nearly full: only {size(free)} left."
     if (cpu := _heat("k10temp", "coretemp") or 0) >= 92:
-        found["processor"] = f"The processor is at {cpu} degrees, sir. That's too hot."
+        found["processor"] = f"The processor is at {cpu} degrees. That's too hot."
     if (gpu := _heat("amdgpu") or 0) >= 95:
-        found["card"] = f"The graphics card is at {gpu} degrees, sir. That's too hot."
+        found["card"] = f"The graphics card is at {gpu} degrees. That's too hot."
     return found
 
 

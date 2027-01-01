@@ -28,9 +28,11 @@ from brain import mind  # noqa: E402
 from workshop import model  # noqa: E402
 
 clock._FILE = os.path.join(tempfile.mkdtemp(prefix="jarvis-test-"), "reminders.json")  # never his own
+PICK, common._pick = common._pick, lambda key, rows: rows[0]  # of his own short lines always the first: two runs must give the model the same talk
+common.MANNER['answers_thanks'] = 0  # that one is left to chance
 clock._TIMERS = clock._FILE + ".timers"
 WINDOWS = {"chrome": "Chrome: New Tab", "code": "vscode: mailer.ts, project Dor", "taxi": "vscode: app.ts, project Taxi", "spotify": "spotify", "claude": "claude", "steam": "steam", "discord": "discord"}
-SAYS = {"endpoint.test": "200 in 21 milliseconds. Three tickets came back, two of them are waiting.", "flaws.find": "I found 3 flaws in Dor, 1 of them serious. The first: a ticket of another shop can be read.", "focus.is": "No, sir, focus mode is off.", "terminal.error": "The back end can't reach the database: the column prefix does not exist, in queues.service.ts line 42.", "pc.health": "The processor is at 57 degrees and 17 percent busy, the graphics card at 49.", "remind.list": "You have no reminders.", "music.now": "Draganov - Lonely Days (paused)", "project.list": "Your projects are: 3totem, AJFL-Portfolio, Dor, Taxi, test-project, time.",
+SAYS = {"endpoint.test": "200 in 21 milliseconds. Three tickets came back, two of them are waiting.", "flaws.find": "I found 3 flaws in Dor, 1 of them serious. The first: a ticket of another shop can be read.", "focus.is": "No, focus mode is off.", "terminal.error": "The back end can't reach the database: the column prefix does not exist, in queues.service.ts line 42.", "pc.health": "The processor is at 57 degrees and 17 percent busy, the graphics card at 49.", "remind.list": "You have no reminders.", "music.now": "Draganov - Lonely Days (paused)", "project.list": "Your projects are: 3totem, AJFL-Portfolio, Dor, Taxi, test-project, time.",
         "news.list": "One: Opus 5.6 is out. Two: a new version of React. Three: Half-Life 3 rumours.", "terminal.count": "VS Code has 4 terminals.", "file.explain": "It waits a moment before doing something.", "file.read": "Line 12 uses a name that is not defined.",
         "docker.status": "Docker is not running.", "chrome.profile": "Your Chrome profiles are: Home and Work.", "chess.review": "You lost with white. Your worst move was move 23.", "pc.disk": "Your home folder takes 312 gigabytes, most of it in Games."}
 CODE = {"controller": "vscode: tickets.controller.ts, project Dor"}

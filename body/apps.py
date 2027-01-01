@@ -19,7 +19,7 @@ def _chrome(*what):
     launch(*shlex.split(APPS["chrome"]["open"]), *what)
     until(lambda: any(map(new, windows.every())), 4 if before else 15, 0.2)
     if not ((now := windows.front()) and new(now)) and not windows.bring(new) and not mine(windows.front()) and not windows.bring(mine):
-        raise No("Chrome didn't come to the front, sir.")
+        raise No("Chrome didn't come to the front.")
 
 
 _closed = {}  # {app: when he closed it}
@@ -37,7 +37,7 @@ def open_app(name):
 def _came(name):
     """Looks whether its window came. In the background: most take a second or two, Steam half a minute."""
     if not until(lambda: any(windows.is_app(w, name) for w in windows.every()), 60, 1):
-        later(f"No window of {SETTINGS['say'].get(name, name)} has come yet, sir.")
+        later(f"No window of {SETTINGS['say'].get(name, name)} has come yet.")
 
 
 @does("window.new")
@@ -45,12 +45,12 @@ def new_window(name):
     """One more window, also when the app is open already. Done is only when it is there."""
     called = SETTINGS["say"].get(name, name)
     if not (new := APPS[name].get("new")):
-        raise No(f"{called[0].upper()}{called[1:]} has only one window, sir.")
+        raise No(f"{called[0].upper()}{called[1:]} has only one window.")
     count = lambda: sum(windows.is_app(w, name) for w in windows.every())
     before = count()
     launch(*shlex.split(new))
     if not until(lambda: count() > before, 12, 0.3):
-        raise No(f"No new window of {called} came, sir.")
+        raise No(f"No new window of {called} came.")
     return ""
 
 
@@ -58,21 +58,21 @@ def new_window(name):
 def close_app(name):
     row = APPS[name]
     if not row.get("close"):
-        raise No("I don't close the terminal, sir. I may be running in it.")
+        raise No("I won't close the terminal. I may be living in it.")
     if row.get("tray"):
         if not any(windows.is_app(w, name) for w in windows.every()):
-            raise No(f"{SETTINGS['say'].get(name, name)} has no window open, sir.")
+            raise No(f"{SETTINGS['say'].get(name, name)} has no window open.")
         return windows.close(name)
     if name == "vscode":  # its terminals go with it: that is no project that fell over
         vscode.ended["at"] = time.time()
     parts = shlex.split(row["close"])
     worked, _ = run(*parts)
     if not worked and time.time() - _closed.get(name, 0) < 60:
-        return "It's closed already, sir."  # he said it twice because it took a while
+        return "It's closed already."  # he said it twice because it took a while
     if not worked:
-        raise No(f"{SETTINGS['say'].get(name, name)} wasn't running, sir.")
+        raise No(f"{SETTINGS['say'].get(name, name)} wasn't running.")
     if not until(lambda: not any(windows.is_app(w, name) for w in windows.every()), 5, 0.2):
-        raise No(f"{SETTINGS['say'].get(name, name)} is still open, sir. It may be asking about something unsaved.")
+        raise No(f"{SETTINGS['say'].get(name, name)} is still open. It may be asking about something unsaved.")
     _closed[name] = time.time()
     return ""
 
@@ -87,7 +87,7 @@ def open_site(name):
 @does("search")
 def search(what):
     if not what:
-        raise No("What should I search for, sir?")
+        raise No("What should I search for?")
     _chrome("https://www.google.com/search?q=" + urllib.parse.quote_plus(what[:200]))
     return ""
 
@@ -114,7 +114,7 @@ def shows(window, name):
 def _chrome_front():
     now = windows.front()
     if not windows.is_app(now, "chrome") and not (now := windows.bring(lambda w: windows.is_app(w, "chrome"))):
-        raise No("Chrome isn't open, sir.")
+        raise No("Chrome isn't open.")
     return now
 
 
@@ -127,7 +127,7 @@ def _step(key, before, seconds=0.6):
             break
         time.sleep(0.02)
     if not windows.is_app(now, "chrome"):
-        raise No("Another window came to the front, sir.")
+        raise No("Another window came to the front.")
     return now["title"]
 
 
@@ -151,23 +151,23 @@ def _go(what):
             return
         if walk(lambda title: flat(what) in flat(_END.sub("", title))):
             return
-        raise No(f"I found no tab with {what} in its title, sir.")
+        raise No(f"I found no tab with {what} in its title.")
     title = _chrome_front()["title"]
     n = 9 if n in (-1, 9) else n
     if not 1 <= (n or 0) <= 9:
-        raise No("I can go to tab one to eight, or the last one, sir.")
+        raise No("I can go to tab one to eight, or the last one.")
     first = _step("tab_9" if n == 9 else "tab_1", title)
     if n in (1, 9):
         return
     time.sleep(0.15)
     if _step(f"tab_{n}", first) == first:
-        raise No(f"I can't find a tab {n} for certain, sir.")
+        raise No(f"I can't find a tab {n} for certain.")
 
 
 @does("tab.goto")
 def goto_tab(what):
     if not what:
-        raise No("Which tab, sir?")
+        raise No("Which tab?")
     with keys.keyboard():
         _go(what)
     return ""
@@ -204,9 +204,9 @@ def _plain_key(key, nothing):
     return do
 
 
-does("tab.next")(_plain_key("next_tab", "I see no other tab, sir, or it has the same name."))
-does("tab.previous")(_plain_key("previous_tab", "I see no other tab, sir, or it has the same name."))
-does("tab.reopen")(_plain_key("reopen_tab", "No tab came back, sir."))
+does("tab.next")(_plain_key("next_tab", "I see no other tab, or it has the same name."))
+does("tab.previous")(_plain_key("previous_tab", "I see no other tab, or it has the same name."))
+does("tab.reopen")(_plain_key("reopen_tab", "No tab came back."))
 
 
 @does("chrome.profile")
@@ -215,13 +215,13 @@ def profile(what):
     known = read_json(f"{HOME}/.config/google-chrome/Local State", {}).get("profile", {}).get("info_cache", {})
     rows = sorted(((d, str(v.get("name") or d)) for d, v in known.items()), key=lambda r: (r[0] == "Default", r[0]))
     if not rows:
-        raise No("I can't read the profiles of Chrome, sir.")
+        raise No("I can't read the profiles of Chrome.")
     if not what:
-        return f"You have {len(rows)} profiles, sir: {listed(n for _, n in rows)}."
+        return f"You have {len(rows)} profiles: {listed(n for _, n in rows)}."
     hit = next((r for r in rows if flat(what) in flat(r[1])), None)
     if not hit and (n := number(what)) and -1 <= n <= len(rows):
         hit = rows[n - 1 if n > 0 else -1]
     if not hit:
-        raise No(f"There is no profile {what}, sir. You have {listed(n for _, n in rows)}.")
+        raise No(f"There is no profile {what}. You have {listed(n for _, n in rows)}.")
     _chrome(f"--profile-directory={hit[0]}", "chrome://newtab")
     return ""

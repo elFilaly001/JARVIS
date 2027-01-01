@@ -60,11 +60,11 @@ def routes_of(back):
     """What api_routes.cjs reads out of its controllers, each with the folder of the back end."""
     lib = f"{back}/node_modules/typescript"
     if not os.path.isdir(lib):
-        raise No(f"The packages of {os.path.basename(back)} aren't installed, sir, so I can't read its endpoints.")
+        raise No(f"The packages of {os.path.basename(back)} aren't installed, so I can't read its endpoints.")
     try:
         got = json.loads(subprocess.run(["node", f"{HERE}/api_routes.cjs", lib, back], capture_output=True, text=True, timeout=60).stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
-        raise No(f"I couldn't read the controllers of {os.path.basename(back)}, sir.") from None
+        raise No(f"I couldn't read the controllers of {os.path.basename(back)}.") from None
     return [{**r, "folder": back, "guards": got["guards"]} for r in got["routes"]]
 
 
@@ -83,7 +83,7 @@ def _project(said):
     on = [(p, there) for p in projects.running() if any(map(_port, there := backs(folders()[p])))]
     if len(on) == 1:
         return on[0]
-    raise No("Of which project, sir?" if on or not (named or here) else f"I see no NestJS back end in {(named or [here])[0]}, sir.")
+    raise No("Of which project?" if on or not (named or here) else f"I see no NestJS back end in {(named or [here])[0]}.")
 
 
 def _selected(routes):
@@ -121,7 +121,7 @@ def _which(routes, said):
         told += f"\n\nTESTED LAST: {n}" + ("" if fresh() else f" ({(time.time() - last['at']) / 60:.0f} minutes ago: so not for a plain \"test this\")")
     got = llm.form([{"role": "system", "content": _PICK}, {"role": "user", "content": f"{told}\n\nHe says: \"{said}\""}], _WHICH, 200)
     if not 1 <= got["number"] <= len(routes):
-        raise No("Which endpoint, sir? Select its function in the controller, or tell me what it does.")
+        raise No("Which endpoint? Select its function in the controller, or tell me what it does.")
     return routes[got["number"] - 1]
 
 
@@ -130,7 +130,7 @@ def _call(route, path, query, body):
     """One request to his own back end. Nothing is followed anywhere else."""
     port = _port(route["folder"])
     if not port:
-        raise No("The back end isn't running, sir.")
+        raise No("The back end isn't running.")
     session, data = _sessions.setdefault(route["folder"], {"cookies": {}, "bearer": ""}), None if body is None else json.dumps(body).encode()
     head = {"Accept": "application/json", "Accept-Language": "en", **({"Content-Type": "application/json"} if data is not None else {}), **({"Authorization": f"Bearer {session['bearer']}"} if session["bearer"] else {}),
             **({"Cookie": "; ".join(f"{k}={v}" for k, v in session["cookies"].items())} if session["cookies"] else {})}
@@ -140,9 +140,9 @@ def _call(route, path, query, body):
         answer = line.getresponse()
         raw = answer.read(3_000_000)
     except TimeoutError:
-        raise No("The endpoint didn't answer within twenty seconds, sir.") from None
+        raise No("The endpoint didn't answer within twenty seconds.") from None
     except (OSError, http.client.HTTPException):
-        raise No("The back end closed the line before it answered, sir. Its terminal may say why.") from None
+        raise No("The back end closed the line before it answered. Its terminal may say why.") from None
     finally:
         line.close()
     for cookie in answer.headers.get_all("Set-Cookie") or ():
@@ -274,7 +274,7 @@ def _thought(name, routes, route, said, refused=None):
     for _ in range(LOOKS):
         step = llm.form([{"role": "system", "content": _FILL}, {"role": "user", "content": "\n\n".join([*begin, *(["LOOKED UP UNTIL NOW\n" + "\n".join(told)] if told else []), f"He says: \"{said}\"", *(["THESE STEPS OF YOURS WERE REFUSED, don't take them again\n" + "\n".join(problems)] if problems else [])])}], _STEP, 900)
         if step["do"] == "stop":
-            raise No(step["say"].strip() or "I found nothing real to test that with, sir.")
+            raise No(step["say"].strip() or "I found nothing real to test that with.")
         to = route if step["do"] == "send" else routes[step["number"] - 1] if 1 <= step["number"] <= len(routes) else None
         if not to or step["do"] == "look" and to["verb"] != "GET":
             problems.append(f"{step['do']} {step['number']}: to look something up, only the GET endpoints of the list can be called")
@@ -291,7 +291,7 @@ def _thought(name, routes, route, said, refused=None):
             return {**ask, "body": _mails(ask["body"], mine), "effect": step["effect"].strip(), "careful": step["careful"], "wrong": step["wrong"], "known": known}
         answer = _sent(name, routes, ask, said)
         if answer.get("why"):
-            raise No(f"I can't look up what it needs, sir: {answer['why']}.")
+            raise No(f"I can't look up what it needs: {answer['why']}.")
         at = f"{to['verb']} {answer['address']}"
         if any(t.startswith(at + " answered") for t in told):
             problems.append(f"{at}: looked up already, its answer stands above")
@@ -300,7 +300,7 @@ def _thought(name, routes, route, said, refused=None):
         if answer["status"] < 300:
             _seen.setdefault(route["folder"], []).append((time.time(), at, answer["got"]))
         told.append(f"{at} answered: {answer['status']} {_written(answer['got'])}")
-    raise No("I couldn't find everything that endpoint needs, sir. Tell me which record to take.")
+    raise No("I couldn't find everything that endpoint needs. Tell me which record to take.")
 
 
 # ---- the action ----
@@ -320,10 +320,10 @@ def ask_test(what):
     said = files.heard["text"] or what
     name, there = _project(f"{what} {said}")
     if not (up := [b for b in there if _port(b)]):
-        raise No(f"The back end of {name} isn't running, sir.")
+        raise No(f"The back end of {name} isn't running.")
     routes = [r for b in up for r in routes_of(b)]
     if not routes:
-        raise No(f"I found no endpoints in {name}, sir.")
+        raise No(f"I found no endpoints in {name}.")
     said = said if flat(what) in flat(said) else f"{said} ({what})"
     route = _which(routes, said)
     _plan.update(_thought(name, routes, route, said), what=what, at=time.time(), name=name, routes=routes, said=said)
@@ -332,16 +332,16 @@ def ask_test(what):
         return ""  # it only reads (also a POST that says who is logged in), or he wants to see it refused
     if route["verb"] == "DELETE":
         called = next((n for v in _plan["path"].values() if (n := _named(v, _plan["known"]))), "") or f"the record {' '.join(map(str, _plan['path'].values()))[-6:]}".strip()
-        return f"This deletes {called} from {name}, sir. Shall I?"
+        return f"This deletes {called} from {name}. Should I?"
     if time.time() - _agreed.get(tuple(route[k] for k in _KEY), 0) < KEEP and not _plan["careful"]:
         return ""  # he said yes to this one a moment ago
-    return f"{_plan['effect'].rstrip('.') or 'It changes something in ' + name}. Shall I send it, sir?"
+    return f"{_plan['effect'].rstrip('.') or 'It changes something in ' + name}. Should I send it?"
 
 
 @does("endpoint.test")
 def test(what):
     if _plan.get("what") != what or time.time() - _plan["at"] > KEEP:
-        raise No("Say once more what I should test, sir.")
+        raise No("Say once more what I should test.")
     plan = dict(_plan)
     _plan.clear()
     route, name = plan["route"], plan["name"]
@@ -375,16 +375,17 @@ def _time(ms):
 def _told(plan, answer):
     route = plan["route"]
     bad = answer["status"] >= 400 and not plan["wrong"]
-    text = (f"THE CALL\n{route['verb']} {answer['address']}, body {_written(plan['body'], 1200)}\n\nIT ANSWERED {answer['status']}\n{_written(answer['got'], 6000)}" + (f"\n({answer['why']})" if answer.get("why") else "")
+    no_ids = lambda written: re.sub(r"\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\bc(?=\w*\d)[a-z0-9]{24}\b", "(an id)", written)  # told not to, he still read one aloud: "e five0 d five9 b five558" (29 December)
+    text = (f"THE CALL\n{route['verb']} {answer['address']}, body {_written(plan['body'], 1200)}\n\nIT ANSWERED {answer['status']}\n{no_ids(_written(answer['got'], 6000))}" + (f"\n({answer['why']})" if answer.get("why") else "")
             + (f"\n\nITS CODE, {os.path.basename(route['file'])}, line {route['line']}\n{route['code']}\n\n{files.mask('x.ts', route['behind'])}" if bad else ""))
     if bad:
         faults._last.update(at=time.time(), text=text, place=(route["file"], route["line"]))  # "why?" and "show me" go on from here
     elif (faults._last["place"] or ("",))[0] == route["file"]:
         faults._last.update(text="", place=None)
     if answer.get("why"):
-        return f"{answer['status']}, sir: {answer['why']}."
+        return f"{answer['status']}: {answer['why']}."
     if answer["got"] in (None, "") and not bad:
-        return f"{answer['status']} in {_time(answer['ms'])}, sir, with an empty answer."
+        return f"{answer['status']} in {_time(answer['ms'])}, with an empty answer."
     asked = "why it was refused, or what went wrong in the code" if bad else "what came back, in one sentence: how many there are, or what it is now"
     old = " The file isn't saved yet, so that was the version before." if vscode.shown() == (os.path.basename(route["file"]), True) else ""
     said = files.say(text, f"{plan['said']} (The number {answer['status']} is said already. Now say {asked}; what he asks about the answer comes first. No ids.)")
@@ -395,7 +396,7 @@ def _told(plan, answer):
 def again(order):
     """"Send again" in the window, with the body he changed there: his own click, so nothing is asked."""
     if "route" not in last or order.get("address") != last["address"]:
-        raise No("That one is too long ago, sir.")
+        raise No("That one is too long ago.")
     try:
         body = json.loads(order["body"]) if order.get("body", "").strip() else None
     except ValueError as problem:

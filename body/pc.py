@@ -9,7 +9,7 @@ import time
 
 from . import updates
 from . import files
-from .common import HOME, No, asks, busy, does, later, listed, log, read, run, size
+from .common import HOME, No, asks, busy, does, line, later, listed, log, read, run, size
 
 _POWER, _CALLED = {"sleep": "suspend", "restart": "reboot", "shutdown": "poweroff"}, {"sleep": "go to sleep", "restart": "restart", "shutdown": "shut down"}
 _NAMES = {"code": "VS Code", "claude-desktop": "Claude", "llama-server": "my own model", "ollama": "Ollama", "steamwebhelper": "Steam", "cosmic-comp": "the desktop", "chrome": "Chrome", "node": "Node", "java": "Java"}
@@ -19,19 +19,19 @@ _NAMES = {"code": "VS Code", "claude-desktop": "Claude", "llama-server": "my own
 def lock(_=""):
     session = run("loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value")[1]
     if not session.isalnum() or not run("loginctl", "lock-session", session)[0]:
-        raise No("I couldn't lock the screen, sir.")
+        raise No("I couldn't lock the screen.")
     return ""
 
 
 def _power(what):
     if updates.running():
-        raise No("An update is still running, sir. Stopping now could break the system.")
+        raise No("An update is still running. Stopping now could break the system.")
 
 
-def _question(what, says):
+def _question(what, loses, does_):
     def ask(_=""):
         _power(what)
-        return f"{says}{f' I am still {listed(busy.values())}, and that stops.' if busy else ''} Shall I, sir?"
+        return f"{loses}{f'I am still {listed(busy.values())}, that stops too. ' if busy else ''}Should I {does_}?"  # what it costs first, and what he says yes to last
     return ask
 
 
@@ -45,14 +45,15 @@ def _switch(what):
             if not worked:
                 log(f"POWER {what} refused: {why[:200]}")
                 if "timed out" not in why:  # that one is only slow
-                    later(f"The computer didn't {_CALLED[what]}, sir.{' Another program holds it back.' if 'inhibit' in why.lower() else ' The reason is in my log.'}")  # he had said "Shutting down, sir."
+                    later(f"The computer didn't {_CALLED[what]}.{' Another program holds it back.' if 'inhibit' in why.lower() else ' The reason is in my log.'}")  # he had said "Shutting down, sir."
         threading.Thread(target=later_, daemon=True).start()
-        return {"sleep": "Good night, sir.", "restart": "Restarting the computer, sir.", "shutdown": "Shutting down, sir."}[what]
+        return line(f"pc_{what}")
     return go
 
 
-for _what, _says in (("sleep", "I'll put the computer to sleep now."), ("restart", "I'll restart the computer now. Every app closes, and unsaved work is lost."), ("shutdown", "I'll shut down the computer now. Every app closes, and unsaved work is lost.")):
-    asks(f"pc.{_what}")(_question(_what, _says))
+_LOST = "Every app closes, saved or not. "
+for _what, _loses, _does in (("sleep", "", "put the computer to sleep"), ("restart", _LOST, "restart the computer"), ("shutdown", _LOST, "shut down the computer")):
+    asks(f"pc.{_what}")(_question(_what, _loses, _does))
     does(f"pc.{_what}")(_switch(_what))
 
 
@@ -61,16 +62,16 @@ def ask_trash(_=""):
     folder = f"{HOME}/.local/share/Trash/files"
     n = len(os.listdir(folder)) if os.path.isdir(folder) else 0
     if not n:
-        raise No("The trash is empty already, sir.")
+        raise No("The trash is empty already.")
     kb = run("du", "-sk", folder, seconds=30)[1].split()
-    return f"The trash holds {n} item{'s' * (n > 1)}{f', {size(int(kb[0]) * 1024)}' if kb and kb[0].isdigit() else ''}. Emptying it can't be undone. Shall I, sir?"
+    return f"The trash holds {n} item{'s' * (n > 1)}{f', {size(int(kb[0]) * 1024)}' if kb and kb[0].isdigit() else ''}. Emptying it deletes them for good. Should I empty it?"
 
 
 @does("pc.trash")
 def trash(_=""):
     if not run("gio", "trash", "--empty", seconds=120)[0]:
-        raise No("I couldn't empty the trash, sir.")
-    return "The trash is empty, sir."
+        raise No("I couldn't empty the trash.")
+    return line("trash")
 
 
 # ---- how it does ----
@@ -130,4 +131,4 @@ def health(_=""):
     if top and re.search(r"slow|busy|why|what.s using|who|heavy", asked):
         said.append(f"the busiest is {listed(f'{n} with {p} percent' for n, p in top)}")
     text = listed(said)
-    return f"{text[0].upper()}{text[1:]}, sir." + (" The disk is nearly full." if disk.free < disk.total / 10 else "")
+    return f"{text[0].upper()}{text[1:]}." + (" The disk is nearly full." if disk.free < disk.total / 10 else "")

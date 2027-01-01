@@ -28,7 +28,7 @@ from .cage import SETTINGS
 _lock = threading.RLock()
 
 FILE, PLAN = f"{STATE}/curious.json", f"{STATE}/learn-plan.json"
-_NO_IDEA = re.compile(r"\bI(?: do not|'m not| don't| can't| am not) (?:really )?(?:know|sure|tell|find|have (?:any|that|notes))\b", re.I)
+_NO_IDEA = re.compile(r"\bI(?: do not|'m not| don't| can't| am not) (?:really )?(?:know|sure|tell|find|have (?:any|that|notes))\b|\bno (?:idea|clue)\b|\bbeats me\b|\bthe foggiest\b", re.I)
 _PRIVATE = re.compile(r"password|token|secret|\bkey\b|\b\d{6,}\b", re.I)
 _USED = {"next": "nextjs", "react": "react", "@nestjs/core": "nestjs", "prisma": "prisma", "tailwindcss": "tailwind", "typescript": "typescript", "expo": "expo", "react-native": "react-native", "mongoose": "mongoose", "mongodb": "mongodb", "@nestjs/mongoose": "mongodb", "pg": "postgres"}
 
@@ -181,7 +181,7 @@ def _offer():
         return
     with _changed() as kept:
         subject = kept["offers"].pop(0)
-    later(f"You asked me about {subject} and I had no answer, sir. Shall I read its docs on GitHub?", lambda: learn.begin(subject))
+    later(f"You asked me about {subject} and I had no answer. Should I read its docs on GitHub?", lambda: learn.begin(subject))
 
 
 def _saying(subject):
@@ -221,7 +221,7 @@ def _planned():
     except (No, *learn.BROKE) as problem:  # a game took the card, or no internet: nothing you need to hear
         log(f"ALONE broke off {tag}: {str(problem)[:150]}")
         if tries >= 3:
-            _tell(f"I tried three times to learn {learn.called(row)}, sir, and it broke off each time. So I took it out of my plan.")
+            _tell(f"I tried three times to learn {learn.called(row)}, and it broke off each time. So I took it out of my plan.")
         return True
     if said.startswith("I've stopped"):
         back()
@@ -367,9 +367,9 @@ def learned(_=""):
     now = [busy[n] for n in ("learn", "alone") if n in busy]
     plan = [r for r in read_json(PLAN, []) if not any(learn.called(r) in saying for saying in now)]
     nxt = f"{learn.called(plan[0])}, and {len(plan) - 1} more in my plan" if len(plan) > 1 else learn.called(plan[0]) if plan else "" if now else next_subject().replace("-", " ")
-    told = [f"I'm {listed(now)}, sir."] if now else []
+    told = [f"I'm {listed(now)}."] if now else []
     told.append(news())
-    told.append("I haven't kept a lesson yet, sir." if not names else f"I've studied {listed(names)}, sir." if len(names) < 4 else f"I've studied {len(names)} subjects, sir, the last ones were {listed(names[-3:])}.")
+    told.append("I haven't kept a lesson yet." if not names else f"I've studied {listed(names)}." if len(names) < 4 else f"I've studied {len(names)} subjects, the last ones were {listed(names[-3:])}.")
     told.append(f"Next, when it's quiet: {nxt}." if nxt and SETTINGS["learn_alone"] else "")
     _offer()
     return " ".join(filter(None, told))

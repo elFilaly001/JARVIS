@@ -31,7 +31,7 @@ def _measure():
             if kb.isdigit():
                 sizes[path] = int(kb) * 1024
     if not sizes:
-        raise No("I couldn't measure the disk, sir.")
+        raise No("I couldn't measure the disk.")
     _seen.update(at=time.time(), sizes=sizes)
 
 
@@ -50,7 +50,7 @@ def _whole():
     top = sorted(rows, reverse=True)[:5]
     disk = shutil.disk_usage("/")
     first = _inside(f"{_SHARE}/Steam/steamapps/common")[:1] if top and top[0][1] == f"{_SHARE}/Steam" else _inside(top[0][1])[:1] if top else []
-    return f"{size(disk.used)} of {size(disk.total)} are used, sir. The most: {_say(top)}." + (f" In the first one, {_name(first[0][1])} alone takes {size(first[0][0])}." if first else "")
+    return f"{size(disk.used)} of {size(disk.total)} are used. The most: {_say(top)}." + (f" In the first one, {_name(first[0][1])} alone takes {size(first[0][0])}." if first else "")
 
 
 def _find(what):
@@ -76,13 +76,13 @@ def _answer(what, asked):
     if re.search(r"\b(?:delete|clean|remove|free up|make (?:some )?(?:room|space)|get rid|can go|safe)\b", asked):
         rows = [(n, p) for p in _MAY_GO if (n := _seen["sizes"].get(p, 0)) > 500_000_000]
         big = [(n, p) for n, p in _inside(f"{_SHARE}/Steam/steamapps/common")[:2]]
-        return ("Nothing big can simply go, sir." if not rows else f"These can go without harm, sir: {listed(f'{_name(p)} with {size(n)}' for n, p in sorted(rows, reverse=True))}." + (" The trash I can empty when you say so." if any(p.endswith("Trash") for _, p in rows) else "")) + (f" And a game you don't play any more: {_say(big)}." if big else "")
+        return ("I see nothing big you could just throw out." if not rows else f"These can go without harm: {listed(f'{_name(p)} with {size(n)}' for n, p in sorted(rows, reverse=True))}." + (" I can empty the trash if you say so." if any(p.endswith("Trash") for _, p in rows) else "")) + (f" And a game you don't play any more: {_say(big)}." if big else "")
     if not what:
         return _whole()
     if not (path := _find(what)):
-        raise No(f"I see nothing big called {what}, sir. I only count what is over a hundred megabytes.")
+        raise No(f"I see nothing big called {what}. I only count what is over a hundred megabytes.")
     rows = _inside(path)[:4]
-    return f"{_name(path)[:1].upper()}{_name(path)[1:]} {'take' if _name(path).endswith('s') and path in _CALLED else 'takes'} {size(_seen['sizes'][path])}, sir" + (f". The most: {_say(rows)}." if rows else ", in many small files." if os.path.isdir(path) else ".")
+    return f"{_name(path)[:1].upper()}{_name(path)[1:]} {'take' if _name(path).endswith('s') and path in _CALLED else 'takes'} {size(_seen['sizes'][path])}" + (f". The most: {_say(rows)}." if rows else ", in many small files." if os.path.isdir(path) else ".")
 
 
 @does("pc.disk")
@@ -98,4 +98,4 @@ def disk(what):
         except No as why:
             return str(why)
     behind("disk", "measuring the disk", work)
-    return "I'm measuring it, sir. That takes a minute."
+    return "I'm measuring it. That takes a minute."

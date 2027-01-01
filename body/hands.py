@@ -6,7 +6,7 @@ import re
 import time
 
 from . import about, apps, chessgames, chessmove, chessplay, click, clock, day, disk, endpoints, faults, files, flaws, focus, look, memory, music, news, papers, pc, phone, playlists, projects, routines, steam, updates, vscode, windows  # noqa: F401  (each brings its own actions)
-from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, offers
+from .common import DO, NAMES, No, QUESTION, SETTINGS, busy, log, making, no_sir, offers
 from .common import projects as project_folders
 
 _QUIET = {"memory.keep", "memory.forget", "remind.set", "search", "music.search", "file.edit", "screen.look", "routine.keep", "endpoint.test"}  # what stands in "what" is his own business
@@ -63,13 +63,13 @@ class Hands:
     def question(self, action, what):
         """A better question than the general one ("" = none), or (False, why it can't be done anyway)."""
         try:
-            return QUESTION[action](what) if action in QUESTION else ""
+            return no_sir(QUESTION[action](what) or "") if action in QUESTION else ""
         except No as why:
             log(f"NO {action}: {why}" if action not in _QUIET else f"NO {action}")
             return False, str(why)
         except Exception as problem:
             log(f"BROKEN question {action}: {type(problem).__name__}: {str(problem)[:200]}")
-            return False, "Something went wrong there, sir. It's in my log."
+            return False, "Something went wrong there. It's in my log."
 
     def heard(self, text):
         if _READ_IT.fullmatch(text) and time.time() - self.question_at[0] < 120:  # "What is missing in the controller?" "I'd have to read it." "Yeah, read it.": the question is still the question
@@ -141,15 +141,15 @@ class Hands:
         shown, began = "" if action in _QUIET else what, time.time()
         if action not in DO:
             log(f"MISSING {action}")
-            return False, "I can't do that yet, sir."
+            return False, "I can't do that yet."
         try:
-            said, well = DO[action](what) or "", True
+            said, well = no_sir(DO[action](what) or ""), True
         except No as why:
             said, well = str(why), False
         except Exception as problem:
             log(f"BROKEN {action} {shown}: {type(problem).__name__}: {str(problem)[:200]}")
             self.recent = [*self.recent, (time.time(), action, shown, False)][-10:]  # else he doesn't know that it went wrong, and says he did it
-            return False, "Something went wrong there, sir. It's in my log."
+            return False, "Something went wrong there. It's in my log."
         log(f"{'DONE' if well else 'NO'} {action} {shown} ({time.time() - began:.1f} s){'' if well else ': ' + said}".rstrip())
         self.recent = (self.recent + [(time.time(), action, shown, well)])[-10:]
         return well, said

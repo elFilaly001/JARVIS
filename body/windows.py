@@ -68,7 +68,7 @@ def windows(manage=None):
     """[{"app", "title", "active", "minimized", "geom"}]. `manage(ask, items)` may ask for things: ask(CLOSE, window)."""
     with Client() as wl:
         if not wl.has(_LIST, _INFO):
-            raise No("This desktop doesn't tell me its windows, sir.")
+            raise No("This desktop doesn't tell me its windows.")
         found = _List(wl)
         if not manage:
             return found.read()
@@ -151,7 +151,7 @@ def test_for(name):
 @does("window.focus")
 def focus(name):
     if not bring(test_for(name)):
-        raise No(f"{name} isn't open, sir.")
+        raise No(f"{name} isn't open.")
     return ""
 
 
@@ -160,12 +160,12 @@ def close(name="current"):
     test = test_for(name or "current")
     fits = [w for w in windows() if test(w)]
     if not fits:
-        raise No(f"{name} isn't open, sir.")
+        raise No(f"{name} isn't open.")
     w = next((w for w in fits if w["active"]), fits[0])
     if is_app(w, "terminal"):
-        raise No("I don't close the terminal, sir. I may be running in it.")
+        raise No("I won't close the terminal. I may be living in it.")
     if len(fits) > 1 and not w["active"] and name not in SETTINGS["apps"]:
-        raise No(f"{name} is open in {len(fits)} windows, sir. Go to the one you mean, then say close this window.")
+        raise No(f"{name} is open in {len(fits)} windows. Go to the one you mean, then say close this window.")
 
     if is_app(w, "vscode"):  # its terminals go with it: that is no project that fell over
         from . import vscode
@@ -177,7 +177,7 @@ def close(name="current"):
                 return ask(CLOSE, item)
     windows(act)
     if not until(lambda: sum(map(test, every())) < len(fits), 3, 0.2):
-        raise No("It's still open, sir. It may be asking about something unsaved.")
+        raise No("It's still open. It may be asking about something unsaved.")
     return ""
 
 
@@ -190,14 +190,14 @@ def _resize(what, name):
             found.append(w)
     windows(act)
     if not found:
-        raise No(f"{name or 'That window'} isn't open, sir.")
+        raise No(f"{name or 'That window'} isn't open.")
     state = "minimized" if what == MINIMIZE else "maximized"
 
     def done():
         mine = [w for w in every() if w["app"] == found[0]["app"]]
         return any(w.get(state) for w in mine if len(mine) == 1 or w["title"] == found[0]["title"])  # a title can change meanwhile
     if not until(done, 2):
-        raise No("The window stayed as it is, sir.")
+        raise No("The window stayed as it is.")
     return ""
 
 
@@ -217,10 +217,10 @@ def previous(_=""):
     if not want:
         others = [w for w in windows() if not w["active"]]
         if len(others) != 1:
-            raise No("I haven't switched windows yet, sir, so I don't know which one was before.")
+            raise No("I haven't switched windows yet, so I don't know which one was before.")
         want = others[0]
     if not bring(lambda w: (w["app"], w["title"]) == (want["app"], want["title"])) and not bring(lambda w: w["app"] == want["app"]):
-        raise No("The window from before is closed, sir.")
+        raise No("The window from before is closed.")
     return ""
 
 
@@ -228,9 +228,9 @@ def previous(_=""):
 def which(_=""):
     w = front()
     if not w:
-        raise No("No window is in front, sir.")
+        raise No("No window is in front.")
     title = w["title"].split(" - ")[0][:60]
-    return f"{SETTINGS['say'].get(called(w), called(w))}, sir{f': {title}' if title and flat(title) != flat(called(w)) else ''}."
+    return f"{SETTINGS['say'].get(called(w), called(w))}{f': {title}' if title and flat(title) != flat(called(w)) else ''}."
 
 
 @does("window.reload")
@@ -243,7 +243,7 @@ def reload(_=""):
         from .vscode import press
         press("reload", ["workbench.action.reloadWindow"])
     else:
-        raise No("I can refresh VS Code or a page in Chrome, sir, and neither is in front.")
+        raise No("I can refresh VS Code or a page in Chrome, and neither is in front.")
     return ""
 
 

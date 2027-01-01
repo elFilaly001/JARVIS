@@ -38,7 +38,7 @@ def back():
 @does("panel.back")
 def _back(_=""):
     if not back():
-        raise No("There is nothing to show again, sir. I haven't tested an endpoint or found flaws since I started.")
+        raise No("There is nothing to show again. I haven't tested an endpoint or found flaws since I started.")
     return ""
 
 

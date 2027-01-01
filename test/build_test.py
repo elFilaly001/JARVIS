@@ -78,7 +78,7 @@ def a_new_site():
     him.open()
     said = build._go(him, him.report)
     at = f"{T}/documents/trial-garage"
-    expect(f"he says it is ready: {said}", "is ready, sir" in said and "never be booked twice" in said)
+    expect(f"he says it is ready: {said}", "is ready" in said and "never be booked twice" in said)
     expect(f"every step went well {him.notes}", not him.notes)
     expect("the folder has the pages, the data, three languages and jarvis.md", all(os.path.exists(f"{at}/{f}") for f in ("jarvis.md", "lib/data/bookings.ts", "messages/ar.json", "docs/design.json", "node_modules", ".git")))
 
@@ -98,7 +98,7 @@ def a_mocked_site():
     him.do = lambda role, order, *a, **k: orders.append(order() if callable(order) else order) or do(role, order, *a, **k)
     said = build._go(him, him.report)
     at = f"{T}/documents/trial-mocked"
-    expect(f"mocked: he says it is ready: {said}", "is ready, sir" in said and "never be booked twice" in said)
+    expect(f"mocked: he says it is ready: {said}", "is ready" in said and "never be booked twice" in said)
     expect(f"mocked: every step went well {him.notes}", not him.notes)
     code = "".join(open(os.path.join(b, n), encoding="utf-8").read() for b, d, names in os.walk(at) if "node_modules" not in b and "/.git" not in b for n in names if n.endswith((".ts", ".tsx", ".mjs")))
     expect("mocked: no database is in it", "node:sqlite" not in code and not os.path.exists(f"{at}/lib/db.ts") and "mocked-1234" in open(f"{at}/jarvis.md", encoding="utf-8").read())
@@ -124,7 +124,7 @@ def a_change():
     build.ask_change("a prices page")
     build._change(build._asked.pop("a prices page"))
     page = f"{at}/app/[locale]/prices/page.tsx"
-    expect(f"the work is offered, not brought in: {said[0][0]}", "Shall I bring it" in said[0][0] and not os.path.exists(page))
+    expect(f"the work is offered, not brought in: {said[0][0]}", "Should I bring it" in said[0][0] and not os.path.exists(page))
     expect("a yes brings it in", "It's in" in said[0][1]() and os.path.exists(page))
     expect("the fixed files are as they were", "may not change" not in open(f"{at}/lib/accounts.ts", encoding="utf-8").read())
     files.undo()

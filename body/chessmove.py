@@ -134,7 +134,7 @@ def _differ(one, other):
 class Board:
     def __init__(self, rgb):
         if not (place := exact(rgb)):
-            raise No("I don't see the board, sir.")
+            raise No("I don't see the board.")
         self.rgb, (self.left, self.top, self.size) = rgb, place
         self.cells = {(c, r): self._cell(c, r) for r in range(8) for c in range(8)}
         self.piece = {k: self._piece(v) for k, v in self.cells.items()}  # None, or how light it is
@@ -172,7 +172,7 @@ class Board:
         got = llm.form(look.message("The top left corner of a chess board. A small number stands there: 8 or 1?", look.png(np.repeat(np.repeat(corner, 4, 0), 4, 1))),
                        {"type": "object", "required": ["it"], "properties": {"it": {"type": "string", "enum": ["8", "1", "none"]}}}, 20)["it"]
         if got == "none":
-            raise No("I can't tell which way round the board is, sir. Turn the coordinates on in the settings of Chess.com.")
+            raise No("I can't tell which way round the board is. Turn the coordinates on in the settings of Chess.com.")
         _kept.update(corner=corner.copy(), white=got == "8")
         return _kept["white"]
 
@@ -261,21 +261,21 @@ def find(board, move):
         if move["side"]:
             ways = {k: v for k, v in ways.items() if k == move["side"]}
         if len(ways) != 1 or not board.kinds([king], "king"):
-            raise No("King side or queen side, sir?" if len(ways) > 1 else "You can't castle there now, sir.")
+            raise No("King side or queen side?" if len(ways) > 1 else "You can't castle there now.")
         return king, next(iter(ways.values()))
     to = board.at(move["to"])
     if board.mine(to):
-        raise No(f"Your own piece stands on {move['to']}, sir.")
+        raise No(f"Your own piece stands on {move['to']}.")
     if len(move["at"]) == 2 and not move["piece"]:
         if not board.mine(spot := board.at(move["at"])):
-            raise No(f"None of your pieces stands on {move['at']}, sir.")
+            raise No(f"None of your pieces stands on {move['at']}.")
         return spot, to
     fits = [s for s in board.reach(move["piece"], to) if board.name(s).startswith(move["at"])]
     fits = board.kinds(fits, move["piece"])
     if not fits:
-        raise No(f"I see no {move['piece']} of yours that can go to {move['to']}, sir.")
+        raise No(f"I see no {move['piece']} of yours that can go to {move['to']}.")
     if len(fits) > 1:
-        raise No(f"Which {move['piece']}, sir: {' or '.join(board.name(s) for s in fits)}?")
+        raise No(f"Which {move['piece']}: {' or '.join(board.name(s) for s in fits)}?")
     return fits[0], to
 
 
@@ -284,15 +284,15 @@ def play(what):
     from .files import heard as words  # noqa: PLC0415
     move = parse(what)
     if not move:
-        raise No("Which move, sir? Say it like: knight to f3.")
+        raise No("Which move? Say it like: knight to f3.")
     own = parse(words["text"])
     if own is None and move["to"] and not re.search(rf"\b{move['to'][0]}\W?(?:{move['to'][1]}|{'one two three four five six seven eight'.split()[int(move['to'][1]) - 1]})\b", words["text"], re.I):
-        raise No("Which square, sir? Say it like: knight to f3.")  # a move the model made up is never played
+        raise No("Which square? Say it like: knight to f3.")  # a move the model made up is never played
     window = windows.front()
     if not window or click._page(window) != "chess.com":
         window = windows.bring(lambda w: click._page(w) == "chess.com")
         if not window:
-            raise No("Chess.com isn't open in front, sir.")
+            raise No("Chess.com isn't open in front.")
         time.sleep(0.5)
         window = windows.front()
     rgb = look._pixels(window)
@@ -305,7 +305,7 @@ def play(what):
         except No:
             pass
         else:
-            raise No(f"A or E, sir? Say alpha {move['to'][1]} or echo {move['to'][1]}.")
+            raise No(f"A or E? Say alpha {move['to'][1]} or echo {move['to'][1]}.")
     spots = [look.place(window, rgb.shape, board.left + (c + 0.5) * board.size, board.top + (r + 0.5) * board.size) for c, r in (start, to)]
     keys.click(window, *spots[0], SETTINGS["screen"], then=spots[1])
 
@@ -316,6 +316,6 @@ def play(what):
             return False
         return now.piece[start] is None
     if not until(moved, 2.5, 0.25):
-        raise No("The board didn't take it, sir. Is it your turn?")
+        raise No("The board didn't take it. Is it your turn?")
     log(f"MOVE {board.name(start)} {board.name(to)}")
-    return "Choose the piece, sir." if move["piece"] == "pawn" and to[1] == 0 else ""
+    return "Choose the piece." if move["piece"] == "pawn" and to[1] == 0 else ""

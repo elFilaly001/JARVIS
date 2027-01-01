@@ -38,7 +38,7 @@ def _bind(shortcut, commands):
     try:
         rows = json.loads(read(_BINDINGS) or "[]")
     except ValueError:
-        raise No("Your VS Code shortcuts file has comments in it, sir, so I left it alone and can't do that.") from None
+        raise No("Your VS Code shortcuts file has comments in it, so I left it alone and can't do that.") from None
     if want in rows:
         return False
     text = json.dumps([r for r in rows if r.get("key") != key] + [want], indent=2)
@@ -52,13 +52,13 @@ def press(shortcut, commands, project=""):
     """Bind it when needed, then press it. `project`: only while the window of that project is in front."""
     was = windows.front()
     if not is_code(was):
-        raise No("VS Code has to be in front for that, sir.")
+        raise No("VS Code has to be in front for that.")
     if _bind(shortcut, commands):
         time.sleep(_WAIT)
         if not is_code(windows.front()):  # something else came to the front meanwhile
             windows.bring(lambda w: is_code(w) and w["title"] == was["title"])
     if project and not shows(windows.front(), project):
-        raise No(f"The window of {project} isn't in front any more, sir.")
+        raise No(f"The window of {project} isn't in front any more.")
     keys.send(shortcut)
 
 
@@ -99,7 +99,7 @@ def open_project(project, wait=0):
     if wait:
         if not until(lambda: shows(windows.front(), project), wait, 0.3):
             if not windows.bring(lambda w: shows(w, project)):
-                raise No(f"The window of {project} didn't open, sir.")
+                raise No(f"The window of {project} didn't open.")
         time.sleep(2.5)  # its terminals need the window to be ready
 
 
@@ -164,7 +164,7 @@ def safe(folder):
 def type_line(line, folder, project):
     """One of the FIXED lines, in a free terminal of this project's window or a new one. Callers pass constants, never words that were said."""
     if not safe(folder):
-        raise No("I won't type the name of that folder into a terminal, sir.")
+        raise No("I won't type the name of that folder into a terminal.")
     open_project(project, wait=25)
     now = time.time()
     free = [(folder_of(s) != os.path.realpath(folder), n, s) for n, s in enumerate((shells(project) or [])[:6], 1) if now - _used.get(s, 0) > 20 and _free(s)]
@@ -181,7 +181,7 @@ def type_line(line, folder, project):
         if new := until(lambda: set(_shells()) - before, 6, 0.2):
             _used[(shell := new.pop())] = time.time()
             return shell
-    raise No("I couldn't open a terminal in VS Code, sir, so nothing was typed.")
+    raise No("I couldn't open a terminal in VS Code, so nothing was typed.")
 
 
 def running(line, folder, project=""):
@@ -218,10 +218,10 @@ def interrupt(n, project=""):
     29 December: a game came to the front, and "the window of Dor isn't in front any more" left the project running."""
     mine = shells(project)
     if mine is None or not 1 <= n <= min(len(mine), REACH):
-        raise No(f"I can't tell which one terminal {n} is, sir." if mine is None else f"VS Code has {len(mine)} terminals open, sir, and I can reach the first nine.")
+        raise No(f"I can't tell which one terminal {n} is." if mine is None else f"VS Code has {len(mine)} terminals open, and I can reach the first nine.")
     shell, pids = mine[n - 1], runs(mine[n - 1])
     if not pids:
-        raise No(f"Nothing is running in terminal {n}, sir.")
+        raise No(f"Nothing is running in terminal {n}.")
     ended["at"] = time.time()
     gentle = any(re.search(r"docker|qemu|emulator", read(f"/proc/{p}/cmdline")) for p in pids)
     for again in range(1 if gentle else 2):
@@ -229,7 +229,7 @@ def interrupt(n, project=""):
             _signal(shell)
         if until(lambda: runs(shell) != pids, 30 if gentle else 4, 0.1):
             return ""
-    raise No(f"What runs in terminal {n} didn't stop, sir.")
+    raise No(f"What runs in terminal {n} didn't stop.")
 
 
 def _number(what, none=0):
@@ -241,9 +241,9 @@ def _number(what, none=0):
 def open_terminals(what):
     n = _number(what, 1)
     if not 1 <= n <= 6:
-        raise No("I can open one to six terminals, sir.")
+        raise No("I can open one to six terminals.")
     if not is_code(windows.front()) and not windows.bring(is_code):
-        raise No("VS Code isn't open, sir.")
+        raise No("VS Code isn't open.")
     folder, before = projects().get(current(), ""), set(_shells())
     step = _step("terminal.newWithCwd", cwd=folder) if folder else {"command": "workbench.action.terminal.new"}
     for _ in range(2):  # a key can get lost, when another window takes the front
@@ -251,7 +251,7 @@ def open_terminals(what):
             press("terminals", [step] * left)
             until(lambda: len(set(_shells()) - before) >= n, 5, 0.2)
     if (came := len(set(_shells()) - before)) < n:
-        raise No(f"Only {came} of {n} terminals opened, sir." if came else "No terminal opened, sir. Another window kept the keyboard.")
+        raise No(f"Only {came} of {n} terminals opened." if came else "No terminal opened. Another window kept the keyboard.")
     return ""
 
 
@@ -259,9 +259,9 @@ def open_terminals(what):
 def focus_terminal(what):
     n = _number(what, 1)
     if not 1 <= n <= REACH:
-        raise No("I can go to terminal one to nine, sir.")
+        raise No("I can go to terminal one to nine.")
     if not is_code(windows.front()) and not windows.bring(is_code):
-        raise No("VS Code isn't open, sir.")
+        raise No("VS Code isn't open.")
     press("go", [f"workbench.action.terminal.focusAtIndex{n}"])
     return ""
 
@@ -270,7 +270,7 @@ def focus_terminal(what):
 def count(_=""):
     every = _shells()
     busy = [n for n, s in enumerate(every, 1) if runs(s)]
-    return (f"{len(every)} terminal{'s are' if len(every) != 1 else ' is'} open, sir" + (f", and {listed(busy)} {'is' if len(busy) == 1 else 'are'} running something." if busy else ", all free.")) if every else "No terminal is open in VS Code, sir."
+    return (f"{len(every)} terminal{'s are' if len(every) != 1 else ' is'} open" + (f", and {listed(busy)} {'is' if len(busy) == 1 else 'are'} running something." if busy else ", all free.")) if every else "No terminal is open in VS Code."
 
 
 @does("terminal.stop")
@@ -279,7 +279,7 @@ def stop_terminal(what):
     if not n:
         busy = [i for i, s in enumerate(shells() or [], 1) if runs(s)]
         if len(busy) != 1:
-            raise No(f"Which terminal, sir? {listed(busy)} are running something." if busy else "No terminal is running anything, sir.")
+            raise No(f"Which terminal? {listed(busy)} are running something." if busy else "No terminal is running anything.")
         n = busy[0]
     if not is_code(windows.front()):
         windows.bring(is_code)  # so that he sees it; it is stopped also when this fails
@@ -289,16 +289,16 @@ def stop_terminal(what):
 @does("terminal.closeall")
 def close_terminals(_=""):
     if not is_code(windows.front()) and not windows.bring(is_code):
-        raise No("VS Code isn't open, sir.")
+        raise No("VS Code isn't open.")
     if not (mine := set(shells() or _shells())):
-        raise No("No terminal is open in VS Code, sir.")
+        raise No("No terminal is open in VS Code.")
     ended["at"] = time.time()
     for _ in range(2):
         if mine & set(_shells()) and windows.bring(is_code):
             press("close_terminals", ["workbench.action.terminal.killAll"])
             until(lambda: not mine & set(_shells()), 5, 0.2)
     if left := mine & set(_shells()):
-        raise No(f"{len(left)} terminal{'s are' if len(left) > 1 else ' is'} still open, sir.")
+        raise No(f"{len(left)} terminal{'s are' if len(left) > 1 else ' is'} still open.")
     return ""
 
 
@@ -322,12 +322,12 @@ def show(path, line=0, column=1):
 def close_file(everything=False):
     """The tab in front, or all of them; never the window. VS Code itself asks about unsaved changes."""
     if not is_code(windows.front()) and not windows.bring(is_code):
-        raise No("VS Code isn't open, sir.")
+        raise No("VS Code isn't open.")
     name, _ = shown()
     if not name:
-        raise No("No file is open in VS Code, sir.")
+        raise No("No file is open in VS Code.")
     before = windows.front()["title"]
     press("close_files" if everything else "close_file", [_EDITOR, f"workbench.action.{'closeAllEditors' if everything else 'closeActiveEditor'}"])
     if not until(lambda: (w := windows.front()) and w["title"] != before, 2):
-        raise No(f"{name} is still open, sir. VS Code may be asking about unsaved changes.")
+        raise No(f"{name} is still open. VS Code may be asking about unsaved changes.")
     return ""

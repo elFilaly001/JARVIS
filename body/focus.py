@@ -26,22 +26,22 @@ def start(_=""):
     was = on()
     write_json(FILE, {"boot": read("/proc/sys/kernel/random/boot_id").strip()})
     runs = list(projects.running())
-    return ("Focus mode is on already, sir. " if was else "Focus mode, sir. You don't need my name now. ") + (f"I'm watching {listed(runs)}." if runs else "Nothing runs yet; I'll watch what you start.")
+    return ("Focus mode is on already. " if was else "Focus mode. You don't need my name now. ") + (f"I'm watching {listed(runs)}." if runs else "Nothing runs yet; I'll watch what you start.")
 
 
 @does("focus.is")
 def is_on(_=""):
     if not on():
-        return "No, sir, focus mode is off."
+        return "No, focus mode is off."
     runs = list(projects.running())
-    return "Yes, sir. You don't need my name for an order" + (f", and I'm watching {listed(runs)}." if runs else ".")
+    return "Yes. You don't need my name for an order" + (f", and I'm watching {listed(runs)}." if runs else ".")
 
 
 @does("focus.off")
 def stop(_=""):
     was = on()
     write_json(FILE, {})
-    return "Focus mode is off, sir." if was else "It was off already, sir."
+    return "Focus mode is off." if was else "It was off already."
 
 
 class Eye:
@@ -85,11 +85,11 @@ def report(down):
     for name in dict.fromkeys(n for n, _ in down):
         gone = [part for n, part in down if n == name]
         log(f"DOWN {name}: {', '.join(gone)}")
-        said = f"The {listed([_CALLED[p] for p in gone])} of {name} {'is' if len(gone) == 1 else 'are'} down, sir."
+        said = f"The {listed([_CALLED[p] for p in gone])} of {name} {'is' if len(gone) == 1 else 'are'} down."
         if gone == ["database"]:
-            later(f"{said} Shall I start it again?", lambda name=name: projects.docker_start(name))
+            later(f"{said} Should I start it again?", lambda name=name: projects.docker_start(name))
         else:
-            later(f"{said} Shall I look why?", lambda name=name, kind="back" if "back" in gone else "front": why(name, kind))
+            later(f"{said} Should I look why?", lambda name=name, kind="back" if "back" in gone else "front": why(name, kind))
 
 
 def why(name, kind):
